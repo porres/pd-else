@@ -1,7 +1,6 @@
 // porres
 
 #include <m_pd.h>
-#include <g_canvas.h>
 #include "buffer.h"
 
 typedef struct _tabreadermc{

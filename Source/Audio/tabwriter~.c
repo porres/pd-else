@@ -1,7 +1,7 @@
 // porres 2020
 
 #include <m_pd.h>
-#include <m_imp.h>
+//#include <m_imp.h>
 #include <buffer.h>
 
 #define DRAW_PERIOD     500.        // draw period
@@ -9,6 +9,7 @@
 typedef struct _tabwriter{
     t_object            x_obj;
     t_buffer           *x_buffer;
+    t_symbol           *x_bindname;
     t_float             x_f; // dummy input float
     t_float            *x_gate_vec; // gate signal vector
     t_float             x_last_gate;
@@ -29,6 +30,9 @@ typedef struct _tabwriter{
     int                 x_n;
     t_float             x_ksr;
     t_int               x_numchans;
+    int                 x_mc;              // multichannel mode (-mc flag)
+    int                 x_ch_explicit;     // channel count given explicitly with -mc <float>
+    t_symbol           *x_arrname;         // current array name (needed to rebuild the buffer)
     t_outlet           *x_outlet_bang;
     t_float           **x_ins; // input vectors
     t_float            *x_out; // signal output
@@ -51,12 +55,54 @@ static void tabwriter_tick(t_tabwriter *x){ // Redraw!
     }
 }
 
+// reads "<arrayname>-vch" value
+static int tabwriter_getch(t_symbol *arrname, int *nch){
+    char buf[MAXPDSTRING];
+    t_float f;
+    snprintf(buf, MAXPDSTRING-1, "%s-vch", arrname->s_name);
+    buf[MAXPDSTRING-1] = 0;
+    if(value_getfloat(gensym(buf), &f))
+        return(1);
+    *nch = (int)f < 1 ? 1 : (int)f > BUFFER_MAXCHANS ? BUFFER_MAXCHANS : (int)f;
+    return(0);
+}
+
+// a buffer's channel count (and so its array naming: "name" vs "0-name", "1-name"...)
+// is fixed at buffer_init, so when it changes the buffer has to be rebuilt
+static void tabwriter_rebuffer(t_tabwriter *x, int nch){
+    if(x->x_buffer)
+        buffer_free(x->x_buffer);
+    x->x_buffer = buffer_init((t_class *)x, x->x_arrname, nch, 0);
+    buffer_setminsize(x->x_buffer, 2);
+}
+
 static void tabwriter_set(t_tabwriter *x, t_symbol *s){
-    if(x->x_buffer != NULL)
-        buffer_setarray(x->x_buffer, s);
-    else{
-        x->x_buffer = buffer_init((t_class *)x, s, x->x_numchans, 0);
+    int bch;
+    x->x_arrname = s;
+    if(x->x_buffer == NULL){
+        int nch = x->x_numchans;
+        if(!tabwriter_getch(s, &bch))
+            nch = bch;
+        x->x_buffer = buffer_init((t_class *)x, s, nch, 0);
         buffer_setminsize(x->x_buffer, 2);
+        x->x_numchans = nch;
+    }
+    else if(x->x_mc && !x->x_ch_explicit && !tabwriter_getch(s, &bch) && bch != x->x_buffer->c_numchans)
+        tabwriter_rebuffer(x, bch); // channel count changed, rebuild buffer with new naming
+    else
+        buffer_setarray(x->x_buffer, s);
+    char buf[MAXPDSTRING];
+    snprintf(buf, MAXPDSTRING-1, "%s-msg", s->s_name);
+    buf[MAXPDSTRING-1] = 0;
+    if(x->x_bindname)
+        pd_unbind((t_pd *)x, x->x_bindname);
+    pd_bind(&x->x_obj.ob_pd, x->x_bindname = gensym(buf));
+    if(x->x_mc && !x->x_ch_explicit){ // re-check <arrayname>-vch binding
+        int nch;
+        if(!tabwriter_getch(s, &nch) && nch != x->x_numchans){
+            x->x_numchans = nch;
+            canvas_update_dsp();
+        }
     }
 }
 
@@ -66,7 +112,7 @@ static void tabwriter_reset(t_tabwriter *x){
 }
 
 static void tabwriter_continue(t_tabwriter *x, t_floatarg f){
-	x->x_continue = (f != 0);
+    x->x_continue = (f != 0);
 }
 
 static void tabwriter_loop(t_tabwriter *x, t_floatarg f){
@@ -93,6 +139,24 @@ static void tabwriter_stop(t_tabwriter *x){
 
 static void tabwriter_float(t_tabwriter *x, t_floatarg f){
     f > 0 ? tabwriter_rec(x) : tabwriter_stop(x);
+}
+
+static void tabwriter_sr(t_tabwriter *x, t_floatarg f){
+    (void)f;
+}
+
+static void tabwriter_ch(t_tabwriter *x, t_floatarg f){
+    if(x->x_mc){
+        int nch = f < 1 ? 1 : (int)f;
+        if(nch > BUFFER_MAXCHANS)
+            nch = BUFFER_MAXCHANS;
+        if(nch != x->x_numchans){
+            x->x_numchans = nch;
+            if(x->x_buffer && x->x_buffer->c_numchans != nch)
+                tabwriter_rebuffer(x, nch);
+            canvas_update_dsp();
+        }
+    }
 }
 
 static t_int *tabwriter_perform(t_int *w){
@@ -183,19 +247,39 @@ static t_int *tabwriter_perform(t_int *w){
 }
 
 static void tabwriter_dsp(t_tabwriter *x, t_signal **sp){
+    // in mc mode, keep buffer channel count in sync with the requested channel count
+    if(x->x_mc && x->x_buffer && x->x_buffer->c_numchans != x->x_numchans)
+        tabwriter_rebuffer(x, x->x_numchans);
     if(x->x_buffer != NULL)
         buffer_checkdsp(x->x_buffer);
     x->x_ksr = sp[0]->s_sr * 0.001;
     x->x_n = sp[0]->s_n;
     t_signal **sigp = sp;
-    for(int i = 0; i < x->x_numchans; i++)  // input vectors for each channel
-        *(x->x_ins+i) = (*sigp++)->s_vec;
-    x->x_gate_vec = (*sigp++)->s_vec;       // last is gate or index
-    x->x_out = (*sigp++)->s_vec;            // output
+    if(x->x_mc){
+        // sp[0]: mc audio in, sp[1]: gate/index in, sp[2]: signal out (mono)
+        signal_setmultiout(&sp[2], 1);
+        int nch_in = sp[0]->s_nchans;
+        if(nch_in < 1)
+            nch_in = 1;
+        // x_ins[ch] points into the mc input vector, stride n
+        for(int i = 0; i < x->x_numchans; i++)
+            *(x->x_ins+i) = sp[0]->s_vec + (i % nch_in) * sp[0]->s_n;
+        x->x_gate_vec = sp[1]->s_vec;
+        x->x_out = sp[2]->s_vec;
+    }
+    else{
+        for(int i = 0; i < x->x_numchans; i++)  // input vectors for each channel
+            *(x->x_ins+i) = (*sigp++)->s_vec;
+        x->x_gate_vec = (*sigp++)->s_vec;       // last is gate or index
+        signal_setmultiout(sigp, 1);            // output (mono)
+        x->x_out = (*sigp)->s_vec;
+    }
     dsp_add(tabwriter_perform, 1, x);
 }
 
 static void tabwriter_free(t_tabwriter *x){
+    if(x->x_bindname)
+        pd_unbind((t_pd *)x, x->x_bindname);
     if(x->x_buffer != NULL)
         buffer_free(x->x_buffer);
     outlet_free(x->x_outlet_bang);
@@ -256,6 +340,10 @@ static void *tabwriter_new(t_symbol *s, int ac, t_atom *av){
     x->x_continue = 0;
     x->x_loop = 0;
     x->x_indexed = 0;
+    x->x_mc = 0;
+    x->x_ch_explicit = 0;
+    x->x_bindname = NULL;
+    x->x_arrname = NULL;
     t_int nameset = 0;     // flag if name is set
     t_int argn = 0;
     t_symbol *name = NULL;
@@ -311,6 +399,10 @@ static void *tabwriter_new(t_symbol *s, int ac, t_atom *av){
                 else
                     goto errstate;
             }
+            else if(curarg == gensym("-mc") && !argn){
+                x->x_mc = 1;
+                ac--, av++;
+            }
             else if(!nameset){ // if name not passed so far, count arg as array name
                 name = atom_getsymbolarg(0, ac, av);
                 argn = 1;
@@ -323,16 +415,26 @@ static void *tabwriter_new(t_symbol *s, int ac, t_atom *av){
         else if(av->a_type == A_FLOAT){
             argn = 1;
             numchan = atom_getfloatarg(0, ac, av);
+            if(x->x_mc)
+                x->x_ch_explicit = 1;
             ac--, av++;
         }
         else
             goto errstate;
     };
+    // channel count priority: -mc <float> or float arg > <arrayname>-vch > default 1
     int chn_n = (int)numchan > BUFFER_MAXCHANS ? BUFFER_MAXCHANS : (int)numchan;
+    if(x->x_mc && !x->x_ch_explicit && name){
+        tabwriter_getch(name, &chn_n); // leaves chn_n alone if no binding
+    }
+    if(chn_n < 1)
+        chn_n = 1;
+    if(chn_n > BUFFER_MAXCHANS)
+        chn_n = BUFFER_MAXCHANS;
+    x->x_arrname = name;
     if(name != NULL){
         x->x_buffer = buffer_init((t_class *)x, name, chn_n, 0);
-        t_buffer *c = x->x_buffer;
-        if(c) // set channels and array sizes
+        if(x->x_buffer) // set channels and array sizes
             buffer_setminsize(x->x_buffer, 2);
     }
     x->x_numchans = chn_n;
@@ -341,12 +443,24 @@ static void *tabwriter_new(t_symbol *s, int ac, t_atom *av){
     tabwriter_end(x, end);
     x->x_clock = clock_new(x, (t_method)tabwriter_tick);
     x->x_clocklasttick = clock_getlogicaltime();
-    inlet_new(&x->x_obj, &x->x_obj.ob_pd, &s_signal, &s_signal);
-    for(t_int i = 1; i < x->x_numchans; i++)
+    if(x->x_mc){
+        // single multichannel signal inlet for audio, plus a mono gate/index inlet
         inlet_new(&x->x_obj, &x->x_obj.ob_pd, &s_signal, &s_signal);
+    }
+    else{
+        inlet_new(&x->x_obj, &x->x_obj.ob_pd, &s_signal, &s_signal);
+        for(t_int i = 1; i < x->x_numchans; i++)
+            inlet_new(&x->x_obj, &x->x_obj.ob_pd, &s_signal, &s_signal);
+    }
     outlet_new(&x->x_obj, gensym("signal"));
     x->x_outlet_bang = outlet_new(&x->x_obj, 0);
     pd_bind(&x->x_obj.ob_pd, gensym("pd-dsp-stopped"));
+    if(name){
+        char buf[MAXPDSTRING];
+        snprintf(buf, MAXPDSTRING-1, "%s-msg", name->s_name);
+        buf[MAXPDSTRING-1] = 0;
+        pd_bind(&x->x_obj.ob_pd, x->x_bindname = gensym(buf));
+    }
     return(x);
 errstate:
     post("[tabwriter~]: improper args");
@@ -355,7 +469,7 @@ errstate:
 
 void tabwriter_tilde_setup(void){
     tabwriter_class = class_new(gensym("tabwriter~"), (t_newmethod)tabwriter_new,
-        (t_method)tabwriter_free, sizeof(t_tabwriter), CLASS_DEFAULT, A_GIMME, 0);
+        (t_method)tabwriter_free, sizeof(t_tabwriter), CLASS_MULTICHANNEL, A_GIMME, 0);
     class_addfloat(tabwriter_class, tabwriter_float);
     class_addbang(tabwriter_class, tabwriter_draw); // for pd-dsp-stopped, undocumented
 //    class_addbang(tabwriter_class, tabwriter_rec);
@@ -371,4 +485,6 @@ void tabwriter_tilde_setup(void){
     class_addmethod(tabwriter_class, (t_method)tabwriter_index, gensym("index"), A_FLOAT, 0);
     class_addmethod(tabwriter_class, (t_method)tabwriter_rec, gensym("rec"), 0);
     class_addmethod(tabwriter_class, (t_method)tabwriter_stop, gensym("stop"), 0);
+    class_addmethod(tabwriter_class, (t_method)tabwriter_ch, gensym("ch"), A_FLOAT, 0);
+    class_addmethod(tabwriter_class, (t_method)tabwriter_sr, gensym("sr"), A_FLOAT, 0);
 }

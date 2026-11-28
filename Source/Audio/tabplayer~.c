@@ -3,7 +3,6 @@
 #include <m_pd.h>
 #include "magic.h"
 #include "buffer.h"
-#include <stdlib.h>
 
 typedef struct _tabplayer{
     t_object    x_obj;
@@ -42,6 +41,9 @@ typedef struct _tabplayer{
     int         x_n_ch;
     int         x_mc;               // multichannel mode (-mc flag)
     int         x_ch_explicit;      // channel count given explicitly with -mc <float>
+    t_symbol   *x_arrname;          // current array name (needed to rebuild the buffer)
+    t_symbol   *x_errsym;           // last missing array reported (so we only report it once)
+    t_clock    *x_clock;            // delays the missing array error (arrays may be mid-replacement)
     t_float    *x_ivec;             // input vector
     t_float   **x_ovecs;            // output vectors
     t_outlet   *x_donelet;
@@ -126,11 +128,12 @@ static void tabplayer_arraysr(t_play *x, t_floatarg f){
     tabplayer_fade_check(x, x->x_fadems);
 }
 
-// reads the "<arrayname>-ch" binding, returns 0 on success (like value_getfloat)
+// reads "<arrayname>-vch" value
 static int tabplayer_getch(t_symbol *arrname, int *nch){
+//    post("getch");
     char buf[MAXPDSTRING];
     t_float f;
-    snprintf(buf, MAXPDSTRING-1, "%s-ch", arrname->s_name);
+    snprintf(buf, MAXPDSTRING-1, "%s-vch", arrname->s_name);
     buf[MAXPDSTRING-1] = 0;
     if(value_getfloat(gensym(buf), &f))
         return(1);
@@ -141,6 +144,8 @@ static int tabplayer_getch(t_symbol *arrname, int *nch){
 static void tabplayer_arraych(t_play *x, t_floatarg f){
     if(x->x_mc){
         int nch = f < 1 ? 1 : (int)f;
+        if(nch > BUFFER_MAXCHANS)
+            nch = BUFFER_MAXCHANS;
         if(nch != x->x_n_ch){
             x->x_n_ch = nch;
             canvas_update_dsp();
@@ -156,11 +161,16 @@ static void tabplayer_rebuffer(t_play *x, int nch){
 }
 
 static void tabplayer_set(t_play *x, t_symbol *s){
-    buffer_setarray(x->x_buffer, s);
+    int bch;
+    x->x_arrname = s;
+    if(x->x_mc && !x->x_ch_explicit && !tabplayer_getch(s, &bch) && bch != x->x_buffer->c_numchans)
+        tabplayer_rebuffer(x, bch); // channel count changed, rebuild buffer with new naming
+    else
+        buffer_setarray(x->x_buffer, s);
     x->x_npts = x->x_buffer->c_npts;
     tabplayer_range(x, x->x_range_start, x->x_range_end);
     char buf[MAXPDSTRING];
-    snprintf(buf, MAXPDSTRING-1, "%s-sr", s->s_name);
+    snprintf(buf, MAXPDSTRING-1, "%s-msg", s->s_name);
     buf[MAXPDSTRING-1] = 0;
     if(x->x_bindname)
         pd_unbind((t_pd *)x, x->x_bindname);
@@ -173,8 +183,10 @@ static void tabplayer_set(t_play *x, t_symbol *s){
     if(x->x_mc && !x->x_ch_explicit){ // re-check <arrayname>-ch binding
         int nch;
         if(!tabplayer_getch(s, &nch) && nch != x->x_n_ch){
-            x->x_n_ch = nch;
-            canvas_update_dsp();
+            if(nch != x->x_n_ch){
+                x->x_n_ch = nch;
+                canvas_update_dsp();
+            }
         }
     }
 }
@@ -675,6 +687,35 @@ static t_int *tabplayer_perform_mc(t_int *w){
     return(w+5);
 }
 
+// checks if the buffer's array exists, like buffer_validate does: mono looks for "name" (or "0-name"),
+// multichannel looks for "0-name" (other channels can be missing). Only complains if asked to (once per name)
+static int tabplayer_arrays_ok(t_play *x, int complain){
+    if(!x->x_arrname || x->x_arrname == &s_)
+        return(1);
+    char buf[MAXPDSTRING];
+    snprintf(buf, MAXPDSTRING-1, "0-%s", x->x_arrname->s_name);
+    buf[MAXPDSTRING-1] = 0;
+    t_symbol *ch0 = gensym(buf);
+    int mono = x->x_buffer->c_numchans <= 1;
+    if(pd_findbyclass(ch0, garray_class) || (mono && pd_findbyclass(x->x_arrname, garray_class))){
+        x->x_errsym = NULL;
+        return(1);
+    }
+    if(complain && x->x_errsym != ch0){
+        x->x_errsym = ch0;
+        if(mono)
+            pd_error(x, "[tabplayer~]: no such array '%s' (or '%s')", x->x_arrname->s_name, buf);
+        else
+            pd_error(x, "[tabplayer~]: no such array '%s'", buf);
+    }
+    return(0);
+}
+
+// arrays still missing after the delay: now it's a real problem
+static void tabplayer_missing_tick(t_play *x){
+    tabplayer_arrays_ok(x, 1);
+}
+
 static void tabplayer_dsp(t_play *x, t_signal **sp){
     if(x->x_mc && x->x_buffer->c_numchans != x->x_n_ch){ // channel count changed
         tabplayer_rebuffer(x, x->x_n_ch);
@@ -717,6 +758,7 @@ static void tabplayer_dsp(t_play *x, t_signal **sp){
 static void *tabplayer_free(t_play *x){
     if(x->x_bindname)
         pd_unbind((t_pd *)x, x->x_bindname);
+    clock_free(x->x_clock);
     buffer_free(x->x_buffer);
     if(!x->x_mc)
         freebytes(x->x_ovecs, x->x_n_ch * sizeof(*x->x_ovecs));
@@ -783,12 +825,6 @@ static void *tabplayer_new(t_symbol * s, int ac, t_atom *av){
             }
             else if(s == gensym("-mc") && !argn){
                 x->x_mc = 1;
-                if(ac >= 2 && (av+1)->a_type == A_FLOAT){ // optional channel count
-                    channels = atom_getfloatarg(1, ac, av);
-                    x->x_ch_explicit = 1;
-                    ac-=2, av+=2;
-                }
-                else
                     ac--, av++;
             }
             else if(!nameset){
@@ -812,13 +848,19 @@ static void *tabplayer_new(t_symbol * s, int ac, t_atom *av){
     // one auxiliary signal:  position input
     int chn_n = (int)channels > BUFFER_MAXCHANS ? BUFFER_MAXCHANS : (int)channels;
     if(x->x_mc){ // explicit -mc <float> > <arrayname>-ch > buffer's channels
-        if(!x->x_ch_explicit && arrname)
+        if(!x->x_ch_explicit && arrname){
+//            post("mc no ch in new");
             tabplayer_getch(arrname, &chn_n); // leaves chn_n alone if no binding
+        }
         if(chn_n < 1)
             chn_n = 1;
+//        post("chn_n = %d", chn_n);
     }
     x->x_glist = canvas_getcurrent();
     x->x_hasfeeders = 0;
+    x->x_arrname = arrname;
+    x->x_errsym = NULL;
+    x->x_clock = clock_new(x, (t_method)tabplayer_missing_tick);
     x->x_buffer = buffer_init((t_class *)x, arrname, chn_n, 0);
     if(x->x_buffer){
         int ch = x->x_buffer->c_numchans;
@@ -826,6 +868,7 @@ static void *tabplayer_new(t_symbol * s, int ac, t_atom *av){
         if(ch > BUFFER_MAXCHANS)
             ch = BUFFER_MAXCHANS;
         x->x_n_ch = ch;
+//        post("if(x->x_buffer) x->x_n_ch = %d", x->x_n_ch);
         if(x->x_mc) // one multichannel outlet, no x_ovecs
             outlet_new((t_object *)x, &s_signal);
         else{
@@ -841,7 +884,7 @@ static void *tabplayer_new(t_symbol * s, int ac, t_atom *av){
     }
     if(arrname){
         char buf[MAXPDSTRING];
-        snprintf(buf, MAXPDSTRING-1, "%s-sr", arrname->s_name);
+        snprintf(buf, MAXPDSTRING-1, "%s-msg", arrname->s_name);
         buf[MAXPDSTRING-1] = 0;
         pd_bind(&x->x_obj.ob_pd, x->x_bindname = gensym(buf));
         snprintf(buf, MAXPDSTRING-1, "%s-vsr", s->s_name);
@@ -882,4 +925,5 @@ void tabplayer_tilde_setup(void){
     class_addmethod(tabplayer_class, (t_method)tabplayer_fade, gensym("fade"), A_FLOAT, 0);
     class_addmethod(tabplayer_class, (t_method)tabplayer_xfade, gensym("xfade"), A_FLOAT, 0);
     class_addmethod(tabplayer_class, (t_method)tabplayer_arraysr, gensym("sr"), A_FLOAT, 0);
+    class_addmethod(tabplayer_class, (t_method)tabplayer_arraych, gensym("ch"), A_FLOAT, 0);
 }
