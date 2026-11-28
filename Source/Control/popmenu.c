@@ -234,7 +234,7 @@ static void menu_get_var(t_menu* x){
                 }
             }
             else{ // we got no flags, let's search for argument
-                int arg_n = 9; // var argument number
+                int arg_n = 10; // var argument number
                 if(n_args >= arg_n){ // we have it, get it
                     atom_string(binbuf_getvec(bb) + arg_n, buf, 128);
                     x->x_var_raw = gensym(buf);
