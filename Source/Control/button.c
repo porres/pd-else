@@ -857,6 +857,8 @@ static void edit_proxy_any(t_edit_proxy *p, t_symbol *s, int ac, t_atom *av){
 
 static void button_free(t_button *x){
     pd_unbind(&x->x_obj.ob_pd, x->x_bindname);
+    if(x->x_rcv != gensym("empty") && x->x_rcv != &s_)
+        pd_unbind(&x->x_obj.ob_pd, x->x_rcv);
     if(x->x_handle){
         pd_unbind(x->x_handle, ((t_handle *)x->x_handle)->h_bindsym);
         pd_free(x->x_handle);
