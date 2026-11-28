@@ -138,6 +138,23 @@ static int tabplayer_getch(t_symbol *arrname, int *nch){
     return(0);
 }
 
+static void tabplayer_arraych(t_play *x, t_floatarg f){
+    if(x->x_mc){
+        int nch = f < 1 ? 1 : (int)f;
+        if(nch != x->x_n_ch){
+            x->x_n_ch = nch;
+            canvas_update_dsp();
+        }
+    }
+}
+
+// a buffer's channel count (and so its array naming: "name" vs "0-name", "1-name"...)
+// is fixed at buffer_init, so when it changes the buffer has to be rebuilt
+static void tabplayer_rebuffer(t_play *x, int nch){
+    buffer_free(x->x_buffer);
+    x->x_buffer = buffer_init((t_class *)x, x->x_arrname, nch, 0);
+}
+
 static void tabplayer_set(t_play *x, t_symbol *s){
     buffer_setarray(x->x_buffer, s);
     x->x_npts = x->x_buffer->c_npts;
