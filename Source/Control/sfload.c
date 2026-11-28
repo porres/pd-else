@@ -104,26 +104,67 @@ void* sfload_read_audio_threaded(void *arg){ // read audio into array
     for(unsigned int ch = 0; ch < nch; ch++)
         x_out[ch] = (t_sample *)av_mallocz(FRAMES * sizeof(t_sample));
     long output_index = 0;
+    int ret;
     while(av_read_frame(x->x_ic, x->x_pkt) >= 0){
         if(x->x_pkt->stream_index == x->x_stream_idx){
-            if(avcodec_send_packet(x->x_stream_ctx, x->x_pkt) < 0
-            || avcodec_receive_frame(x->x_stream_ctx, x->x_frm) < 0)
-                continue;
-            int samples_converted = swr_convert(swr, (uint8_t **)x_out, FRAMES,
-                (const uint8_t **)x->x_frm->extended_data, x->x_frm->nb_samples);
-            if(samples_converted < 0){
-                pd_error(x, "[sfload]: Error converting samples");
+            ret = avcodec_send_packet(x->x_stream_ctx, x->x_pkt);
+            if(ret < 0 && ret != AVERROR(EAGAIN)){
+                av_packet_unref(x->x_pkt);
                 continue;
             }
+            while(1){
+                ret = avcodec_receive_frame(x->x_stream_ctx, x->x_frm);
+                if(ret == AVERROR(EAGAIN) || ret == AVERROR_EOF)
+                    break;
+                if(ret < 0){
+                    pd_error(x, "[sfload]: Error receiving frame");
+                    break;
+                }
+                int samples_converted = swr_convert(swr, (uint8_t **)x_out, FRAMES,
+                    (const uint8_t **)x->x_frm->extended_data, x->x_frm->nb_samples);
+                if(samples_converted < 0){
+                    pd_error(x, "[sfload]: Error converting samples");
+                    av_frame_unref(x->x_frm);
+                    continue;
+                }
+                for(unsigned int ch = 0; ch < nch; ch++){
+                    x->x_all_out[ch] = realloc(x->x_all_out[ch],
+                        (output_index + samples_converted) * sizeof(t_sample));
+                    memcpy(x->x_all_out[ch] + output_index,
+                        x_out[ch], samples_converted * sizeof(t_sample));
+                }
+                output_index += samples_converted;
+                av_frame_unref(x->x_frm);
+            }
+        }
+        av_packet_unref(x->x_pkt);
+    }
+    // flush decoder
+    avcodec_send_packet(x->x_stream_ctx, NULL);
+    while(avcodec_receive_frame(x->x_stream_ctx, x->x_frm) == 0){
+        int samples_converted = swr_convert(swr, (uint8_t **)x_out, FRAMES,
+            (const uint8_t **)x->x_frm->extended_data, x->x_frm->nb_samples);
+        if(samples_converted > 0){
             for(unsigned int ch = 0; ch < nch; ch++){
                 x->x_all_out[ch] = realloc(x->x_all_out[ch],
                     (output_index + samples_converted) * sizeof(t_sample));
                 memcpy(x->x_all_out[ch] + output_index,
                     x_out[ch], samples_converted * sizeof(t_sample));
             }
-           output_index += samples_converted;
+            output_index += samples_converted;
         }
-        av_packet_unref(x->x_pkt);
+        av_frame_unref(x->x_frm);
+    }
+    // flush resampler
+    int samples_converted;
+    while((samples_converted = swr_convert(swr, (uint8_t **)x_out, FRAMES, NULL, 0)) > 0){
+        for(unsigned int ch = 0; ch < nch; ch++){
+            x->x_all_out[ch] = realloc(x->x_all_out[ch],
+                (output_index + samples_converted) * sizeof(t_sample));
+            memcpy(x->x_all_out[ch] + output_index,
+                x_out[ch], samples_converted * sizeof(t_sample));
+        }
+        output_index += samples_converted;
     }
     SETFLOAT(x->x_sfinfo + 0, output_index);
     SETFLOAT(x->x_sfinfo + 1, x->x_stream_ctx->sample_rate);
@@ -255,26 +296,67 @@ void* sfload_read_audio(t_sfload *x){
     for(unsigned int ch = 0; ch < nch; ch++)
         x_out[ch] = (t_sample *)av_mallocz(FRAMES * sizeof(t_sample));
     long output_index = 0;
+    int ret;
     while(av_read_frame(x->x_ic, x->x_pkt) >= 0){
         if(x->x_pkt->stream_index == x->x_stream_idx){
-            if(avcodec_send_packet(x->x_stream_ctx, x->x_pkt) < 0
-            || avcodec_receive_frame(x->x_stream_ctx, x->x_frm) < 0)
-                continue;
-            int samples_converted = swr_convert(swr, (uint8_t **)x_out, FRAMES,
-                (const uint8_t **)x->x_frm->extended_data, x->x_frm->nb_samples);
-            if(samples_converted < 0){
-                pd_error(x, "[sfload]: Error converting samples");
+            ret = avcodec_send_packet(x->x_stream_ctx, x->x_pkt);
+            if(ret < 0 && ret != AVERROR(EAGAIN)){
+                av_packet_unref(x->x_pkt);
                 continue;
             }
+            while(1){
+                ret = avcodec_receive_frame(x->x_stream_ctx, x->x_frm);
+                if(ret == AVERROR(EAGAIN) || ret == AVERROR_EOF)
+                    break;
+                if(ret < 0){
+                    pd_error(x, "[sfload]: Error receiving frame");
+                    break;
+                }
+                int samples_converted = swr_convert(swr, (uint8_t **)x_out, FRAMES,
+                    (const uint8_t **)x->x_frm->extended_data, x->x_frm->nb_samples);
+                if(samples_converted < 0){
+                    pd_error(x, "[sfload]: Error converting samples");
+                    av_frame_unref(x->x_frm);
+                    continue;
+                }
+                for(unsigned int ch = 0; ch < nch; ch++){
+                    x->x_all_out[ch] = realloc(x->x_all_out[ch],
+                        (output_index + samples_converted) * sizeof(t_sample));
+                    memcpy(x->x_all_out[ch] + output_index,
+                        x_out[ch], samples_converted * sizeof(t_sample));
+                }
+                output_index += samples_converted;
+                av_frame_unref(x->x_frm);
+            }
+        }
+        av_packet_unref(x->x_pkt);
+    }
+    // flush decoder
+    avcodec_send_packet(x->x_stream_ctx, NULL);
+    while(avcodec_receive_frame(x->x_stream_ctx, x->x_frm) == 0){
+        int samples_converted = swr_convert(swr, (uint8_t **)x_out, FRAMES,
+            (const uint8_t **)x->x_frm->extended_data, x->x_frm->nb_samples);
+        if(samples_converted > 0){
             for(unsigned int ch = 0; ch < nch; ch++){
                 x->x_all_out[ch] = realloc(x->x_all_out[ch],
                     (output_index + samples_converted) * sizeof(t_sample));
                 memcpy(x->x_all_out[ch] + output_index,
                     x_out[ch], samples_converted * sizeof(t_sample));
             }
-           output_index += samples_converted;
+            output_index += samples_converted;
         }
-        av_packet_unref(x->x_pkt);
+        av_frame_unref(x->x_frm);
+    }
+    // flush resampler
+    int samples_converted;
+    while((samples_converted = swr_convert(swr, (uint8_t **)x_out, FRAMES, NULL, 0)) > 0){
+        for(unsigned int ch = 0; ch < nch; ch++){
+            x->x_all_out[ch] = realloc(x->x_all_out[ch],
+                (output_index + samples_converted) * sizeof(t_sample));
+            memcpy(x->x_all_out[ch] + output_index,
+                x_out[ch], samples_converted * sizeof(t_sample));
+        }
+        output_index += samples_converted;
     }
     SETFLOAT(x->x_sfinfo + 0, output_index);
     SETFLOAT(x->x_sfinfo + 1, x->x_stream_ctx->sample_rate);

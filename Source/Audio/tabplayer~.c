@@ -40,6 +40,8 @@ typedef struct _tabplayer{
     int         x_playing;          // if playing
     int         x_playnew;          // if started playing this particular block
     int         x_n_ch;
+    int         x_mc;               // multichannel mode (-mc flag)
+    int         x_ch_explicit;      // channel count given explicitly with -mc <float>
     t_float    *x_ivec;             // input vector
     t_float   **x_ovecs;            // output vectors
     t_outlet   *x_donelet;
@@ -124,6 +126,18 @@ static void tabplayer_arraysr(t_play *x, t_floatarg f){
     tabplayer_fade_check(x, x->x_fadems);
 }
 
+// reads the "<arrayname>-ch" binding, returns 0 on success (like value_getfloat)
+static int tabplayer_getch(t_symbol *arrname, int *nch){
+    char buf[MAXPDSTRING];
+    t_float f;
+    snprintf(buf, MAXPDSTRING-1, "%s-ch", arrname->s_name);
+    buf[MAXPDSTRING-1] = 0;
+    if(value_getfloat(gensym(buf), &f))
+        return(1);
+    *nch = (int)f < 1 ? 1 : (int)f > BUFFER_MAXCHANS ? BUFFER_MAXCHANS : (int)f;
+    return(0);
+}
+
 static void tabplayer_set(t_play *x, t_symbol *s){
     buffer_setarray(x->x_buffer, s);
     x->x_npts = x->x_buffer->c_npts;
@@ -139,6 +153,13 @@ static void tabplayer_set(t_play *x, t_symbol *s){
     t_float sr;
     if(!value_getfloat(gensym(buf), &sr))
         tabplayer_arraysr(x, sr);
+    if(x->x_mc && !x->x_ch_explicit){ // re-check <arrayname>-ch binding
+        int nch;
+        if(!tabplayer_getch(s, &nch) && nch != x->x_n_ch){
+            x->x_n_ch = nch;
+            canvas_update_dsp();
+        }
+    }
 }
 
 static void tabplayer_pos(t_play *x, t_floatarg f){
@@ -260,6 +281,8 @@ static double tabplayer_fade_gain(t_play *x, double phase){
 
 static double tabplayer_interp(t_play *x, int ch, double phase){
     double out = 0.;
+    if(x->x_mc && ch >= x->x_buffer->c_numchans) // -ch binding > channels in buffer
+        return(out);
     t_word **vectable = x->x_buffer->c_vectors; // ??
     t_word *vp = vectable[ch]; // ??
     if(vp){
@@ -462,6 +485,179 @@ static t_int *tabplayer_perform(t_int *w){
     return(w+3);
 }
 
+static t_int *tabplayer_perform_mc(t_int *w){
+    t_play *x = (t_play *)(w[1]);
+    t_buffer *buffer = x->x_buffer;
+    t_float *out = (t_float *)(w[2]); // contiguous mc output, channel stride n
+    int n = (int)(w[3]);
+    int nch = (int)(w[4]);
+    int ch, i;
+    t_float *xin = x->x_ivec;
+    float last_sig_input = x->x_lastin;
+    if(buffer->c_playable){
+        if(x->x_hasfeeders){ // signal input present
+            for(i = 0; i < n; i++){
+                float sig_input = *xin++;
+                for(ch = 0; ch < nch; ch++){
+                    t_float *output = out + ch * n;
+                    if(sig_input != 0 && last_sig_input == 0){ // bang
+                        x->x_position = 0;
+                        x->x_playing = x->x_playnew = 1; // start playing
+                    }
+                    else if(!x->x_trig_mode && sig_input == 0 && last_sig_input != 0){
+                        if(x->x_playing){
+                            x->x_playing = x->x_playnew = 0;
+                            outlet_bang(x->x_donelet);
+                        };
+                    }
+                    if(!x->x_playing) // not playing, out zeros
+                        output[i] = 0;
+                    else{ // PLAYING
+                        if(x->x_playnew){
+                            if(!x->x_position)
+                                x->x_phase = x->x_isneg ? (double)x->x_end : (double)x->x_start;
+                            else
+                                x->x_position = 0;
+                            x->x_playnew = 0;
+                                x->x_first = 1;
+                        };
+                        double phase = x->x_phase;
+                        if(x->x_isneg){ // bounds checking backwards
+                            if(phase < x->x_start){
+                                if(x->x_loop){
+                                    double dif = (double)x->x_start - phase;
+                                    phase = (double)(x->x_end) - dif;
+                                    x->x_first = 0;
+                                    outlet_bang(x->x_donelet);
+                                }
+                                else{ // done playing
+                                    if(x->x_playing)
+                                        outlet_bang(x->x_donelet);
+                                    x->x_playing = 0;
+                                };
+                            }
+                        }
+                        else{ // bounds checking forwards
+                            if(phase > x->x_end){
+                                if(x->x_loop){
+                                    phase = (double)x->x_start + phase - (double)x->x_end;
+                                    x->x_first = 0;
+                                    outlet_bang(x->x_donelet);
+                                }
+                                else{ //we're done
+                                    if(x->x_playing)
+                                        outlet_bang(x->x_donelet);
+                                    x->x_playing = 0;
+                                };
+                            }
+                        };
+                        output[i] = tabplayer_interp(x, ch, phase);
+                        if(x->x_fadesamp > 0){
+                            output[i] *= tabplayer_fade_gain(x, phase);
+                            if(x->x_xfade && x->x_loop){
+                                if(x->x_isneg){
+                                    if(x->x_fading_in){
+                                        double xphase = phase - (double)(x->x_start) + (double)(x->x_end);
+                                        output[i] += (tabplayer_interp(x, ch, xphase) * cos(x->x_fade_point * HALF_PI));
+                                    }
+                                }
+                                else{
+                                    if(x->x_fading_out){
+                                        double xphase = phase - (double)(x->x_end - x->x_fadesamp) + (double)(x->x_start - x->x_fadesamp);
+                                        output[i] += (tabplayer_interp(x, ch, xphase) * sin(x->x_fade_point * HALF_PI));
+                                    }
+                                }
+                            }
+                        }
+                        x->x_phase = phase + x->x_sr_ratio*x->x_rate; // increment phase
+                    }
+                };
+                last_sig_input = sig_input;
+            };
+        }
+        else{ // no signal input present, auto playback mode
+            last_sig_input = 0;
+            if(!x->x_playing) // not playing, out zeros
+                goto nullstate;
+            else{ // PLAYING
+                if(x->x_playnew){
+                    if(!x->x_position)
+                        x->x_phase = x->x_isneg ? (double)x->x_end : (double)x->x_start;
+                    else
+                        x->x_position = 0;
+                    x->x_playnew = 0;
+                    x->x_first = 1;
+                };
+                for(i = 0; i < n; i++){
+                    double phase = x->x_phase;
+                    if(x->x_isneg){ // bounds checking backwards
+                        if(phase < x->x_start){
+                            if(x->x_loop){
+                                double dif = (double)x->x_start - phase;
+                                phase = (double)(x->x_end) - dif;
+                                x->x_first = 0;
+                                outlet_bang(x->x_donelet);
+                            }
+                            else{ // done playing
+                                if(x->x_playing)
+                                    outlet_bang(x->x_donelet);
+                                x->x_playing = 0;
+                            };
+                        }
+                    }
+                    else{ // bounds checking forwards
+                        if(phase > x->x_end){
+                            if(x->x_loop){
+                                phase = (double)x->x_start + phase - (double)x->x_end;
+                                x->x_first = 0;
+                                outlet_bang(x->x_donelet);
+                            }
+                            else{ //we're done
+                                if(x->x_playing)
+                                    outlet_bang(x->x_donelet);
+                                x->x_playing = 0;
+                            };
+                        }
+                    };
+                    for(ch = 0; ch < nch; ch++){ // get output
+                        t_float *output = out + ch * n;
+                        output[i] = tabplayer_interp(x, ch, phase);
+                        if(x->x_fadesamp > 0){
+                            output[i] *= tabplayer_fade_gain(x, phase);
+                            if(x->x_xfade && x->x_loop){
+                                if(x->x_isneg){
+                                    if(x->x_fading_in){
+                                        double xphase = phase - (double)(x->x_start) + (double)(x->x_end);
+                                        output[i] += (tabplayer_interp(x, ch, xphase) * cos(x->x_fade_point * HALF_PI));
+                                    }
+                                }
+                                else{
+                                    if(x->x_fading_out){
+                                        double xphase = phase - (double)(x->x_end - x->x_fadesamp) + (double)(x->x_start - x->x_fadesamp);
+                                        output[i] += (tabplayer_interp(x, ch, xphase) * sin(x->x_fade_point * HALF_PI));
+                                    }
+                                }
+                            }
+                        }
+                    };
+                    x->x_phase = phase + x->x_sr_ratio*x->x_rate; // increment phase
+                };
+            }
+        };
+    }
+    else{
+        nullstate:
+            for(ch = 0; ch < nch; ch++){
+                t_float *output = out + ch * n;
+                int nblock = n;
+                while(nblock--)
+                    *output++ = 0;
+            };
+    };
+    x->x_lastin = last_sig_input;
+    return(w+5);
+}
+
 static void tabplayer_dsp(t_play *x, t_signal **sp){
     buffer_checkdsp(x->x_buffer);
     unsigned long long npts = x->x_buffer->c_npts;
@@ -475,16 +671,25 @@ static void tabplayer_dsp(t_play *x, t_signal **sp){
     };
     t_signal **sigp = sp;
     x->x_ivec = (*sigp++)->s_vec;
-    for(int i = 0; i < x->x_n_ch; i++) //input vectors first
-        *(x->x_ovecs+i) = (*sigp++)->s_vec;
-    dsp_add(tabplayer_perform, 2, x, sp[0]->s_n);
+    if(x->x_mc){
+        signal_setmultiout(&sp[1], x->x_n_ch);
+        dsp_add(tabplayer_perform_mc, 4, x, sp[1]->s_vec, sp[0]->s_n, x->x_n_ch);
+    }
+    else{
+        for(int i = 0; i < x->x_n_ch; i++){ //input vectors first
+            signal_setmultiout(sigp, 1); // CLASS_MULTICHANNEL: outs must be allocated, even mono
+            *(x->x_ovecs+i) = (*sigp++)->s_vec;
+        }
+        dsp_add(tabplayer_perform, 2, x, sp[0]->s_n);
+    }
 }
 
 static void *tabplayer_free(t_play *x){
     if(x->x_bindname)
         pd_unbind((t_pd *)x, x->x_bindname);
     buffer_free(x->x_buffer);
-    freebytes(x->x_ovecs, x->x_n_ch * sizeof(*x->x_ovecs));
+    if(!x->x_mc)
+        freebytes(x->x_ovecs, x->x_n_ch * sizeof(*x->x_ovecs));
     outlet_free(x->x_donelet);
     return(void *)x;
 }
@@ -505,6 +710,9 @@ static void *tabplayer_new(t_symbol * s, int ac, t_atom *av){
     x->x_loop = 0;
     x->x_rate = 1.f;
     x->x_trig_mode = 0;
+    x->x_mc = 0;
+    x->x_ch_explicit = 0;
+    x->x_ovecs = NULL;
     int nameset = 0;
     int argn = 0;
     while(ac){
@@ -543,6 +751,16 @@ static void *tabplayer_new(t_symbol * s, int ac, t_atom *av){
                 x->x_interp = 1;
                 ac--, av++;
             }
+            else if(s == gensym("-mc") && !argn){
+                x->x_mc = 1;
+                if(ac >= 2 && (av+1)->a_type == A_FLOAT){ // optional channel count
+                    channels = atom_getfloatarg(1, ac, av);
+                    x->x_ch_explicit = 1;
+                    ac-=2, av+=2;
+                }
+                else
+                    ac--, av++;
+            }
             else if(!nameset){
                 arrname = s;
                 ac--, av++;
@@ -554,6 +772,8 @@ static void *tabplayer_new(t_symbol * s, int ac, t_atom *av){
         }
         else{ // float
             channels = atom_getfloatarg(0, ac, av);
+            if(x->x_mc)
+                x->x_ch_explicit = 1;
             argn = 1;
             ac--, av++;
         }
@@ -561,16 +781,28 @@ static void *tabplayer_new(t_symbol * s, int ac, t_atom *av){
     x->x_isneg = (int)(x->x_rate < 0);
     // one auxiliary signal:  position input
     int chn_n = (int)channels > BUFFER_MAXCHANS ? BUFFER_MAXCHANS : (int)channels;
+    if(x->x_mc){ // explicit -mc <float> > <arrayname>-ch > buffer's channels
+        if(!x->x_ch_explicit && arrname)
+            tabplayer_getch(arrname, &chn_n); // leaves chn_n alone if no binding
+        if(chn_n < 1)
+            chn_n = 1;
+    }
     x->x_glist = canvas_getcurrent();
     x->x_hasfeeders = 0;
     x->x_buffer = buffer_init((t_class *)x, arrname, chn_n, 0);
     if(x->x_buffer){
         int ch = x->x_buffer->c_numchans;
         x->x_npts = x->x_buffer->c_npts;
+        if(ch > BUFFER_MAXCHANS)
+            ch = BUFFER_MAXCHANS;
         x->x_n_ch = ch;
-        x->x_ovecs = getbytes(x->x_n_ch * sizeof(*x->x_ovecs));
-        while(ch--)
+        if(x->x_mc) // one multichannel outlet, no x_ovecs
             outlet_new((t_object *)x, &s_signal);
+        else{
+            x->x_ovecs = getbytes(x->x_n_ch * sizeof(*x->x_ovecs));
+            while(ch--)
+                outlet_new((t_object *)x, &s_signal);
+        }
         x->x_donelet = outlet_new(&x->x_obj, &s_bang);
         x->x_playing = 0;
         x->x_playnew = 0;
@@ -597,7 +829,7 @@ static void *tabplayer_new(t_symbol * s, int ac, t_atom *av){
 
 void tabplayer_tilde_setup(void){
     tabplayer_class = class_new(gensym("tabplayer~"), (t_newmethod)tabplayer_new, (t_method)tabplayer_free,
-        sizeof(t_play), 0, A_GIMME, 0);
+        sizeof(t_play), CLASS_MULTICHANNEL, A_GIMME, 0);
     class_domainsignalin(tabplayer_class, -1);
     class_addbang(tabplayer_class, tabplayer_bang);
     class_addfloat(tabplayer_class, tabplayer_float);
