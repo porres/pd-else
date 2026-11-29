@@ -1429,6 +1429,7 @@ static void knob_range(t_knob *x, t_floatarg f1, t_floatarg f2){
         x->x_load = knob_clipfloat(x, x->x_load);
     }
     x->x_arcstart = knob_clipfloat(x, x->x_arcstart);
+    x->x_default = knob_clipfloat(x, x->x_default);
     if(x->x_lower == x->x_upper)
         x->x_fval = x->x_load = x->x_arcstart = x->x_lower;
     if(x->x_log){
