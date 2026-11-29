@@ -659,7 +659,20 @@ static t_int *tabplayer_perform_mc(t_int *w){
 }
 
 static void tabplayer_dsp(t_play *x, t_signal **sp){
-    buffer_checkdsp(x->x_buffer);
+    if(x->x_mc && x->x_buffer->c_numchans != x->x_n_ch){ // channel count changed
+        tabplayer_rebuffer(x, x->x_n_ch);
+        if(x->x_buffer->c_numchans < x->x_n_ch)
+            x->x_n_ch = x->x_buffer->c_numchans;
+    }
+    if(tabplayer_arrays_ok(x, 0)){
+//        buffer_checkdsp(x->x_buffer);
+        buffer_validate(x->x_buffer, 0);
+        buffer_playcheck(x->x_buffer);
+    }
+    else{ // array missing (maybe just being replaced): don't let perform touch stale vectors
+        x->x_buffer->c_playable = 0;
+        clock_delay(x->x_clock, 100); // complain later if it's still missing
+    }
     unsigned long long npts = x->x_buffer->c_npts;
     x->x_hasfeeders = else_magic_inlet_connection((t_object *)x, x->x_glist, 0, &s_signal);
     t_float pdksr = sp[0]->s_sr * 0.001;
