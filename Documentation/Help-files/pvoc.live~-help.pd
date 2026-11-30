@@ -40,12 +40,12 @@
 #X obj 174 197 else/pvoc.live~ 6000 50 -600;
 #X text 52 89 [pvoc.live~] is like [pvoc.player~] \, but for live input. It provides independent time stretching and pitch shifting via granulation., f 69;
 #X text 148 432 1) float - sets buffer size in ms (default 5000), f 61;
-#X obj 418 260 else/stretch.shift~;
 #X obj 429 238 else/pvoc.player~;
 #X obj 174 132 else/play.file~ 1 violin.flac 1 1;
 #X text 76 156 reset -->;
+#X obj 441 260 else/gran.live~;
 #X connect 12 0 34 1;
 #X connect 13 0 34 2;
 #X connect 32 0 34 0;
 #X connect 34 0 11 0;
-#X connect 39 0 34 0;
+#X connect 38 0 34 0;

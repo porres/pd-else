@@ -47,7 +47,7 @@
 #X text 132 584 -transp <float>: sets transposition in cents (default 0);
 #X obj 251 40 cnv 4 4 4 empty empty player 0 28 2 18 #e0e0e0 #000000 0;
 #X obj 181 40 cnv 4 4 4 empty empty vocoded 0 28 2 18 #e0e0e0 #000000 0;
-#X text 33 165 see also:;
+#X text 56 163 see also:;
 #X obj 97 540 cnv 17 3 17 empty empty n+1 5 9 0 16 #dcdcdc #9c9c9c 0;
 #X text 164 541 bang - a bang when finishing playing the buffer;
 #X text 126 379 loop <float> -;
@@ -56,7 +56,6 @@
 #X text 115 692 4) float;
 #X text 180 693 - loop <1: on \, 0: off> (default 0), f 46;
 #X text 180 676 - autostart <1: on \, 0: off> (default 0);
-#X obj 26 187 else/pvoc.live~ 100;
 #X obj 37 206 else/gran.player~;
 #X obj 67 226 else/player~;
 #X obj 199 159 tgl 23 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000 0 1;
@@ -149,9 +148,10 @@
 #X text 56 85 [pvoc.player~] is like [player~] but provides independent time stretching and pitch shifting via a phase vocoder (kinda like [pvoc.player~]). Like [player~] \, it is based on [sfload] and support the same file formats (check its help file). NOTE: THIS OBJECT IS HEAVY ON THE CPU!!!, f 79;
 #X obj 73 246 else/sfload;
 #X obj 364 234 bng 25 250 50 0 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000;
-#X connect 56 0 62 0;
-#X connect 57 0 62 1;
-#X connect 58 0 62 2;
-#X connect 62 0 65 0;
-#X connect 62 1 65 1;
-#X connect 62 2 70 0;
+#X obj 49 185 else/pvoc.live~;
+#X connect 55 0 61 0;
+#X connect 56 0 61 1;
+#X connect 57 0 61 2;
+#X connect 61 0 64 0;
+#X connect 61 1 64 1;
+#X connect 61 2 69 0;
