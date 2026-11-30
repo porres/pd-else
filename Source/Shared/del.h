@@ -1,4 +1,3 @@
-
 #include <string.h>
 #include "buffer.h"
 #include "g_canvas.h"
@@ -50,28 +49,28 @@ static void del_update(t_delin *x){
     if(x->x_cspace.c_n != nsamps || x->x_cspace.c_nchans != x->x_nchans){
         int oldsize = (x->x_cspace.c_n + XTRASAMPS) * x->x_cspace.c_nchans;
         int newsize = (nsamps + XTRASAMPS) * x->x_nchans;
-        x->x_cspace.c_vec = (t_sample *)resizebytes(x->x_cspace.c_vec,
-             oldsize * sizeof(t_sample), newsize * sizeof(t_sample));
-        memset(x->x_cspace.c_vec, 0, newsize * sizeof(t_sample));
+        t_sample *newvec = (t_sample *)getbytes(newsize * sizeof(t_sample));
+        memset(newvec, 0, newsize * sizeof(t_sample));
+        if(oldsize > 0){
+            int copysamps = oldsize < newsize ? oldsize : newsize;
+            memcpy(newvec, x->x_cspace.c_vec, copysamps * sizeof(t_sample));
+            freebytes(x->x_cspace.c_vec, oldsize * sizeof(t_sample));
+        }
+        x->x_cspace.c_vec = newvec;
         x->x_cspace.c_n = nsamps;
         x->x_cspace.c_nchans = x->x_nchans;
-        x->x_cspace.c_phase = XTRASAMPS;
+        if(x->x_cspace.c_phase >= nsamps + XTRASAMPS)
+            x->x_cspace.c_phase = XTRASAMPS;
     }
 }
 
 // check that all delins/outs have the same vecsize
 static void del_check(t_delin *x, int vecsize, t_float sr){
-    // the first object in the DSP chain sets the vecsize
-    if(x->x_rsortno != ugen_getsortno()){
-        x->x_vecsize = vecsize;
-        x->x_sr = sr;
+    // grow-only: never shrink across DSP rebuilds, so the buffer survives
+    if(x->x_rsortno != ugen_getsortno())
         x->x_rsortno = ugen_getsortno();
-    }
-    // Subsequent objects are only allowed to increase the vector size/samplerate
-    else{
-        if(vecsize > x->x_vecsize)
-            x->x_vecsize = vecsize;
-        if(sr > x->x_sr)
-            x->x_sr = sr;
-    }
+    if(vecsize > x->x_vecsize)
+        x->x_vecsize = vecsize;
+    if(sr > x->x_sr)
+        x->x_sr = sr;
 }
