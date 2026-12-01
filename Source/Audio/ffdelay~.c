@@ -43,7 +43,7 @@ static void ffdelay_tick(t_ffdelay *x){
 // approach of resizing exactly when size/nchans change, but keeping capacity
 // around rather than paying for a resizebytes() on every fluctuation.
 static void ffdelay_alloc(t_ffdelay *x, unsigned int maxsize, int nchans){
-    unsigned int chsize = maxsize + 2 * FFDEL_GUARD - 1;
+    unsigned int chsize = maxsize + FFDEL_GUARD;      // ring + 3-sample guard copy
     unsigned int needed = chsize * (unsigned int)nchans;
     if(needed > x->x_allocsize){
         x->x_buf = (t_sample *)(x->x_buf ?
@@ -58,7 +58,7 @@ static void ffdelay_alloc(t_ffdelay *x, unsigned int maxsize, int nchans){
 }
 
 static void ffdelay_clear(t_ffdelay *x){
-    unsigned int chsize = x->x_maxsize + 2 * FFDEL_GUARD - 1;
+    unsigned int chsize = x->x_maxsize + FFDEL_GUARD;
     if(x->x_buf)
         memset(x->x_buf, 0, chsize * (unsigned int)x->x_nchans * sizeof(t_sample));
 }
@@ -109,7 +109,7 @@ static t_int *ffdelay_perform(t_int *w){
     t_sample *in2 = (t_sample *)(w[3]);
     t_sample *out = (t_sample *)(w[4]);
     int n = x->x_n, nchans = x->x_nchans, phase = x->x_phase;
-    unsigned int maxsize = x->x_maxsize, chsize = maxsize + 2 * FFDEL_GUARD - 1;
+    unsigned int maxsize = x->x_maxsize, chsize = maxsize + FFDEL_GUARD;
     if(!x->x_sig2){
         t_float *scalar = x->x_signalscalar;
         if(!else_magic_isnan(*x->x_signalscalar)){
@@ -125,7 +125,7 @@ static t_int *ffdelay_perform(t_int *w){
     for(int ch = 0; ch < nchans; ch++){
         t_sample *buf = x->x_buf + (unsigned int)ch * chsize;
         t_sample *bp = buf + FFDEL_GUARD - 1;
-        t_sample *ep = buf + chsize;
+        t_sample *ep = bp + maxsize;                  // write head spans exactly maxsize
         t_sample *wp = buf + x->x_phase;
         t_sample *input = in1 + (ch % x->x_chs1) * n;
         t_sample *time;
@@ -154,15 +154,15 @@ static t_int *ffdelay_perform(t_int *w){
                 del -= 1;
             else
                 lin = 1;
-            if(del > maxsize - 1) // clamp again
-                del = maxsize - 1;
+            if(del > maxsize) // clamp again
+                del = maxsize;
             int idel = (int)del;                    // integer part of delay time in samples
             t_sample frac = del - (t_sample)idel;   // fractional part
             if(!x->x_freeze) // write if not frozen
                 *wp = in;
             t_sample *rp = wp - idel; // read head behind write head
             if(rp < bp) // wrap
-                rp += (maxsize + FFDEL_GUARD);
+                rp += maxsize;
             t_sample a = rp[0], b = rp[-1],  c = rp[-2], d = rp[-3];
             *output++ = lin ? a + (b - a) * frac : interp_spline(frac, a, b, c, d);
             if(++wp == ep){ // advance and wrap
