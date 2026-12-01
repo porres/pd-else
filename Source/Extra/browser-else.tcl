@@ -1,4 +1,5 @@
 # generate menu tree for native objects for the canvas right click popup
+
 # code by Porres and Seb Shader
 
 package require pd_menus
@@ -11,7 +12,7 @@ proc menu_send_else_obj {w x y item} {
         pdsend "$w obj $x $y $item"
     } else {
         pdsend "$w obj $x $y else/$item"
-        set abslist {abs.pd~ allpass.filt~ float2imp~ batch.rec~ batch.write~ bin.shift~ bl.osc~ shark~ bl.wavetable~ hz2bpm bpm2hz superosc~ blip~ bpbank~ brickwall~ chorus~ compress~ crush~ dir damp.osc~ dispatch drunkard~ duck~ echo.rev~ envelope~ expand~ flanger~ float2sig~ free.rev~ freeze~ filter gain~ gain2~ level~ gatenorm gatenorm~ gatehold gatehold~ gaterelease gatedelay gaterelease~ grain.live~ grain.sampler~ grain.synth~ gran.player~ graph~ hann~ hip.bw~ lop.bw~ mag~ maxpeak~ meter~ meter2~ meter4~ meter8~ metronome~ mix2~ mix4~ mono.rev~ morph~ ms2samps~ noisegate~ norm~ oscbank~ oscnoise~ out.mc~ out~ out4~ out8~ perlin~ phaser~ keytrack keytrack~ keytrack2 keytrack2~ ping.pong~ pitch.shift~ plate.rev~ play.file~ player~ polymetro~ pvoc.freeze~ pvoc.live~ pvoc.player~ rec.file~ resonbank~ resonbank2~ revdelay~ rm~ sample~ samps2ms~ setdsp~ spectrograph~ stereo.rev~ stretch.shift~ synth~ tremolo~ trig2bang~ vibrato~ vocoder~ voices~ above add amean any2symbol autotune autotune2 avg bangdiv biplot bpm brown car2pol cents2frac cents2scale chrono clock coeff2pz combine count db2lin dec2frac dec2hex deg2rad delete drunkard e eqdiv equal arpeggiator euclid frac.add frac.mul frac2cents frac2dec freq2midi glide glide2 smooth smooth2 gmean group hex2dec histogram impulse insert interpolate iterate keymap keypress lastvalue lcm lfnoise lfo lin2db rand.dev list.harm list.inc list.seq mag makenote2 markov median meter midi.clock midi.in midi.learn midi.out midi2freq mono mono~ morph mov.avg ms2samps nmess dur2beat beat2ms ms2beat note2midi op osc.receive osc.send pattern phasor pi pick pimp midi2note pol2car polymetro presets pulse pz2coeff rad2deg rampnoise rand.dist rand.list randpulse randpulse2 range rec2 remove replace retune reverse rotate samps2ms scala scale2cents scale2freq scales schmitt score score2 scramble sendmidi sequencer slew slew2 speed stack status stepnoise store stream sum swap2 sysrt.in sysrt.out tabgen tap tempo timed.gate trig2bang unite vca~ vca2~ ms.enc~ ms.dec~ formfm~ packet~ gatemin~ gatemin filter intervals sortnote notes.on reorder lsystem}
+        set abslist {abs.pd~ allpass.filt~ float2imp~ batch.rec~ batch.write~ bin.shift~ bl.osc~ shark~ bl.wavetable~ hz2bpm bpm2hz superosc~ blip~ bpbank~ brickwall~ chorus~ compress~ crush~ dir damp.osc~ dispatch drunkard~ duck~ echo.rev~ envelope~ expand~ flanger~ float2sig~ free.rev~ freeze~ filter gain~ gain2~ level~ gatenorm gatenorm~ gatehold gatehold~ gaterelease gatedelay gaterelease~ grain.live~ grain.sampler~ grain.synth~ gran.player~ gran.player.mc~ graph~ hann~ hip.bw~ lop.bw~ mag~ maxpeak~ meter~ meter2~ meter4~ meter8~ metronome~ mix2~ mix4~ mono.rev~ morph~ ms2samps~ noisegate~ norm~ oscbank~ oscnoise~ out.mc~ out~ out4~ out8~ perlin~ phaser~ keytrack keytrack~ keytrack2 keytrack2~ ping.pong~ ping.pong.mc~ pitch.shift~ plate.rev~ play.file~ player~ player.mc~ polymetro~ pvoc.freeze~ pvoc.live~ pvoc.player~ pvoc.player.mc~ rec.file~ resonbank~ resonbank2~ revdelay~ rm~ sample~ samps2ms~ setdsp~ spectrograph~ stereo.rev~ gran.live~ synth~ tremolo~ trig2bang~ vibrato~ vocoder~ voices~ above add amean any2symbol autotune autotune2 avg bangdiv biplot bpm brown car2pol cents2frac cents2scale chrono clock coeff2pz combine count db2lin dec2frac dec2hex deg2rad delete drunkard e eqdiv equal arpeggiator euclid frac.add frac.mul frac2cents frac2dec freq2midi glide glide2 smooth smooth2 gmean group hex2dec histogram impulse insert interpolate iterate keymap keypress lastvalue lcm lfnoise lfo lin2db rand.dev list.harm list.inc list.seq mag makenote2 markov median meter midi.clock midi.in midi.learn midi.out midi2freq mono mono~ morph mov.avg ms2samps nmess dur2beat beat2ms ms2beat note2midi op osc.receive osc.send pattern phasor pi pick pimp midi2note pol2car polymetro presets pulse pz2coeff rad2deg rampnoise rand.dist rand.list randpulse randpulse2 range rec2 remove replace retune reverse rotate samps2ms scala scale2cents scale2freq scales schmitt score score2 scramble sendmidi sequencer slew slew2 speed stack status stepnoise store stream sum swap2 sysrt.in sysrt.out tabgen tap tempo timed.gate trig2bang unite vca~ vca2~ ms.enc~ ms.dec~ formfm~ packet~ gatemin~ gatemin filter intervals sortnote notes.on reorder lsystem}
         foreach abstraction $abslist {
             if {$item eq $abstraction} {  
                 pdsend "pd-$item.pd loadbang"
@@ -35,7 +36,7 @@ proc category_else_menu::load_else_menutree {} {
         {time
             {chrono datetime}}
         {table
-            {buffer tabgen tabreader tabreader~}}
+            {buffer tabgen tabreader tabreader~ tabreader.mc~}}
         {tuning/notes
             {intervals notes.on sortnote hz2bpm bpm2hz scales scale2freq scala autotune autotune2 makenote2 retune eqdiv cents2scale scale2cents cents2frac frac2cents dec2frac frac2dec freq2midi midi2freq note2midi midi2note dur2beat beat2ms ms2beat}}
         {patch/subpatch\ management
@@ -47,7 +48,7 @@ proc category_else_menu::load_else_menutree {} {
         {file\ management
             {dir}}
         {nested\ lists
-            {nlist.define nlist.insert nlist.delete nlist.append nlist.prepend nlist.depth nlist.flat nlist.get nlist.iter nlist.len nlist.set nlist.traverse nlist.walk}}
+            {nlist.define nlist.insert nlist.delete nlist.append nlist.prepend nlist.depth nlist.flat nlist.get nlist.iter nlist.len nlist.set nlist.sweep nlist.dive nlist.walk}}
         {dictionary
             {dict.define dict.add dict.delete dict.get dict.has dict.keys dict.set dict.size}}
         {midi
@@ -71,13 +72,13 @@ proc category_else_menu::load_else_menutree {} {
         {scripting
             {lua}}
         {sampling\ playing\ granulation
-            {player~ gran.player~ stretch.shift~ pvoc.player~ pvoc.live~ batch.rec~ bach.write~ rec.file~ play.file~ tabplayer~ tabwriter~ sfload sfinfo sample~ streamin~ streamout~}}
+            {player~ player.mc~ gran.player~ gran.player.mc~ gran.live~ pvoc.player~ pvoc.player.mc~ pvoc.live~ batch.rec~ bach.write~ rec.file~ play.file~ tabplayer~ tabwriter~ sfload sfinfo sample~ streamin~ streamout~}}
         {dsp
             {fade\ pan\ routing
                 {fader~ autofade~ autofade.mc~ autofade2~ autofade2.mc~ balance~ ms.enc~ ms.dec~ width~ pan2~ pan4~ pan.stereo~ pan~ pan.mc~ spread~ spread.mc~ rotate~ rotate.mc~ xfade~ xfade.mc~ xgate~ xgate.mc~ xgate2~ xgate2.mc~ xselect~ xselect.mc~ xselect2~ xselect2.mc~ mtx~ mtx.mc~}}
             {fx
                 {assorted
-                    {vca~ vca2~ downsample~ conv~ chorus~ shaper~ crusher~ drive~ power~ flanger~ freq.shift~ pitch.shift~ ping.pong~ rm~ tremolo~ vibrato~ vocoder~ morph~ freeze~ pvoc.freeze~ phaser~}}
+                    {vca~ vca2~ downsample~ conv~ chorus~ shaper~ crusher~ drive~ power~ flanger~ freq.shift~ pitch.shift~ ping.pong~ ping.pong.mc~ rm~ tremolo~ vibrato~ vocoder~ morph~ freeze~ pvoc.freeze~ phaser~}}
                 {delay
                     {del.in~ del.out~ fbdelay~ fbdelay2~ ffdelay~ revdelay~ filterdelay~}}
                 {dynamics
