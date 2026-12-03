@@ -11,7 +11,11 @@
  *     `!` resets the elongation and the extra length is shared by the copies:
  *     "a!2@2 b" = widths 3:3:2, "a@2!2 b" = thirds. @0 counts as 1.
  *     (these rules were taken from running Strudel 1.1.0, not from mini.mjs alone)
- * Deferred: %  {}  <>  patterned arguments  ?  (  ) euclid
+ *   - `<a b c>` alternation: one step per cycle. Each comma-separated branch is a
+ *     sequence slowed by its total weight ("<a@3 b>" = a for 3 cycles, then b), the
+ *     branches are stacked ("<a b, c d e>"). It is a term like `[ ]`: it takes
+ *     `*` `/` `!` `@` `_`. An empty `< >` is a parse error (as in Strudel).
+ * Deferred: %  {}  patterned arguments  ?  (  ) euclid
  *
  * Messages:  list <mini...> | start | stop | reset | cps <f> | tick <ms>
  *            query <b> <e> [onsets]   (debug: prints haps to the Pd window;
@@ -260,7 +264,8 @@ static t_pat *mk_stack(t_plist *l){
  *   seq   := step*
  *   step  := term ( '*' num | '/' num ) *   then any of  '!' num? | '@' num | '_'
  *            ('!' '@' '_' may also follow after spaces and apply to the previous step)
- *   term  := word | '[' stack ']'          word '~' or '-' = rest
+ *   term  := word | '[' stack ']' | '<' stack '>'     word '~' or '-' = rest
+ *            '<' branch '>' = branch slowed by its total weight; each branch needs >= 1 step
  */
 
 #define MAXDEPTH 64
@@ -274,7 +279,7 @@ static int p_fail(t_parse *P, const char *msg){
 static void p_ws(t_parse *P){ while(P->s[P->i] == ' ' || P->s[P->i] == '\t' || P->s[P->i] == '\n') P->i++; }
 static int is_delim(char c){
     return c == 0 || c == ' ' || c == '\t' || c == '\n' || c == '[' || c == ']'
-        || c == ',' || c == '*' || c == '/' || c == '!' || c == '@';
+        || c == '<' || c == '>' || c == ',' || c == '*' || c == '/' || c == '!' || c == '@';
 }
 
 // exact decimal -> rational, no floats. digits[.digits]
@@ -299,6 +304,7 @@ static int p_num(t_parse *P, t_rat *out){
 }
 
 static t_pat *parse_stack(t_parse *P);
+static t_pat *parse_seq(t_parse *P, t_rat *total);
 
 static t_pat *parse_term(t_parse *P){
     char c = P->s[P->i];
@@ -312,6 +318,31 @@ static t_pat *parse_term(t_parse *P){
         if(P->s[P->i] != ']'){ pat_unref(p); p_fail(P, "missing ']'"); return NULL; }
         P->i++;
         return p;
+    }
+    if(c == '<'){
+        P->i++;
+        if(++P->depth > MAXDEPTH){ p_fail(P, "nesting too deep"); return NULL; }
+        t_plist L = {0};
+        for(;;){
+            t_rat tot = rat_int(0);
+            t_pat *s = parse_seq(P, &tot);
+            if(!s){ plist_free(&L); P->depth--; return NULL; }
+            if(tot.n == 0){                              // no steps: Strudel's grammar needs one
+                pat_unref(s); plist_free(&L); P->depth--;
+                p_fail(P, "empty branch in '<>'");
+                return NULL;
+            }
+            if(tot.n != 1 || tot.d != 1) s = mk_fast(s, rat_div(rat_int(1), tot));   // _slow(weight sum)
+            plist_push(&L, s);
+            p_ws(P);
+            if(P->s[P->i] == ','){ P->i++; continue; }
+            break;
+        }
+        P->depth--;
+        if(P->s[P->i] != '>'){ plist_free(&L); p_fail(P, "missing '>'"); return NULL; }
+        P->i++;
+        if(L.n == 1){ t_pat *p = L.v[0]; plist_detach(&L, 0); return p; }
+        return mk_stack(&L);
     }
     int st = P->i;
     while(!is_delim(P->s[P->i])) P->i++;
@@ -366,7 +397,7 @@ static int step_op(t_parse *P, int *reps, t_rat *extra){
     return 1;
 }
 
-static t_pat *parse_seq(t_parse *P){
+static t_pat *parse_seq(t_parse *P, t_rat *total){
     t_plist L = {0};
     t_pat *cur = NULL;                                   // step being built
     int reps = 1;
@@ -374,7 +405,7 @@ static t_pat *parse_seq(t_parse *P){
     for(;;){
         p_ws(P);
         char c = P->s[P->i];
-        if(c == 0 || c == ']' || c == ',') break;
+        if(c == 0 || c == ']' || c == '>' || c == ',') break;
         if(c == '!' || c == '@' || (c == '_' && is_delim(P->s[P->i + 1]))){
             // operator on the previous step; whitespace before it is fine ("a !2", "a _ _")
             if(!cur){ char m[48]; snprintf(m, sizeof m, "'%c' with nothing before it", c); p_fail(P, m); goto fail; }
@@ -399,6 +430,11 @@ static t_pat *parse_seq(t_parse *P){
         }
     }
     if(!seq_flush(P, &L, cur, reps, extra)){ cur = NULL; goto fail; }
+    if(total){                                           // sum of step weights (0 = no steps)
+        t_rat t = rat_int(0);
+        for(int i = 0; i < L.n; i++) t = rat_add(t, L.w[i]);
+        *total = t;
+    }
     if(L.n == 0){ plist_free(&L); return mk_silence(); }
     if(L.n == 1){ t_pat *p = L.v[0]; plist_detach(&L, 0); return p; }
     return mk_seq(&L);
@@ -411,7 +447,7 @@ fail:
 static t_pat *parse_stack(t_parse *P){
     t_plist L = {0};
     for(;;){
-        t_pat *s = parse_seq(P);
+        t_pat *s = parse_seq(P, NULL);
         if(!s){ plist_free(&L); return NULL; }
         plist_push(&L, s);
         p_ws(P);
