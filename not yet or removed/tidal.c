@@ -20,6 +20,7 @@
  *     could start and it is followed by a space, end, or bracket (`[a b]. c`, `a!2. b` work);
  *     `a.b`, `0.5`, `a.`, `.b`, `..` stay words. Each group needs >= 1 step, and one bracket
  *     level cannot mix `.` with `,` nor use `.` inside `<>` (parse errors, as in Strudel).
+ *     After `*` or `/`, `2.` is the number 2 (as in Strudel), so `a*2. b` = `a*2 . b`.
  * Deferred: %  {}  patterned arguments  ?  (  ) euclid
  *
  * Messages:  list <mini...> | start | stop | reset | cps <f> | tick <ms>
@@ -324,12 +325,19 @@ static int is_lone_dot(const t_parse *P){
 }
 
 // exact decimal -> rational, no floats. digits[.digits]
-static int p_num(t_parse *P, t_rat *out){
+static int p_num_ex(t_parse *P, t_rat *out, int trail);
+static int p_num(t_parse *P, t_rat *out){ return p_num_ex(P, out, 0); }
+// trail (for '*' '/', as Strudel's grammar): "2." is the number 2; "1.5." is an error
+static int p_num_ex(t_parse *P, t_rat *out, int trail){
     int i = P->i;
     __int128 n = 0, d = 1;
     int nd = 0;
     while(P->s[i] >= '0' && P->s[i] <= '9'){ n = n * 10 + (P->s[i] - '0'); i++; nd++; if(nd > 15) return p_fail(P, "number too long"); }
-    if(P->s[i] == '.' && nd && dot_ends(P->s[i + 1])) { /* "2. b": the '.' is a foot separator */ }
+    if(trail && P->s[i] == '.' && nd && !(P->s[i + 1] >= '0' && P->s[i + 1] <= '9')){   // "2." = 2
+        if(!dot_ends(P->s[i + 1]) && !strchr(",*/!@", P->s[i + 1])) return p_fail(P, "invalid number");
+        i++;
+    }
+    else if(P->s[i] == '.' && nd && dot_ends(P->s[i + 1])) { /* "2. b": the '.' is a foot separator */ }
     else if(P->s[i] == '.'){
         i++;
         int nf = 0;
@@ -338,6 +346,7 @@ static int p_num(t_parse *P, t_rat *out){
             if(nf > 9) return p_fail(P, "too many decimals");
         }
         if(!nf) return p_fail(P, "digits expected after '.'");
+        if(trail && P->s[i] == '.') return p_fail(P, "invalid number");
     }
     if(!nd) return p_fail(P, "number expected");
     P->i = i;
@@ -484,7 +493,7 @@ static int seq_flush(t_parse *P, t_plist *L, t_step *st){
 static int step_stretch(t_parse *P, t_step *st){
     char m = P->s[P->i++];
     t_rat r;
-    if(!p_num(P, &r)) return 0;
+    if(!p_num_ex(P, &r, 1)) return 0;
     if(r.n == 0){                                            // fast 0 = silence
         if(st->bang) st->pzero = 1;
         else { pat_unref(st->cur); st->cur = mk_silence(); }
