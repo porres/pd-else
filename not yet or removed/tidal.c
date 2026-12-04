@@ -15,6 +15,11 @@
  *     sequence slowed by its total weight ("<a@3 b>" = a for 3 cycles, then b), the
  *     branches are stacked ("<a b, c d e>"). It is a term like `[ ]`: it takes
  *     `*` `/` `!` `@` `_`. An empty `< >` is a parse error (as in Strudel).
+ *   - `.` (feet): `a . b c . d` = groups a | b c | d, each group gets an equal part of the
+ *     cycle (weights inside a group do not matter). A `.` is a separator only where a step
+ *     could start and it is followed by a space, end, or bracket (`[a b]. c`, `a!2. b` work);
+ *     `a.b`, `0.5`, `a.`, `.b`, `..` stay words. Each group needs >= 1 step, and one bracket
+ *     level cannot mix `.` with `,` nor use `.` inside `<>` (parse errors, as in Strudel).
  * Deferred: %  {}  patterned arguments  ?  (  ) euclid
  *
  * Messages:  list <mini...> | start | stop | reset | cps <f> | tick <ms>
@@ -287,7 +292,7 @@ static t_pat *mk_stack(t_plist *l){
 }
 
 /* ======================= mini-notation parser ======================= */
-/*   stack := seq (',' seq)*
+/*   stack := seq (',' seq)*  |  seq ('.' seq)+      (feet: equal-width groups, no ',' mixed in)
  *   seq   := step*
  *   step  := term ( '*' num | '/' num ) *   then any of  '!' num? | '@' num | '_'
  *            ('!' '@' '_' may also follow after spaces and apply to the previous step)
@@ -309,13 +314,23 @@ static int is_delim(char c){
         || c == '<' || c == '>' || c == ',' || c == '*' || c == '/' || c == '!' || c == '@';
 }
 
+// '.' as a foot separator, tested where a new term would start: a '.' followed by whitespace,
+// end, or a bracket. ('.5', '..', '...', '.b' are words/numbers; 'a.' and 'a.b' never get here)
+static int dot_ends(char nx){
+    return nx == 0 || nx == ' ' || nx == '\t' || nx == '\n' || nx == '[' || nx == ']' || nx == '<' || nx == '>';
+}
+static int is_lone_dot(const t_parse *P){
+    return P->s[P->i] == '.' && dot_ends(P->s[P->i + 1]);
+}
+
 // exact decimal -> rational, no floats. digits[.digits]
 static int p_num(t_parse *P, t_rat *out){
     int i = P->i;
     __int128 n = 0, d = 1;
     int nd = 0;
     while(P->s[i] >= '0' && P->s[i] <= '9'){ n = n * 10 + (P->s[i] - '0'); i++; nd++; if(nd > 15) return p_fail(P, "number too long"); }
-    if(P->s[i] == '.'){
+    if(P->s[i] == '.' && nd && dot_ends(P->s[i + 1])) { /* "2. b": the '.' is a foot separator */ }
+    else if(P->s[i] == '.'){
         i++;
         int nf = 0;
         while(P->s[i] >= '0' && P->s[i] <= '9'){
@@ -371,6 +386,7 @@ static t_pat *parse_term(t_parse *P){
             else if(tot.n != 1 || tot.d != 1) s = mk_fast(s, rat_div(rat_int(1), tot));   // _slow(weight sum)
             plist_push(&L, s);
             p_ws(P);
+            if(is_lone_dot(P)){ plist_free(&L); P->depth--; p_fail(P, "'.' not allowed inside '<>'"); return NULL; }
             if(P->s[P->i] == ','){ P->i++; continue; }
             break;
         }
@@ -527,6 +543,7 @@ static t_pat *parse_seq(t_parse *P, t_rat *total, int *nz){
         p_ws(P);
         char c = P->s[P->i];
         if(c == 0 || c == ']' || c == '>' || c == ',') break;
+        if(c == '.' && is_lone_dot(P)) break;                // feet separator: parse_stack handles it
         // operator on the previous step; whitespace before it is fine ("a !2", "a _ _", "a _2")
         if(c == '!' || c == '@' || (c == '_' && (st.cur || is_delim(P->s[P->i + 1])))){
             if(!st.cur){ char m[48]; snprintf(m, sizeof m, "'%c' with nothing before it", c); p_fail(P, m); goto fail; }
@@ -565,15 +582,29 @@ fail_nocur:                                              // seq_flush already re
 
 static t_pat *parse_stack(t_parse *P){
     t_plist L = {0};
+    int feet = 0;
     for(;;){
-        t_pat *s = parse_seq(P, NULL, NULL);
+        t_rat tot = rat_int(0);
+        t_pat *s = parse_seq(P, &tot, NULL);
         if(!s){ plist_free(&L); return NULL; }
-        plist_push(&L, s);
         p_ws(P);
-        if(P->s[P->i] == ','){ P->i++; continue; }
+        if(is_lone_dot(P) || feet){
+            if(L.n && !feet){ pat_unref(s); plist_free(&L); p_fail(P, "'.' cannot be mixed with ','"); return NULL; }
+            if(tot.n == 0){ pat_unref(s); plist_free(&L); p_fail(P, "empty group next to '.'"); return NULL; }
+        }
+        plist_push(&L, s);
+        if(is_lone_dot(P)){ P->i++; feet = 1; continue; }   // next foot
+        if(P->s[P->i] == ','){
+            if(feet){ plist_free(&L); p_fail(P, "'.' cannot be mixed with ','"); return NULL; }
+            P->i++; continue;
+        }
         break;
     }
     if(L.n == 1){t_pat *p = L.v[0]; plist_detach(&L, 0); return p;}
+    if(feet){                                   // Strudel: fastcat(...groups) = equal weights
+        t_pat *p = mk_seq(&L);
+        return p;
+    }
     return mk_stack(&L);
 }
 
