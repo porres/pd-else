@@ -105,7 +105,7 @@ static void remap(t_haps *out, int from, t_rat src0, t_rat k, t_rat dst0){
 
 // ======================= pattern nodes =======================
 
-enum { PAT_SILENCE, PAT_PURE, PAT_FAST, PAT_SEQ, PAT_STACK };
+enum { PAT_SILENCE, PAT_PURE, PAT_FAST, PAT_SEQ, PAT_STACK, PAT_REPCYC };
 
 typedef struct _pat t_pat;
 typedef void (*t_pat_query)(const t_pat *p, t_span q, t_haps *out);
@@ -127,7 +127,7 @@ static t_pat *pat_ref(t_pat *p){ p->rc++; return p; }
 static void pat_unref(t_pat *p){
     if(!p || --p->rc > 0) return;
     switch(p->kind){
-    case PAT_FAST: pat_unref(p->u.fast.kid); break;
+    case PAT_FAST: case PAT_REPCYC: pat_unref(p->u.fast.kid); break;
     case PAT_SEQ:
         for(int i = 0; i < p->u.seq.n; i++) pat_unref(p->u.seq.kid[i]);
         free(p->u.seq.kid); free(p->u.seq.s); free(p->u.seq.w); free(p->u.seq.rw);
@@ -166,6 +166,22 @@ static void fast_query(const t_pat *p, t_span q, t_haps *out){
     t_span iq = { rat_mul(q.b, f), rat_mul(q.e, f) };        /* query time * f */
     p->u.fast.kid->query(p->u.fast.kid, iq, out);
     remap(out, from, z, rat_div(rat_int(1), f), z);           /* hap time / f   */
+}
+
+// Strudel's repeatCycles(n): cycle c plays the kid's cycle floor(c/n), n > 0 rational.
+// ('!' is repeatCycles(n) followed by fast(n))
+static void repcyc_query(const t_pat *p, t_span q, t_haps *out){
+    t_rat n = p->u.fast.factor;
+    for(t_rat b = q.b; rat_cmp(b, q.e) < 0 && !g_rat_ovf; ){
+        t_rat cc = rat_int(rat_floor(b)), e = rat_min(q.e, rat_add(cc, rat_int(1)));
+        t_rat src = rat_int(rat_floor(rat_div(cc, n)));
+        t_rat delta = rat_sub(cc, src);
+        t_span iq = { rat_sub(b, delta), rat_sub(e, delta) };
+        int from = out->n;
+        p->u.fast.kid->query(p->u.fast.kid, iq, out);
+        remap(out, from, rat_int(0), rat_int(1), delta);
+        b = e;
+    }
 }
 
 static void stack_query(const t_pat *p, t_span q, t_haps *out){
@@ -212,7 +228,12 @@ static t_pat *mk_fast(t_pat *kid, t_rat f){          // f > 0
     p->u.fast.kid = kid; p->u.fast.factor = f;
     return p;
 }
-typedef struct { t_pat **v; t_rat *w; int n, cap; } t_plist;   // w: step weights (seq only)
+static t_pat *mk_repcyc(t_pat *kid, t_rat n){          // n > 0
+    t_pat *p = pat_alloc(PAT_REPCYC, repcyc_query);
+    p->u.fast.kid = kid; p->u.fast.factor = n;
+    return p;
+}
+typedef struct { t_pat **v; t_rat *w; int n, cap; int nz; } t_plist;   // nz: some step has a non-zero raw weight   // w: step weights (seq only)
 static void plist_pushw(t_plist *l, t_pat *p, t_rat w){
     if(l->n == l->cap){
         l->cap = l->cap ? l->cap * 2 : 8;
@@ -232,7 +253,7 @@ static void plist_free(t_plist *l){
     for(int i = 0; i < l->n; i++) pat_unref(l->v[i]);
     plist_detach(l, 0);
 }
-// takes ownership of l->v and the refs inside; weights > 0, n >= 1.
+// takes ownership of l->v and the refs inside; n >= 1, weights != 0 (may be negative), sum != 0.
 // Same layout as Strudel's timeCat: step i = [sum(w[<i]), sum(w[<=i])) / sum(w)
 static t_pat *mk_seq(t_plist *l){
     t_pat *p = pat_alloc(PAT_SEQ, seq_query);
@@ -244,9 +265,15 @@ static t_pat *mk_seq(t_plist *l){
     p->u.seq.w = (t_rat *)malloc(sizeof(t_rat) * n);
     p->u.seq.rw = (t_rat *)malloc(sizeof(t_rat) * n);
     for(int i = 0; i < n; i++){
+        t_rat b = rat_div(acc, total), e = rat_div(rat_add(acc, l->w[i]), total);
         p->u.seq.rw[i] = l->w[i];
-        p->u.seq.s[i] = rat_div(acc, total);
-        p->u.seq.w[i] = rat_div(l->w[i], total);
+        // Strudel's compress(b, e) gives silence if b > e, or b or e is outside [0, 1]
+        // (only reachable with negative weights); w = 0 makes seq_query skip the step
+        if(rat_cmp(b, e) > 0 || rat_cmp(b, rat_int(1)) > 0 || rat_cmp(e, rat_int(1)) > 0
+           || rat_cmp(b, rat_int(0)) < 0 || rat_cmp(e, rat_int(0)) < 0){
+            p->u.seq.s[i] = rat_int(0); p->u.seq.w[i] = rat_int(0);
+        }
+        else { p->u.seq.s[i] = b; p->u.seq.w[i] = rat_sub(e, b); }
         acc = rat_add(acc, l->w[i]);
     }
     plist_detach(l, 1);
@@ -304,7 +331,7 @@ static int p_num(t_parse *P, t_rat *out){
 }
 
 static t_pat *parse_stack(t_parse *P);
-static t_pat *parse_seq(t_parse *P, t_rat *total);
+static t_pat *parse_seq(t_parse *P, t_rat *total, int *nz);
 
 static t_pat *parse_term(t_parse *P){
     char c = P->s[P->i];
@@ -325,14 +352,23 @@ static t_pat *parse_term(t_parse *P){
         t_plist L = {0};
         for(;;){
             t_rat tot = rat_int(0);
-            t_pat *s = parse_seq(P, &tot);
+            int nz = 0;
+            t_pat *s = parse_seq(P, &tot, &nz);
             if(!s){ plist_free(&L); P->depth--; return NULL; }
             if(tot.n == 0){                              // no steps: Strudel's grammar needs one
                 pat_unref(s); plist_free(&L); P->depth--;
                 p_fail(P, "empty branch in '<>'");
                 return NULL;
             }
-            if(tot.n != 1 || tot.d != 1) s = mk_fast(s, rat_div(rat_int(1), tot));   // _slow(weight sum)
+            if(!nz){                                     // every weight 0: Strudel has no weight to slow by
+                pat_unref(s); plist_free(&L); P->depth--;
+                p_fail(P, "all steps in '<>' have weight 0");
+                return NULL;
+            }
+            if(tot.n < 0){                               // _slow(negative) queries an empty span: silence
+                pat_unref(s); s = mk_silence();
+            }
+            else if(tot.n != 1 || tot.d != 1) s = mk_fast(s, rat_div(rat_int(1), tot));   // _slow(weight sum)
             plist_push(&L, s);
             p_ws(P);
             if(P->s[P->i] == ','){ P->i++; continue; }
@@ -360,86 +396,169 @@ static t_pat *parse_term(t_parse *P){
     return mk_pure(a);
 }
 
-// One step as Strudel resolves it: a pattern with a copy count and an extra length.
-//   '@w' adds w-1, '_' adds 1; '!' / '!n' add 1 / n-1 copies and reset the extra length.
-// Every copy gets weight 1 + extra/copies (0 counts as 1, like `weight || 1` in mini.mjs).
-// Rules checked against the output of Strudel 1.1.0, e.g. "a!2@2 b" = widths 3:3:2.
-static int seq_flush(t_parse *P, t_plist *L, t_pat *cur, int reps, t_rat extra){
-    if(!cur) return 1;
-    t_rat w = rat_add(rat_int(1), rat_div(extra, rat_int(reps)));
-    if(g_rat_ovf){ pat_unref(cur); return p_fail(P, "rational overflow"); }
-    if(w.n == 0) w = rat_int(1);
-    if(w.n < 0){ pat_unref(cur); return p_fail(P, "bad weight"); }
-    plist_pushw(L, cur, w);
-    for(int k = 1; k < reps; k++) plist_pushw(L, pat_ref(cur), w);
+// One step as Strudel resolves it (mini.mjs + krill.pegjs): a pattern with a weight and a
+// list of ops applied in order.
+//   '@w' adds w-1 to the weight, '_' adds 1, '_n' adds n-1.
+//   '!' / '!n' set reps += n-1 (n may be 0 or fractional), reset the extra weight, and place
+//   the replicate op *after* the ops written before it; ops written after the last '!'
+//   apply to the whole repeated step ("a!/3" = (a!)/3, not (a/3)!).
+//   weight = reps + extra; weight 0 counts as 1 (`weight || 1`); reps 0 = silence.
+typedef struct {
+    t_pat *cur;
+    t_rat reps, extra;
+    int bang;                       // a '!' was seen
+    t_rat *post; int npost, cap;    // fast factors written after the last '!'
+    int pzero;                      // a "*0" / "/..." gave silence after the last '!'
+} t_step;
+
+static void st_clear(t_step *st){
+    free(st->post);
+    memset(st, 0, sizeof *st);
+}
+static void st_begin(t_step *st, t_pat *cur){
+    st->cur = cur; st->reps = rat_int(1); st->extra = rat_int(0); st->bang = 0;
+    st->npost = 0; st->pzero = 0;
+}
+static void st_free(t_step *st){ if(st->cur) pat_unref(st->cur); st_clear(st); }
+
+static void st_post_push(t_step *st, t_rat f){
+    if(st->npost == st->cap){
+        st->cap = st->cap ? st->cap * 2 : 4;
+        st->post = (t_rat *)realloc(st->post, sizeof(t_rat) * st->cap);
+    }
+    st->post[st->npost++] = f;
+}
+// apply the ops that follow the last '!' to cur (needed when another '!' comes)
+static void st_fold_post(t_step *st){
+    if(st->pzero){ pat_unref(st->cur); st->cur = mk_silence(); }
+    else for(int i = 0; i < st->npost; i++) st->cur = mk_fast(st->cur, st->post[i]);
+    st->npost = 0; st->pzero = 0;
+}
+
+static int seq_flush(t_parse *P, t_plist *L, t_step *st){
+    if(!st->cur) return 1;
+    t_pat *cur = st->cur;
+    t_rat total = rat_add(st->reps, st->extra);              // Strudel's weight
+    if(g_rat_ovf){ st_free(st); return p_fail(P, "rational overflow"); }
+    if(total.n != 0) L->nz = 1;
+    else total = rat_int(1);                                  // `weight || 1`
+    if(st->reps.n <= 0){                                      // "a!0": a silent slot (reps < 0 only via "!0!0")
+        pat_unref(cur); st->cur = NULL;
+        plist_pushw(L, mk_silence(), total);
+        st_clear(st);
+        return 1;
+    }
+    if(!st->bang){                                            // no '!': one plain step
+        plist_pushw(L, cur, total);
+        st->cur = NULL; st_clear(st);
+        return 1;
+    }
+    // '!': ONE step of weight reps+extra holding repeatCycles(reps).fast(reps) and the later ops
+    // (not reps separate steps: they differ when negative weights make a span invalid)
+    t_pat *child = mk_fast(mk_repcyc(cur, st->reps), st->reps);   // also for reps = 1: it splits at cycle edges
+    st->cur = NULL;
+    if(st->pzero){ pat_unref(child); child = mk_silence(); }
+    else for(int i = 0; i < st->npost; i++) child = mk_fast(child, st->post[i]);
+    plist_pushw(L, child, total);
+    st_clear(st);
+    return 1;
+}
+
+// '*' / '/' attached to the current step
+static int step_stretch(t_parse *P, t_step *st){
+    char m = P->s[P->i++];
+    t_rat r;
+    if(!p_num(P, &r)) return 0;
+    if(r.n == 0){                                            // fast 0 = silence
+        if(st->bang) st->pzero = 1;
+        else { pat_unref(st->cur); st->cur = mk_silence(); }
+        return 1;
+    }
+    t_rat f = m == '*' ? r : rat_div(rat_int(1), r);
+    if(g_rat_ovf) return p_fail(P, "rational overflow");
+    if(st->pzero) return 1;
+    if(st->bang) st_post_push(st, f);
+    else st->cur = mk_fast(st->cur, f);
     return 1;
 }
 
 // '@', '_' or '!' at P->i, applied to the current step
-static int step_op(t_parse *P, int *reps, t_rat *extra){
+static int step_op(t_parse *P, t_step *st){
     char m = P->s[P->i++];
-    if(m == '_'){ *extra = rat_add(*extra, rat_int(1)); return 1; }
+    char d = P->s[P->i];
+    int digit = (d >= '0' && d <= '9');
+    if(m == '_'){
+        t_rat r = rat_int(2);                                // plain '_' adds 1
+        if(digit && !p_num(P, &r)) return 0;                 // "_n" adds n-1
+        st->extra = rat_add(st->extra, rat_sub(r, rat_int(1)));
+        return !g_rat_ovf;
+    }
     if(m == '@'){
         t_rat r;
         if(!p_num(P, &r)) return 0;
-        *extra = rat_add(*extra, rat_sub(r, rat_int(1)));
+        st->extra = rat_add(st->extra, rat_sub(r, rat_int(1)));
         return !g_rat_ovf;
     }
-    int add = 1;                                         // m == '!'
-    if(P->s[P->i] >= '0' && P->s[P->i] <= '9'){
-        t_rat r;
-        if(!p_num(P, &r) || r.d != 1 || r.n < 1 || r.n > 1024) return p_fail(P, "bad '!' count");   // "!0" not supported
-        add = (int)r.n - 1;
-    }
-    *reps += add;
-    if(*reps > 1024) return p_fail(P, "too many repeats");
-    *extra = rat_int(0);
+    t_rat n = rat_int(2);                                    // '!' = '!2'
+    if(digit && !p_num(P, &n)) return 0;
+    st_fold_post(st);                                        // ops so far come before the repeat
+    st->reps = rat_add(st->reps, rat_sub(n, rat_int(1)));
+    if(g_rat_ovf) return p_fail(P, "rational overflow");
+    if(rat_cmp(st->reps, rat_int(1024)) > 0) return p_fail(P, "too many repeats");
+    st->bang = 1;
+    st->extra = rat_int(0);
     return 1;
 }
 
-static t_pat *parse_seq(t_parse *P, t_rat *total){
+// ops written directly after a term (or after another op): * / ! @
+static int step_attached(t_parse *P, t_step *st){
+    for(;;){
+        char m = P->s[P->i];
+        if(m == '*' || m == '/'){ if(!step_stretch(P, st)) return 0; }
+        else if(m == '!' || m == '@'){ if(!step_op(P, st)) return 0; }
+        else return 1;
+    }
+}
+
+static t_pat *parse_seq(t_parse *P, t_rat *total, int *nz){
     t_plist L = {0};
-    t_pat *cur = NULL;                                   // step being built
-    int reps = 1;
-    t_rat extra = rat_int(0);
+    t_step st = {0};
     for(;;){
         p_ws(P);
         char c = P->s[P->i];
         if(c == 0 || c == ']' || c == '>' || c == ',') break;
-        if(c == '!' || c == '@' || (c == '_' && is_delim(P->s[P->i + 1]))){
-            // operator on the previous step; whitespace before it is fine ("a !2", "a _ _")
-            if(!cur){ char m[48]; snprintf(m, sizeof m, "'%c' with nothing before it", c); p_fail(P, m); goto fail; }
-            if(!step_op(P, &reps, &extra)) goto fail;
+        // operator on the previous step; whitespace before it is fine ("a !2", "a _ _", "a _2")
+        if(c == '!' || c == '@' || (c == '_' && (st.cur || is_delim(P->s[P->i + 1])))){
+            if(!st.cur){ char m[48]; snprintf(m, sizeof m, "'%c' with nothing before it", c); p_fail(P, m); goto fail; }
+            if(!step_op(P, &st) || !step_attached(P, &st)) goto fail;
             continue;
         }
-        { int ok = seq_flush(P, &L, cur, reps, extra); cur = NULL; if(!ok) goto fail; }
-        cur = parse_term(P);
-        if(!cur) goto fail;
-        reps = 1; extra = rat_int(0);
-        for(;;){                                         // operators attached to the term
-            char m = P->s[P->i];
-            if(m == '*' || m == '/'){
-                P->i++;
-                t_rat r;
-                if(!p_num(P, &r)) goto fail;
-                if(r.n == 0){ pat_unref(cur); cur = mk_silence(); continue; }   // fast 0 = silence
-                cur = mk_fast(cur, m == '*' ? r : rat_div(rat_int(1), r));
-            }
-            else if(m == '!' || m == '@'){ if(!step_op(P, &reps, &extra)) goto fail; }
-            else break;
-        }
+        if(!seq_flush(P, &L, &st)) goto fail_nocur;
+        t_pat *t = parse_term(P);
+        if(!t) goto fail;
+        st_begin(&st, t);
+        if(!step_attached(P, &st)) goto fail;
     }
-    if(!seq_flush(P, &L, cur, reps, extra)){ cur = NULL; goto fail; }
+    if(!seq_flush(P, &L, &st)) goto fail_nocur;
     if(total){                                           // sum of step weights (0 = no steps)
         t_rat t = rat_int(0);
         for(int i = 0; i < L.n; i++) t = rat_add(t, L.w[i]);
         *total = t;
     }
+    if(nz) *nz = L.nz;
+    st_clear(&st);
     if(L.n == 0){ plist_free(&L); return mk_silence(); }
     if(L.n == 1){ t_pat *p = L.v[0]; plist_detach(&L, 0); return p; }
+    { t_rat t = rat_int(0);
+      for(int i = 0; i < L.n; i++) t = rat_add(t, L.w[i]);
+      if(t.n == 0){ plist_free(&L); p_fail(P, "step weights add up to 0"); return NULL; } }
     return mk_seq(&L);
 fail:
-    if(cur) pat_unref(cur);
+    st_free(&st);
+    plist_free(&L);
+    return NULL;
+fail_nocur:                                              // seq_flush already released the step
+    st_clear(&st);
     plist_free(&L);
     return NULL;
 }
@@ -447,7 +566,7 @@ fail:
 static t_pat *parse_stack(t_parse *P){
     t_plist L = {0};
     for(;;){
-        t_pat *s = parse_seq(P, NULL);
+        t_pat *s = parse_seq(P, NULL, NULL);
         if(!s){ plist_free(&L); return NULL; }
         plist_push(&L, s);
         p_ws(P);
@@ -609,6 +728,11 @@ static void pat_dump(const t_pat *p, int depth){
     case PAT_FAST:
         rat_str(p->u.fast.factor, a, sizeof a);
         post("%*sfast %s", ind, "", a);
+        pat_dump(p->u.fast.kid, depth + 1);
+        break;
+    case PAT_REPCYC:
+        rat_str(p->u.fast.factor, a, sizeof a);
+        post("%*srepeatCycles %s", ind, "", a);
         pat_dump(p->u.fast.kid, depth + 1);
         break;
     case PAT_SEQ: {
