@@ -25,6 +25,7 @@
 #define HALF_PI (M_PI / 2)
 #define MAX_NUMBOX_LEN  32
 #define MIN_SIZE        16
+#define MAX_TICKS       4096
 #define HANDLE_SIZE     12
 #define KNOB_SELBDWIDTH 2
 #define NAN_V           0x7FFFFFFFul
@@ -770,7 +771,8 @@ static void knob_draw_ticks(t_knob *x){
     pdgui_vmess(0, "crs", cv, "delete", x->x_tag_ticks);
     if(!x->x_steps || !x->x_ticks)
         return;
-    int divs = x->x_steps;
+    int steps = x->x_steps > MAX_TICKS ? MAX_TICKS : x->x_steps;
+    int divs = steps;
     if((divs > 1) && ((x->x_angle_range + 360) % 360 != 0)) // ????
         divs = divs - 1;
     float delta_w = x->x_angle_range / (float)divs;
@@ -801,8 +803,8 @@ static void knob_draw_ticks(t_knob *x){
             "-fill", fg,
             "-tags", 3, tags_ticks);
     }
-    else for(int t = 1; t <= x->x_steps; t++){
-        int thicker = (t == 1 || t == x->x_steps);
+    else for(int t = 1; t <= steps; t++){
+        int thicker = (t == 1 || t == steps);
         int width = (x->x_size / 40);
         if(width < 1)
             width = 1;
