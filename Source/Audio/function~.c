@@ -37,7 +37,6 @@ static void function_set_curve(t_function *x, int n){
         x->x_lintype = fabs(x->x_curve) > 0.001 ? CURVE : LINEAR;
     }
     else{
-        char p[MAXPDSTRING];
         t_symbol *sym = x->x_at_exp[n].a_w.w_symbol;
         if(sym == gensym("lin")){
             x->x_lintype = LINEAR;
@@ -55,9 +54,8 @@ static void function_set_curve(t_function *x, int n){
             x->x_lintype = HANN;
             return;
         }
-        sprintf(p, "%s", sym->s_name);
-        if(p[0] == '^'){
-            x->x_curve = atof(p + 1); // convert after '^'
+        if(sym->s_name[0] == '^'){
+            x->x_curve = atof(sym->s_name + 1); // convert after '^'
             if(x->x_curve == 0 || fabs(x->x_curve) == 1)
                 x->x_lintype = LINEAR;
             else
@@ -171,10 +169,10 @@ static void function_curve(t_function *x, t_symbol *s, int ac, t_atom *av){
         return;
     x->x_single_exp = (ac == 1);
     for(int i = 0; i < ac; i++){
-        if((av+i)->a_type == A_FLOAT)
-            SETFLOAT(x->x_at_exp+i, (av+i)->a_w.w_float);
-        else
+        if((av+i)->a_type == A_SYMBOL)
             SETSYMBOL(x->x_at_exp+i, (av+i)->a_w.w_symbol);
+        else
+            SETFLOAT(x->x_at_exp+i, atom_getfloat(av+i));
     }
 }
 
