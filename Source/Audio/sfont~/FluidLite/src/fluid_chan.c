@@ -302,7 +302,7 @@ fluid_channel_cc(fluid_channel_t* chan, int num, int value)
 	/* SontFont 2.01 NRPN Message (Sect. 9.6, p. 74)  */
 	if ((chan->cc[NRPN_MSB] == 120) && (chan->cc[NRPN_LSB] < 100))
 	{
-	  if (chan->nrpn_select < GEN_LAST)
+	  if (chan->nrpn_select >= 0 && chan->nrpn_select < GEN_LAST)
 	  {
 	    float val = fluid_gen_scale_nrpn(chan->nrpn_select, data);
 	    fluid_synth_set_gen(chan->synth, chan->channum, chan->nrpn_select, val);

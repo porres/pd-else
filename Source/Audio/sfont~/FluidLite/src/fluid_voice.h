@@ -26,7 +26,7 @@
 #include "fluid_gen.h"
 #include "fluid_mod.h"
 
-#define NO_CHANNEL             0xff
+#define NO_CHANNEL             (-1)
 
 enum fluid_voice_status
 {
@@ -68,7 +68,7 @@ struct _fluid_voice_t
 	unsigned int id;                /* the id is incremented for every new noteon.
 					   it's used for noteoff's  */
 	unsigned char status;
-	unsigned char chan;             /* the channel number, quick access for channel messages */
+	int chan;                       /* the channel number, quick access for channel messages */
 	unsigned char key;              /* the key, quick acces for noteoff */
 	unsigned char vel;              /* the velocity */
 	fluid_channel_t* channel;

@@ -133,11 +133,12 @@ static void sfont_program_change(t_sfont *x, t_symbol *s, int ac, t_atom *av){
     if(ac == 1 || ac == 2){
         int pgm = atom_getintarg(0, ac, av);
         x->x_pgm = pgm < 0 ? 0 : pgm > 127 ? 127 : pgm;
-        int ch = ac > 1 ? atom_getintarg(1, ac, av) - 1: 0;
-        if(ch > x->x_ch){
-            post("[sfont~]: program channel (%d) out of range (max is: %d)", ch, x->x_ch);
+        int chan = ac > 1 ? atom_getintarg(1, ac, av) : 1;
+        if(chan < 1 || chan > x->x_ch){
+            post("[sfont~]: program channel (%d) out of range (max is: %d)", chan, x->x_ch);
             return;
         }
+        int ch = chan - 1;
         fluid_preset_t* preset = fluid_sfont_get_preset(x->x_sfont, x->x_bank, x->x_pgm);
         if(preset == NULL){
             if(x->x_verbosity)
@@ -146,6 +147,8 @@ static void sfont_program_change(t_sfont *x, t_symbol *s, int ac, t_atom *av){
         }
         fluid_synth_program_change(x->x_synth, ch, x->x_pgm);
         preset = fluid_synth_get_channel_preset(x->x_synth, ch);
+        if(preset == NULL)
+            return;
         x->x_bank = fluid_preset_get_banknum(preset);
         const char* pname = fluid_preset_get_name(preset);
         if(x->x_verbosity)
@@ -403,8 +406,10 @@ static void sfont_float(t_sfont *x, t_float f){ // raw midi input
             }
         }
         else if(x->x_sysex){
-            SETFLOAT(&x->x_at[x->x_count], (t_float)val);
-            x->x_count++;
+            if(x->x_count < MAXSYSEXSIZE){
+                SETFLOAT(&x->x_at[x->x_count], (t_float)val);
+                x->x_count++;
+            }
         }
         else{
             if(x->x_ready){
