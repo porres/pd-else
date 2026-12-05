@@ -19,6 +19,7 @@
 #define MIDI_TICKPERIOD             500 / 24
 #define MIDI_CLOCKSPERMSEC          0.048
 #define MIDI_MINTICKDELAY           1.     // LATER rethink
+#define MIDI_MINLOOPTIME            1.     // ms, shortest pass when looping
 #define midi_clockEPSILON ((double) .0001)
 #define MIDI_STARTEPSILON          .0001   // if inside: play unmodified
 #define MIDI_TEMPOEPSILON          .0001   // if inside: pause
@@ -51,6 +52,7 @@ typedef struct _midi{
     float          x_timescale;
     float          x_newtimescale;
     double         x_prevtime;
+    double         x_playstarttime;
     double         x_slaveprevtime;
     double         x_clockdelay;
     unsigned char  x_status;
@@ -337,7 +339,7 @@ static void midi_startplayback(t_midi *x, int modechanged){
             x->x_clockdelay = 0.;
         x->x_timescale = x->x_newtimescale;
         clock_delay(x->x_clock, x->x_clockdelay);
-        x->x_prevtime = clock_getlogicaltime();
+        x->x_prevtime = x->x_playstarttime = clock_getlogicaltime();
     }
     else
         x->x_mode = MIDI_IDLEMODE;
@@ -563,10 +565,16 @@ static void midi_clocktick(t_midi *x){
             }
         }
         else{ // CHECKED bang sent immediately _after_ last byte
+            double pad = MIDI_MINLOOPTIME - clock_gettimesince(x->x_playstarttime);
             midi_setmode(x, MIDI_IDLEMODE);
             outlet_bang(x->x_bangout);  // LATER think about reentrancy
-            if(x->x_loop)
+            if(x->x_loop){
                 midi_float(x, 1);
+                if(pad > 0 && x->x_mode == MIDI_PLAYMODE){ // a zero-length pass would never leave this scheduler tick
+                    clock_delay(x->x_clock, x->x_clockdelay += pad);
+                    x->x_playstarttime = clock_getsystimeafter(pad);
+                }
+            }
         }
     }
 }
