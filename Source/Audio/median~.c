@@ -52,20 +52,18 @@ static t_int * median_perform(t_int *w){
     int i = 0;
     for(i = 0 ; i < n ; i++)
         x->x_temp[i] = in1[i];
-    if(x->x_samples > n)
-        x->x_samples = n;
-    if(x->x_samples < 1)
-        x->x_samples = 1;
+    t_float f = x->x_samples;
+    int samples = f > n ? n : f >= 1 ? f : 1; // 1 for NaN
     int begin = 0;
-    int end = x->x_samples - 1;
+    int end = samples - 1;
     t_float median = 0;
     while(begin < n){
         median = median_calculate(x->x_temp, begin, end);
         i = 0;
         for(i = begin; i < end + 1; i++)
             out1[i] = median;
-        begin += x->x_samples;
-        end = (end + x->x_samples > n)? n - 1 : end + x->x_samples;
+        begin += samples;
+        end = (end + samples > n - 1)? n - 1 : end + samples;
     }
     return(w+5);
 }
