@@ -275,6 +275,10 @@ static void envgen_init(t_envgen *x, int ac, t_atom *av){
             return;
         }
     }
+    if(ac > MAX_SEGS){ // the size of x_av
+        pd_error(x, "[envgen~]: list too long (max %d values)", MAX_SEGS);
+        return;
+    }
     copy_atoms(av, x->x_av, x->x_ac = ac);
 }
 
@@ -283,7 +287,7 @@ static void envgen_curve(t_envgen *x, t_symbol *s, int ac, t_atom *av){
     if(!ac)
         return;
     x->x_single_exp = (ac == 1);
-    for(int i = 0; i < ac; i++){
+    for(int i = 0; i < ac && i < MAX_SEGS; i++){
         if((av+i)->a_type == A_SYMBOL)
             SETSYMBOL(x->x_at_exp+i, (av+i)->a_w.w_symbol);
         else
@@ -644,6 +648,8 @@ static void *envgen_new(t_symbol *s, int ac, t_atom *av){
     if(ac){
         if(ac == 1)
             x->x_value[0] = atom_getfloatarg(0, 1, av);
+        else if(ac > MAX_SEGS) // the size of x_av
+            goto errstate;
         else
             copy_atoms(av, x->x_av, x->x_ac = ac);
     }
