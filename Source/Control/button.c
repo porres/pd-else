@@ -485,7 +485,7 @@ void button_mouse_leave(t_button *x){
 
 void button_snd_config(t_button *x){
     char namebuf[512];
-    sprintf(namebuf, "%s-hover", x->x_snd->s_name);
+    snprintf(namebuf, sizeof(namebuf), "%s-hover", x->x_snd->s_name);
     x->x_snd_hover = gensym(namebuf);
 }
 
@@ -920,7 +920,7 @@ static void *button_new(t_symbol *s, int ac, t_atom *av){
         w = av->a_w.w_float; // width
         ac--; av++;
         if(!ac) goto end;
-        h = av->a_w.w_float; // height
+        h = atom_getfloat(av); // height
         ac--, av++;
         if(!ac) goto end;
         if(av->a_type == A_FLOAT && ac >= 6) // Backward compat with the old color format
@@ -929,10 +929,10 @@ static void *button_new(t_symbol *s, int ac, t_atom *av){
             uint8_t fgcolor_rgb[3];
 
             for (int i = 0; i < 3; i++) {
-                bgcolor_rgb[i] = (uint8_t)av->a_w.w_float; ac--; av++;
+                bgcolor_rgb[i] = (uint8_t)atom_getfloat(av); ac--; av++;
             }
             for (int i = 0; i < 3; i++) {
-                fgcolor_rgb[i] = (uint8_t)av->a_w.w_float; ac--; av++;
+                fgcolor_rgb[i] = (uint8_t)atom_getfloat(av); ac--; av++;
             }
             
             char bgstr[20];
@@ -948,31 +948,34 @@ static void *button_new(t_symbol *s, int ac, t_atom *av){
             x->x_bg = av->a_w.w_symbol;  // BG
             ac--, av++;
             if(!ac) goto end;
+            if(av->a_type != A_SYMBOL) goto errstate;
             x->x_fg = av->a_w.w_symbol;  // FG
             ac--, av++;
         }
         else goto errstate;
         
         if(!ac) goto end;
-        int mode = (int)av->a_w.w_float;  // mode
+        int mode = (int)atom_getfloat(av);  // mode
         x->x_mode = mode < 0 ? 0 : mode > 3 ? 3 : mode;
         ac--, av++;
         if(!ac) goto end;
-        x->x_theme = (int)(av->a_w.w_float != 0); // theme
+        x->x_theme = (int)(atom_getfloat(av) != 0); // theme
         ac--, av++;
         if(!ac) goto end;
-        x->x_transparent = (int)(av->a_w.w_float); // transparent
+        x->x_transparent = (int)(atom_getfloat(av)); // transparent
         ac--, av++;
         if(!ac) goto end;
-        x->x_oval = (int)(av->a_w.w_float != 0); // outline
+        x->x_oval = (int)(atom_getfloat(av) != 0); // outline
         ac--, av++;
         if(!ac) goto end;
-        x->x_readonly = (int)(av->a_w.w_float != 0); // readonly
+        x->x_readonly = (int)(atom_getfloat(av) != 0); // readonly
         ac--, av++;
         if(!ac) goto end;
+        if(av->a_type != A_SYMBOL) goto errstate;
         snd = av->a_w.w_symbol;  // snd
         ac--, av++;
         if(!ac) goto end;
+        if(av->a_type != A_SYMBOL) goto errstate;
         rcv = av->a_w.w_symbol;  // rcv
         goto end;
     }
@@ -1100,7 +1103,9 @@ static void *button_new(t_symbol *s, int ac, t_atom *av){
         pd_bind(&x->x_obj.ob_pd, x->x_rcv);
     return(x);
     errstate:
-        pd_error(x, "[button]: improper args");
+        pd_error(NULL, "[button]: improper args");
+        x->x_rcv = gensym("empty"); // not bound yet
+        pd_free((t_pd *)x);
         return(NULL);
 }
 
