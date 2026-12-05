@@ -2055,7 +2055,8 @@ static void knob_active(t_knob *x, t_floatarg f){
     knob_activecheck(x);
     if(x->x_clicked){
         knob_bang(x);
-        glist_grab(x->x_glist, &x->x_obj.te_g, 0, knob_key, 0, 0);
+        if(glist_getcanvas(x->x_glist)->gl_editor)
+            glist_grab(x->x_glist, &x->x_obj.te_g, 0, knob_key, 0, 0);
     }
     else
         x->x_typing = 0;
