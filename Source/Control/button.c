@@ -833,10 +833,10 @@ static void button_apply(t_button *x, t_symbol *s, int ac, t_atom *av){
 }
 
 static void edit_proxy_any(t_edit_proxy *p, t_symbol *s, int ac, t_atom *av){
-    int edit = ac = 0;
+    int edit = 0;
     if(p->p_cnv){
         if(s == gensym("editmode"))
-            edit = (int)(av->a_w.w_float);
+            edit = (int)atom_getfloatarg(0, ac, av);
          else if(s == gensym("obj") || s == gensym("msg") || s == gensym("floatatom")
         || s == gensym("symbolatom") || s == gensym("text") || s == gensym("bng")
         || s == gensym("toggle") || s == gensym("numbox") || s == gensym("vslider")
