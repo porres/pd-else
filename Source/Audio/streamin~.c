@@ -488,33 +488,25 @@ static void *streamin_new(t_symbol *s, int ac, t_atom *av){
     pl->max = 1;
     pl->arr = (t_symbol **)getbytes(pl->max * sizeof(t_symbol *));
     int nch = 1;
-    AVChannelLayout layout;
+    AVChannelLayout layout = {0};
     int loop = 0;
     int ncharg = 0;
     t_atom at[1];
-    if(atom_getsymbol(av) == gensym("-loop")){
+    if(ac && atom_getsymbol(av) == gensym("-loop")){
         loop = 1;
         ac--, av++;
     }
-    if(!ac){
-        uint64_t mask = 0;
-        for(int ch = 0; ch < nch; ch++)
-            mask |= (ch + 1);
-        av_channel_layout_from_mask(&layout, mask);
+    if(ac && av->a_type == A_FLOAT){ // Num channels from float arg
+        ncharg = 1;
+        nch = atom_getfloat(av);
+        if(nch < 1)
+            nch = 1;
+        ac--, av++;
     }
-    else{ // ac
-        if(av->a_type == A_FLOAT){ // Num channels from float arg
-            ncharg = 1;
-            nch = atom_getfloat(av);
-            if(nch < 1)
-                nch = 1;
-            uint64_t mask = 0;
-            for(int ch = 0; ch < nch; ch++)
-                mask |= (ch + 1);
-            av_channel_layout_from_mask(&layout, mask);
-            ac--, av++;
-        }
-    }
+    uint64_t mask = 0;
+    for(int ch = 0; ch < nch; ch++)
+        mask |= (ch + 1);
+    av_channel_layout_from_mask(&layout, mask);
     // channel layout masking details: libavutil/channel_layout.h
     x->x_layout = layout;
     x->x_nch = nch;
