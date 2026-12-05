@@ -101,6 +101,8 @@ static void keyboard_note_on(t_keyboard* x, int note){
 }
 
 static void keyboard_note_off(t_keyboard* x, int note){
+    if(note < 0) // no note played yet
+        return;
     int i = note - x->x_first_c;
     if(x->x_tgl_notes[note] == 0)
         keyboard_repaint_key(x, i, note % 12, note, 0);
@@ -460,6 +462,8 @@ static void keyboard_show(t_keyboard *x,  t_symbol *s, int ac, t_atom *av){
     }
     for(int i = 0; i < ac; i++){
         int note = atom_getint(av++);
+        if(note < 0 || note >= 255)
+            continue;
         int on = x->x_tgl_notes[note] = 1;
         if(glist_isvisible(x->x_glist) && gobj_shouldvis((t_gobj *)x, x->x_glist)){
             if(note >= x->x_first_c && note < x->x_first_c + (x->x_octaves * 12)){
