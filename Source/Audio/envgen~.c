@@ -203,6 +203,7 @@ static void envgen_attack(t_envgen *x, int ac, t_atom *av, int j){
             x->x_release[j] = 1;
             n_lines = x->x_suspoint; // limit n_lines to suspoint
             int n = 2*n_lines + skip1st;
+            freebytes(x->x_av_rel, x->x_ac_rel*sizeof(*(x->x_av_rel)));
             x->x_ac_rel = (ac -= n); // release n
             x->x_av_rel = getbytes(x->x_ac_rel*sizeof(*(x->x_av_rel)));
             copy_atoms(av+n, x->x_av_rel, x->x_ac_rel); // copy release ramp
@@ -531,6 +532,9 @@ static void envgen_free(t_envgen *x){
     freebytes(x->x_n_lines, x->x_nchans * sizeof(*x->x_n_lines));
     freebytes(x->x_line_idx, x->x_nchans * sizeof(*x->x_line_idx));
     freebytes(x->x_running, x->x_nchans * sizeof(*x->x_running));
+    freebytes(x->x_release, x->x_nchans * sizeof(*x->x_release));
+    freebytes(x->x_av, MAX_SEGS * sizeof(*x->x_av));
+    freebytes(x->x_av_rel, x->x_ac_rel * sizeof(*x->x_av_rel));
 }
 
 static void envgen_pause(t_envgen *x){
@@ -663,6 +667,7 @@ static void *envgen_new(t_symbol *s, int ac, t_atom *av){
     return(x);
 errstate:
     pd_error(x, "[envgen~]: improper args");
+    pd_free((t_pd *)x);
     return(NULL);
 }
 
