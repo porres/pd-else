@@ -23,6 +23,7 @@ Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 #include <elsefile.h>
 
 #include <stdlib.h>
+#include <math.h>
 #include "FluidLite/include/fluidlite.h"
 #include "FluidLite/src/fluid_sfont.h"
 #include <string.h>
@@ -101,6 +102,8 @@ static void sfont_transp(t_sfont *x, t_symbol *s, int ac, t_atom *av){
 static void sfont_pan(t_sfont *x, t_symbol *s, int ac, t_atom *av){
     s = NULL;
     float f1 = atom_getfloatarg(0, ac, av);
+    if(isnan(f1))
+        return;
     int ch = atom_getintarg(1, ac, av);
     float pan = f1 < -1 ? -1 : f1 > 1 ? 1 : f1;
     fluid_synth_set_gen(x->x_synth, ch, GEN_PAN, pan*500);
@@ -247,7 +250,8 @@ static void sfont_unsel_tuning(t_sfont *x,  t_symbol *s, int ac, t_atom *av){
 static void sfont_sel_tuning(t_sfont *x, t_float bank, t_float pgm, t_float ch){
     fluid_synth_activate_tuning(x->x_synth, ch-1, bank, pgm, 1);
     char scale_name[256];
-    fluid_synth_tuning_dump(x->x_synth, bank, pgm, scale_name, 256, NULL);
+    if(fluid_synth_tuning_dump(x->x_synth, bank, pgm, scale_name, 256, NULL) != 0)
+        return; // no tuning at this bank/pgm
     t_atom at[1];
     SETSYMBOL(&at[0], gensym(scale_name));
     outlet_anything(x->x_info_out, gensym("scale"), 1, at);
@@ -332,7 +336,7 @@ static void sfont_scale(t_sfont *x, t_symbol *s, int ac, t_atom *av){
 }
 
 static void sfont_base(t_sfont *x, t_float f){
-    x->x_base = f < 0 ? 0 : f > 127 ? 127 : f;
+    x->x_base = !(f >= 0) ? 0 : f > 127 ? 127 : f; // NaN goes to 0
 }
 
 /*static void fluid_octave_tuning(t_sfont *x, t_symbol *s, int ac, t_atom *av){

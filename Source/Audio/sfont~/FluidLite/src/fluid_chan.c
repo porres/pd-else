@@ -61,6 +61,7 @@ fluid_channel_init(fluid_channel_t* chan)
 
   chan->interp_method = FLUID_INTERP_DEFAULT;
   chan->tuning = NULL;
+  chan->bank_msb = 0;
   chan->nrpn_select = 0;
   chan->nrpn_active = 0;
 }
