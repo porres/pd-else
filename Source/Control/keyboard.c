@@ -468,7 +468,7 @@ static void keyboard_show(t_keyboard *x,  t_symbol *s, int ac, t_atom *av){
         if(glist_isvisible(x->x_glist) && gobj_shouldvis((t_gobj *)x, x->x_glist)){
             if(note >= x->x_first_c && note < x->x_first_c + (x->x_octaves * 12)){
                 int j = note - x->x_first_c;
-                keyboard_repaint_key(x, j, i % 12, note, on);
+                keyboard_repaint_key(x, j, j % 12, note, on);
             }
         }
     }
