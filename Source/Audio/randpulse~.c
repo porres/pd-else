@@ -35,8 +35,8 @@ typedef struct _randpulse{
 }t_randpulse;
 
 static void randpulse_seed(t_randpulse *x, t_symbol *s, int ac, t_atom *av){
-    for(int i = 0; i < x->x_nchans; i++)
-        x->x_phase[i] = x->x_freq_list[i] >= 0 ? 1.0 : 0.0;
+    for(int i = 0; i < x->x_nchans; i++) // x_nchans can exceed x_list_size (-ch/signal)
+        x->x_phase[i] = x->x_freq_list[i < x->x_list_size ? i : 0] >= 0 ? 1.0 : 0.0;
     random_init(&x->x_rstate, get_seed(s, ac, av, x->x_id));
 }
 
