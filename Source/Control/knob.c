@@ -2151,7 +2151,8 @@ static int knob_click(t_gobj *z, struct _glist *glist, int xpix, int ypix, int s
             ym = ypix;
         }
         knob_bang(x);
-        glist_grab(glist, &x->x_obj.te_g, (t_glistmotionfn)(knob_motion), knob_key, xpix, ypix);
+        if(glist_getcanvas(glist)->gl_editor) // the outlet may have closed the window
+            glist_grab(glist, &x->x_obj.te_g, (t_glistmotionfn)(knob_motion), knob_key, xpix, ypix);
         return(1);
     }
     return(1);

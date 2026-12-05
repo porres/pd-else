@@ -405,7 +405,8 @@ static int function_click(t_function *x, t_glist *gl, int xpos, int ypos, int sh
             return(0);
         }
         function_create_dot(x, gl, xpos, ypos);
-        glist_grab(x->x_glist, &x->x_obj.te_g, (t_glistmotionfn)function_motion, (t_glistkeyfn)function_key, xpos, ypos);
+        if(glist_getcanvas(x->x_glist)->gl_editor) // the outlet may have closed the window
+            glist_grab(x->x_glist, &x->x_obj.te_g, (t_glistmotionfn)function_motion, (t_glistkeyfn)function_key, xpos, ypos);
         x->x_shift = shift;
     }
     return(1);
