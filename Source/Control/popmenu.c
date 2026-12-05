@@ -258,7 +258,7 @@ static void create_menu(t_menu *x, t_glist *glist){
     snprintf(cmd, sizeof(cmd), "set %s {}", x->x_tag_menu_sel);
     pdgui_vmess(cmd, NULL);
     t_symbol* temp_name;
-    if(x->x_idx < 0)  // use default if not selected
+    if(x->x_idx < 0 || x->x_idx >= x->x_n_items)  // use default if not selected
         temp_name = x->x_label;
     else
         temp_name = x->x_items[x->x_idx];
@@ -284,7 +284,7 @@ static void create_menu(t_menu *x, t_glist *glist){
     pdgui_vmess(0, "rsri", "menu", x->x_tag_menu, "-tearoff", 0);
     // Loop through menu items to add radiobuttons
     for(int i = 0; i < x->x_n_items; i++) {
-        sprintf(buf, "%s", x->x_items[i]->s_name);
+        snprintf(buf, sizeof(buf), "%s", x->x_items[i]->s_name);
         snprintf(cmd, sizeof(cmd),
             "%s add radiobutton -label \"%s\" -variable %s -value \"option_%d\" "
             "-command {%s configure -text \"%s\" ; %s \"%d\"}",
@@ -367,6 +367,8 @@ static void menu_erase(t_menu* x,t_glist* glist){
 // ---------------------------------------------------------------------------
 // callback comes here
 static void menu_output(t_menu* x, t_floatarg i){
+    if(!(i >= 0 && i < x->x_n_items))
+        return;
     x->x_idx = i;
     if(x->x_outmode == 0){ // just index
         if(x->x_param != gensym("empty")){
@@ -461,7 +463,7 @@ static void menu_var(t_menu *x, t_symbol *s){
 }
 
 static void menu_set(t_menu* x, t_floatarg f){
-    x->x_idx = f < -1 ? -1 : f >= x->x_n_items ? x->x_n_items - 1 : (int)f;
+    x->x_idx = !(f >= 0) ? -1 : f >= x->x_n_items ? x->x_n_items - 1 : (int)f;
     if(!vis(x))
         return;
     char cmd[512];
@@ -494,6 +496,8 @@ static void menu_add(t_menu* x, t_symbol *s, int ac, t_atom *av){
         if(dummy){
             memcpy(dummy, x->x_items, sizeof(t_symbol*)*x->x_maxitems);
             freebytes(x->x_items, sizeof(t_symbol*)*x->x_maxitems);
+            x->x_options = (t_atom*)resizebytes(x->x_options,
+                sizeof(t_atom)*x->x_maxitems, sizeof(t_atom)*new_size);
             x->x_maxitems = new_size;
             x->x_items = dummy;
         }
@@ -511,7 +515,7 @@ static void menu_add(t_menu* x, t_symbol *s, int ac, t_atom *av){
         }
         else
             x->x_items[i] = atom_getsymbol(av+i-x->x_n_items);
-        sprintf(buf, "%s", x->x_items[i]->s_name);
+        snprintf(buf, sizeof(buf), "%s", x->x_items[i]->s_name);
         if(vis(x)){
             snprintf(cmd, sizeof(cmd),
                 "%s add radiobutton -label \"%s\" -variable %s -value \"%s\" "
@@ -914,7 +918,7 @@ static void menu_free(t_menu*x){
         pd_unbind(&x->x_obj.ob_pd, x->x_bindname);
     x->x_proxy->p_cnv = NULL;
     pdgui_stub_deleteforkey(x);
-    freebytes(x->x_options, MAX_ITEMS*sizeof(*(x->x_options)));
+    freebytes(x->x_options, x->x_maxitems*sizeof(*(x->x_options)));
 }
 
 static void edit_proxy_free(t_edit_proxy *p){
@@ -933,13 +937,13 @@ static t_edit_proxy *edit_proxy_new(t_menu *x, t_symbol *s){
 
 static void *menu_new(t_symbol *s, int ac, t_atom *av){
     t_menu *x = (t_menu *)pd_new(menu_class);
-    x->x_options = getbytes(sizeof(*(x->x_options)) * MAX_ITEMS);
     x->x_ignore = s;
     char buf[256];
     t_canvas *cv = canvas_getcurrent();
     x->x_glist = (t_glist*)cv;
-    x->x_maxitems = MAX_ITEMS;
+    x->x_maxitems = ac > MAX_ITEMS ? ac : MAX_ITEMS;
     x->x_items = (t_symbol**)getbytes(sizeof(t_symbol*)*x->x_maxitems);
+    x->x_options = (t_atom*)getbytes(sizeof(t_atom)*x->x_maxitems);
     x->x_width = 128, x->x_height = 26;
     x->x_load = -1;
     x->x_lb = 1;
@@ -966,15 +970,17 @@ static void *menu_new(t_symbol *s, int ac, t_atom *av){
             param = atom_getsymbolarg(8, ac, av); // param name
             var = atom_getsymbolarg(9, ac, av); // var name
             x->x_outline = atom_getintarg(10, ac, av);
-            x->x_outmode = atom_getintarg(11, ac, av);
+            int mode = atom_getintarg(11, ac, av);
+            x->x_outmode = mode < 0 ? 0 : mode > 2 ? 2 : mode;
             x->x_load = atom_getintarg(12, ac, av);
             x->x_lb = atom_getintarg(13, ac, av);
             x->x_savestate = atom_getintarg(14, ac, av);
             x->x_keep = atom_getintarg(15, ac, av);
-            x->x_pos = atom_getintarg(16, ac, av);
+            int pos = atom_getintarg(16, ac, av);
+            x->x_pos = pos < 0 ? 0 : pos > 4 ? 4 : pos;
             // 4 placeholders
-            ac-=21, av+=21;
-            if(ac){
+            if(ac > 21){
+                ac-=21, av+=21;
                 x->x_n_items = ac;
                 x->x_disabled = 0;
                 for(int i = 0; i < x->x_n_items; i++){
