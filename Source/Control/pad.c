@@ -278,8 +278,9 @@ int shift, int alt, int dbl, int doit){
     if(doit){
         SETFLOAT(at, (float)doit);
         outlet_anything(x->x_obj.ob_outlet, gensym("click"), 1, at);
-        glist_grab(x->x_glist, &x->x_obj.te_g,
-            (t_glistmotionfn)pad_motion, 0, (float)xpix, (float)ypix);
+        if(glist_getcanvas(x->x_glist)->gl_editor) // the outlet may have closed the window
+            glist_grab(x->x_glist, &x->x_obj.te_g,
+                (t_glistmotionfn)pad_motion, 0, (float)xpix, (float)ypix);
     }
     else{
         SETFLOAT(at, (float)x->x_x);
