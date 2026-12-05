@@ -17,8 +17,9 @@ typedef struct _function{
     int         x_nblock;
     float      *x_points;
     float      *x_dur;
-    t_atom      x_at_exp[MAX_SIZE];
-    t_atom      x_at_av[MAX_SIZE];
+    int         x_size;     // allocated size of x_points and x_dur
+    t_atom     *x_at_exp;
+    int         x_n_exp;    // size of x_at_exp
     int         x_single_exp;
     float       x_curve;
     int         x_lintype;
@@ -32,6 +33,10 @@ static t_class *function_class;
 static void function_set_curve(t_function *x, int n){
     if(x->x_single_exp)
         n = 0;
+    if(n >= x->x_n_exp){
+        x->x_lintype = LINEAR;
+        return;
+    }
     if(x->x_at_exp[n].a_type == A_FLOAT){
         x->x_curve = x->x_at_exp[n].a_w.w_float * -4;
         x->x_lintype = fabs(x->x_curve) > 0.001 ? CURVE : LINEAR;
@@ -139,11 +144,19 @@ static void function_init(t_function *x, int ac, t_atom* av){
         return;
     float *dur, *val, tdur = 0;
     x->x_dur[0] = 0;
-    x->x_last_n = (int)ac/2;
-    if(x->x_last_n > MAX_SIZE){
+    int last_n = ac/2;
+    if(last_n > MAX_SIZE){
         post("[function~]: too many lines, maximum is %d", MAX_SIZE);
         return;
     }
+    if(last_n + 1 > x->x_size){
+        x->x_points = (float *)resizebytes(x->x_points,
+            x->x_size * sizeof(float), (last_n + 1) * sizeof(float));
+        x->x_dur = (float *)resizebytes(x->x_dur,
+            x->x_size * sizeof(float), (last_n + 1) * sizeof(float));
+        x->x_size = last_n + 1;
+    }
+    x->x_last_n = last_n;
     dur = x->x_dur;
     val = x->x_points;
     *val = atom_getfloat(av++);
@@ -167,6 +180,13 @@ static void function_curve(t_function *x, t_symbol *s, int ac, t_atom *av){
     x->x_ignore = s;
     if(!ac)
         return;
+    if(ac > MAX_SIZE)
+        ac = MAX_SIZE;
+    if(ac > x->x_n_exp){ // lines past a shorter list keep their curve
+        x->x_at_exp = (t_atom *)resizebytes(x->x_at_exp,
+            x->x_n_exp * sizeof(t_atom), ac * sizeof(t_atom));
+        x->x_n_exp = ac;
+    }
     x->x_single_exp = (ac == 1);
     for(int i = 0; i < ac; i++){
         if((av+i)->a_type == A_SYMBOL)
@@ -184,17 +204,19 @@ static void function_list(t_function *x,t_symbol* s, int ac,t_atom* av){
 
 static void function_free(t_function *x){
     freebytes(x->x_n, x->x_nchans * sizeof(*x->x_n));
+    freebytes(x->x_points, x->x_size * sizeof(*x->x_points));
+    freebytes(x->x_dur, x->x_size * sizeof(*x->x_dur));
+    freebytes(x->x_at_exp, x->x_n_exp * sizeof(*x->x_at_exp));
 }
 
 static void *function_new(t_symbol *s,int ac,t_atom* av){
     t_function *x = (t_function *)pd_new(function_class);
     x->x_ignore = s;
-    for(int i = 0; i < MAX_SIZE; i++) // set exponential list to linear
-        SETFLOAT(x->x_at_exp+i, 0);
     x->x_single_exp = 1;
     x->x_f = 0;
-    x->x_points = getbytes(MAX_SIZE*sizeof(float));
-    x->x_dur = getbytes(MAX_SIZE*sizeof(float));
+    x->x_size = 1;
+    x->x_points = getbytes(x->x_size*sizeof(float));
+    x->x_dur = getbytes(x->x_size*sizeof(float));
     x->x_n = (int *)getbytes(sizeof(*x->x_n));
     x->x_nchans = 1;
     while(ac > 0){
@@ -227,6 +249,7 @@ static void *function_new(t_symbol *s,int ac,t_atom* av){
     return(x);
 errstate:
     pd_error(x, "[function~]: improper args");
+    pd_free((t_pd *)x);
     return(NULL);
 }
 
