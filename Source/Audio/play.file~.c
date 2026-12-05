@@ -673,7 +673,7 @@ static void *playfile_new(t_symbol *s, int ac, t_atom *av){
     pl->arr = (t_symbol **)getbytes(pl->max * sizeof(t_symbol *));
     int nch = 1;
     int filefound = 0;
-    AVChannelLayout layout;
+    AVChannelLayout layout = {0};
     int loop = 0, mc = 0, ncharg = 0;
     t_atom at[1];
     while(ac > 0 && av->a_type == A_SYMBOL &&
