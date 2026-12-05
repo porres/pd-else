@@ -153,7 +153,7 @@ static t_int *ffdelay_perform(t_int *w){
                 del = del_time;
             if(x->x_ms) // convert from ms
                 del *= x->x_sr_khz;
-            if(del < 0) // clamp to 0
+            if(!(del >= 0)) // clamp to 0, also NaN
                 del = 0;
             int lin = 0;
             if(del >= 1)
