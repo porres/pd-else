@@ -8,7 +8,7 @@
 #X obj 164 168 list prepend;
 #X obj 309 273 trigger bang anything;
 #X obj 252 248 list split;
-#X obj 74 231 list;
+#X obj 74 231 list store;
 #X obj 74 260 route bang;
 #X obj 46 103 t b b;
 #X obj 46 62 route bang clear;
@@ -43,6 +43,13 @@
 #X obj 312 399 outlet;
 #X obj 309 297 s \$0-stop;
 #X obj 180 114 r \$0-stop;
+#X obj 210 89 else/router 2 1;
+#X obj 470 64 < 1;
+#X obj 330 120 list prepend append;
+#X obj 330 145 list trim;
+#X obj 470 89 sel 0;
+#X obj 470 114 list prepend send \$0-r;
+#X obj 170 142 r \$0-r;
 #X connect 0 0 19 0;
 #X connect 1 0 12 0;
 #X connect 3 0 8 0;
@@ -64,7 +71,6 @@
 #X connect 11 1 9 0;
 #X connect 12 0 11 0;
 #X connect 12 1 14 0;
-#X connect 12 2 4 0;
 #X connect 13 0 6 1;
 #X connect 16 0 9 1;
 #X connect 17 0 18 0;
@@ -72,3 +78,14 @@
 #X connect 18 0 7 0;
 #X connect 19 0 8 1;
 #X connect 24 0 5 1;
+#X connect 12 2 25 0;
+#X connect 25 0 4 0;
+#X connect 25 1 27 0;
+#X connect 27 0 28 0;
+#X connect 28 0 9 0;
+#X connect 19 0 26 0;
+#X connect 26 0 25 1;
+#X connect 26 0 29 0;
+#X connect 29 0 30 0;
+#X connect 30 0 28 0;
+#X connect 31 0 6 1;
