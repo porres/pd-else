@@ -1063,7 +1063,7 @@ fluid_synth_sysex_midi_tuning (fluid_synth_t *synth, const char *data, int len,
       else
       {
         if (len < 11 || data[4] & 0x80 || data[5] & 0x80 || data[6] & 0x80
-            || len != data[5] * 4 + 7)
+            || len != data[6] * 4 + 7)
           return FLUID_OK;
 
         bank = *dataptr++;
@@ -1329,6 +1329,10 @@ int
 fluid_synth_key_pressure(fluid_synth_t* synth, int chan, int key, int val)
 {
   int result = FLUID_OK;
+  if ((chan < 0) || (chan >= synth->midi_channels)) {
+    FLUID_LOG(FLUID_WARN, "Channel out of range");
+    return FLUID_FAILED;
+  }
   if (key < 0 || key > 127) {
     return FLUID_FAILED;
   }
