@@ -153,6 +153,8 @@ static void bltri_list(t_bltri *x, t_symbol *s, int ac, t_atom * av){
     x->x_ignore = s;
     if(ac == 0)
         return;
+    if(ac > MAXLEN)
+        ac = MAXLEN;
     if(x->x_list_size != ac){
         x->x_list_size = ac;
         canvas_update_dsp();
@@ -203,8 +205,9 @@ static void *bltri_new(t_symbol *s, int ac, t_atom *av){
                 goto errstate;
             int n = 0;
             while(ac && av->a_type == A_FLOAT){
-                x->x_freq_list[n] = atom_getfloat(av);
-                ac--, av++, n++;
+                if(n < MAXLEN)
+                    x->x_freq_list[n++] = atom_getfloat(av);
+                ac--, av++;
             }
             x->x_list_size = n;
         }
