@@ -35,9 +35,13 @@ typedef struct _rec_track{
     t_atom        *tr_atdelta;
     int            tr_ixnext;
     t_binbuf      *tr_binbuf;
-    float          tr_tempo;
-    double         tr_clockdelay;
-    double         tr_prevtime;
+    double         tr_prevtime;   // record timestamp ONLY (playback no longer uses it)
+    double         tr_playtime;   // unscaled absolute position (ms) of the event last scheduled
+    double         tr_basepos;    // unscaled track position (ms) at tr_basetime
+    double         tr_basetime;   // logical time (system units) of the last rebase
+    double         tr_duetime;    // ideal absolute logical time of tr_target
+    double         tr_target;     // unscaled position the clock is armed for
+    int            tr_armed;      // clock is pending on tr_target
     t_clock       *tr_clock;
     t_outlet      *tr_trackout;
 }t_rec_track;
@@ -47,8 +51,9 @@ typedef void (*t_rec_trackfn)(t_rec_track *tp);
 typedef struct _rec{
     t_object       x_obj;
     t_canvas      *x_canvas;
-    int            x_ntracks;  
+    int            x_ntracks;
     t_rec_track  **x_tracks;
+    double         x_speed;       // global scale: real ms per unscaled ms (1 / speed)
     t_elsefile    *x_elsefilehandle;
     t_outlet      *x_bangout;
 }t_rec;
@@ -64,6 +69,54 @@ static void check_EOT(t_rec *x){
             return;
     }
     outlet_bang(x->x_bangout);
+}
+
+/* ---- shared-timeline scheduling ----
+   Each playing track keeps a map from logical time to its unscaled position (ms):
+       pos(t) = tr_basepos + since(tr_basetime) / scale,   scale = x_speed
+   Pending clocks are armed on an ABSOLUTE unscaled target (tr_target) with its ideal
+   absolute due time (tr_duetime).  When a clock fires, the track snaps to the IDEAL
+   (target, duetime) pair, not to when the callback happened to run, so lateness and
+   rounding never accumulate.  A speed change re-bases every playing track under the
+   old scale (prescale), changes the scale, then re-arms pending clocks (postscale). */
+static double rec_track_scale(t_rec_track *tp){
+    return tp->tr_owner->x_speed;
+}
+
+static double rec_msunits(double ms){  // ms -> logical time units
+    return clock_getsystimeafter(ms) - clock_getlogicaltime();
+}
+
+static double rec_track_pos(t_rec_track *tp){  // unscaled position right now
+    return tp->tr_basepos + clock_gettimesince(tp->tr_basetime) / rec_track_scale(tp);
+}
+
+static void rec_track_setbase(t_rec_track *tp, double pos, double time){
+    tp->tr_basepos = pos;
+    tp->tr_basetime = time;
+}
+
+static void rec_track_arm(t_rec_track *tp, double target){  // fire when position reaches 'target'
+    tp->tr_target = target;
+    tp->tr_duetime = tp->tr_basetime
+        + rec_msunits((target - tp->tr_basepos) * rec_track_scale(tp));
+    tp->tr_armed = 1;
+    clock_set(tp->tr_clock, tp->tr_duetime);  // absolute; Pd clamps past times to "now"
+}
+
+static void rec_track_disarm(t_rec_track *tp){
+    tp->tr_armed = 0;
+    clock_unset(tp->tr_clock);
+}
+
+static void rec_track_prescale(t_rec_track *tp){  // call BEFORE changing the speed
+    if(tp->tr_mode == REC_PLAYMODE)
+        rec_track_setbase(tp, rec_track_pos(tp), clock_getlogicaltime());
+}
+
+static void rec_track_postscale(t_rec_track *tp){  // call AFTER changing the speed
+    if(tp->tr_mode == REC_PLAYMODE && tp->tr_armed)
+        rec_track_arm(tp, tp->tr_target);
 }
 
 static void rec_track_donext(t_rec_track *tp){
@@ -89,8 +142,8 @@ static void rec_track_donext(t_rec_track *tp){
             tp->tr_atdelta = atmess;
             tp->tr_ixnext = ixmess + 1;
             if(tp->tr_mode == REC_PLAYMODE){
-                clock_delay(tp->tr_clock, tp->tr_clockdelay = delta * tp->tr_tempo);
-                tp->tr_prevtime = clock_getlogicaltime();
+                tp->tr_playtime += delta;  // absolute time of this event (ms), unscaled
+                rec_track_arm(tp, tp->tr_playtime);  // absolute target on the shared timeline
             }
             else if(ixmess < 2)  // LATER rethink
                 continue;  // CHECKED first delta skipped
@@ -125,6 +178,7 @@ static void rec_track_donext(t_rec_track *tp){
         }
     }
 endoftrack:
+    rec_track_disarm(tp);
     if(tp->tr_mode == REC_PLAYMODE){
         tp->tr_ixnext = 0; // ready to go in stop mode after play
     }
@@ -136,16 +190,18 @@ endoftrack:
 
 static void rec_track_tick(t_rec_track *tp){
     if(tp->tr_mode == REC_PLAYMODE){
-        tp->tr_prevtime = 0.;
+        if(tp->tr_armed){  // snap to the ideal position: no error accumulation
+            rec_track_setbase(tp, tp->tr_target, tp->tr_duetime);  // ideal, not actual, time
+            tp->tr_armed = 0;
+        }
         rec_track_donext(tp);
     }
 }
 
 static void rec_track_setmode(t_rec_track *tp, int newmode){
-    if(tp->tr_mode == REC_PLAYMODE){
-        clock_unset(tp->tr_clock);
+    rec_track_disarm(tp);  // every mode change: clear armed flag + cancel the clock
+    if(tp->tr_mode == REC_PLAYMODE)
         tp->tr_ixnext = 0;
-    }
     switch(tp->tr_mode = newmode){
         case REC_STOPMODE:
             break;
@@ -157,6 +213,8 @@ static void rec_track_setmode(t_rec_track *tp, int newmode){
             tp->tr_atdelta = 0;
             tp->tr_ixnext = 0;
             tp->tr_prevtime = 0.;
+            tp->tr_playtime = 0.;
+            rec_track_setbase(tp, 0., clock_getlogicaltime());  // new run origin: (start, now)
             rec_track_donext(tp);
             break;
         default:
@@ -168,7 +226,7 @@ static void rec_track_doadd(t_rec_track *tp, int ac, t_atom *av){
     if(tp->tr_prevtime > 0.){
         t_binbuf *bb = tp->tr_binbuf;
         t_atom at;
-    	float elapsed = clock_gettimesince(tp->tr_prevtime);
+        float elapsed = clock_gettimesince(tp->tr_prevtime);
         SETFLOAT(&at, elapsed);
         binbuf_add(bb, 1, &at);
         binbuf_add(bb, ac, av);
@@ -279,24 +337,6 @@ static void rec_track_clear(t_rec_track *tp){
     binbuf_clear(tp->tr_binbuf);
 }
 
-static void rec_track_speed(t_rec_track *tp, t_floatarg f){
-    float newtempo;
-    if(f < 1e-20)
-        f = 1e-20;
-    else if(f > 1e20)
-        f = 1e20;
-    newtempo = 100. / f;
-    if(tp->tr_prevtime > 0.){
-        tp->tr_clockdelay -= clock_gettimesince(tp->tr_prevtime);
-        tp->tr_clockdelay *= newtempo / tp->tr_tempo;
-        if(tp->tr_clockdelay < 0.)
-            tp->tr_clockdelay = 0.;
-        clock_delay(tp->tr_clock, tp->tr_clockdelay);
-        tp->tr_prevtime = clock_getlogicaltime();
-    }
-    tp->tr_tempo = newtempo;
-}
-
 static void rec_calltracks(t_rec *x, t_rec_trackfn fn, t_symbol *s, int ac, t_atom *av){
     (void)s;
     int ntracks = x->x_ntracks;
@@ -325,22 +365,30 @@ static void rec_calltracks(t_rec *x, t_rec_trackfn fn, t_symbol *s, int ac, t_at
 }
 
 static void rec_speed(t_rec *x, t_floatarg f){
-    int ntracks = x->x_ntracks;
-    t_rec_track **tpp = x->x_tracks;
-    while(ntracks--)
-        rec_track_speed(*tpp++, f);
+    int i;
+    f = f / 100;
+    if(!(f >= 1e-20))  // also catches NaN
+        f = 1e-20;
+    else if(f > 1e20)
+        f = 1e20;
+    for(i = 0; i < x->x_ntracks; i++)
+        rec_track_prescale(x->x_tracks[i]);   // all tracks re-based at the same instant, OLD scale
+    x->x_speed = 1. / f;
+    for(i = 0; i < x->x_ntracks; i++)
+        rec_track_postscale(x->x_tracks[i]);  // all pending clocks re-armed, NEW scale
 }
 
-static void rec_record(t_rec *x, t_symbol *s, int ac, t_atom *av){
-    rec_calltracks(x, rec_track_record, s, ac, av);
+static void rec_play(t_rec *x){
+    rec_calltracks(x, rec_track_play, &s_, 0, 0);
 }
 
-static void rec_play(t_rec *x, t_symbol *s, int ac, t_atom *av){
-    rec_calltracks(x, rec_track_play, s, ac, av);
+static void rec_stop(t_rec *x){
+    rec_calltracks(x, rec_track_stop, &s_, 0, 0);
 }
 
-static void rec_stop(t_rec *x, t_symbol *s, int ac, t_atom *av){
-    rec_calltracks(x, rec_track_stop, s, ac, av);
+static void rec_record(t_rec *x){
+    rec_calltracks(x, rec_track_clear, &s_, 0, 0);
+    rec_calltracks(x, rec_track_record, &s_, 0, 0);
 }
 
 static void rec_mute(t_rec *x, t_symbol *s, int ac, t_atom *av){
@@ -349,10 +397,6 @@ static void rec_mute(t_rec *x, t_symbol *s, int ac, t_atom *av){
 
 static void rec_unmute(t_rec *x, t_symbol *s, int ac, t_atom *av){
     rec_calltracks(x, rec_track_unmute, s, ac, av);
-}
-
-static void rec_clear(t_rec *x, t_symbol *s, int ac, t_atom *av){
-    rec_calltracks(x, rec_track_clear, s, ac, av);
 }
 
 static void rec_doread(t_rec *x, t_symbol *fname){
@@ -367,6 +411,7 @@ static void rec_doread(t_rec *x, t_symbol *fname){
         post("[rec] file '%s' not found", fname->s_name);
         return;
     }
+    rec_calltracks(x, rec_track_clear, &s_, 0, 0); // clear tracks
     FILE *fp;
     if((fp = sys_fopen(path, "r"))){
         t_rec_track *tp = 0;
@@ -427,8 +472,8 @@ static int rec_writetrack(t_rec *x, t_rec_track *tp, FILE *fp){
         for(; natoms--; ap++){
             int length;
             // from binbuf_write():
-	       // ``estimate how many characters will be needed.  Printing out
-	       // symbols may need extra characters for inserting backslashes.''
+           // ``estimate how many characters will be needed.  Printing out
+           // symbols may need extra characters for inserting backslashes.''
             if(ap->a_type == A_SYMBOL || ap->a_type == A_DOLLSYM)
                 length = 80 + strlen(ap->a_w.w_symbol->s_name);
             else
@@ -479,8 +524,8 @@ static void rec_dowrite(t_rec *x, t_symbol *fname){
     if(x->x_canvas)
         canvas_makefilename(x->x_canvas, fname->s_name, path, MAXPDSTRING);
     else{
-    	strncpy(path, fname->s_name, MAXPDSTRING);
-    	path[MAXPDSTRING-1] = 0;
+        strncpy(path, fname->s_name, MAXPDSTRING);
+        path[MAXPDSTRING-1] = 0;
     }
     if((fp = sys_fopen(path, "w"))){
         int id;  // single-track writing does not seem to work (a bug?)
@@ -536,9 +581,9 @@ static void rec_free(t_rec *x){
                 binbuf_free(tp->tr_binbuf);
             if(tp->tr_clock)
                 clock_free(tp->tr_clock);
-	    pd_free((t_pd *)tp);
+        pd_free((t_pd *)tp);
         }
-	freebytes(x->x_tracks, x->x_ntracks * sizeof(*x->x_tracks));
+    freebytes(x->x_tracks, x->x_ntracks * sizeof(*x->x_tracks));
     }
 }
 
@@ -568,6 +613,7 @@ static void *rec_new(t_symbol * s, int ac, t_atom *av){
         (*tpp)->tr_clock = clock_new(*tpp, (t_method)rec_track_tick);
     }
     x->x_canvas = canvas_getcurrent();
+    x->x_speed = 1.;
     x->x_elsefilehandle = elsefile_new((t_pd *)x, NULL, rec_readhook, rec_writehook, NULL);
     if(ntracks > REC_MAXTRACKS)
         ntracks = REC_MAXTRACKS;
@@ -585,9 +631,13 @@ static void *rec_new(t_symbol * s, int ac, t_atom *av){
         tp->tr_restarted = 0;
         tp->tr_atdelta = 0;
         tp->tr_ixnext = 0;
-        tp->tr_tempo = 1.;
-        tp->tr_clockdelay = 0.;
         tp->tr_prevtime = 0.;
+        tp->tr_playtime = 0.;
+        tp->tr_basepos = 0.;
+        tp->tr_basetime = 0.;
+        tp->tr_duetime = 0.;
+        tp->tr_target = 0.;
+        tp->tr_armed = 0;
     }
     x->x_bangout = outlet_new((t_object *)x, &s_bang);
     if(name != &s_)
@@ -602,12 +652,11 @@ void rec_setup(void){
     class_addanything(rec_track_class, rec_track_anything);
     rec_class = class_new(gensym("rec"), (t_newmethod)rec_new,
         (t_method)rec_free, sizeof(t_rec), 0, A_GIMME, 0);
-    class_addmethod(rec_class, (t_method)rec_record, gensym("record"), A_GIMME, 0);
-    class_addmethod(rec_class, (t_method)rec_play, gensym("play"), A_GIMME, 0);
-    class_addmethod(rec_class, (t_method)rec_stop, gensym("stop"), A_GIMME, 0);
+    class_addmethod(rec_class, (t_method)rec_record, gensym("rec"), 0);
+    class_addmethod(rec_class, (t_method)rec_play, gensym("play"), 0);
+    class_addmethod(rec_class, (t_method)rec_stop, gensym("stop"), 0);
     class_addmethod(rec_class, (t_method)rec_mute, gensym("mute"), A_GIMME, 0);
     class_addmethod(rec_class, (t_method)rec_unmute, gensym("unmute"), A_GIMME, 0);
-    class_addmethod(rec_class, (t_method)rec_clear, gensym("clear"), A_GIMME, 0);
     class_addmethod(rec_class, (t_method)rec_read, gensym("open"), A_DEFSYM, 0);
     class_addmethod(rec_class, (t_method)rec_write, gensym("save"), A_DEFSYM, 0);
     class_addmethod(rec_class, (t_method)rec_speed, gensym("speed"), A_DEFFLOAT, 0);

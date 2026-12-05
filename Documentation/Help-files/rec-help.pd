@@ -1,160 +1,113 @@
-#N canvas 400 23 560 555 10;
-#X obj 3 261 cnv 3 550 3 empty empty inlets 8 12 0 13 #dcdcdc #000000
-0;
-#X obj 3 422 cnv 3 550 3 empty empty outlets 8 12 0 13 #dcdcdc #000000
-0;
-#X obj 3 482 cnv 3 550 3 empty empty arguments 8 12 0 13 #dcdcdc #000000
-0;
-#X obj 79 268 cnv 17 3 126 empty empty 0 5 9 0 16 #dcdcdc #9c9c9c 0
-;
-#X obj 79 399 cnv 3 3 17 empty empty 1-n 5 9 0 16 #dcdcdc #9c9c9c 0
-;
-#X obj 3 526 cnv 15 552 21 empty empty empty 20 12 0 14 #e0e0e0 #202020
-0;
+#N canvas 459 33 560 555 10;
+#X obj 3 261 cnv 3 550 3 empty empty inlets 8 12 0 13 #dcdcdc #000000 0;
+#X obj 3 422 cnv 3 550 3 empty empty outlets 8 12 0 13 #dcdcdc #000000 0;
+#X obj 3 482 cnv 3 550 3 empty empty arguments 8 12 0 13 #dcdcdc #000000 0;
+#X obj 79 268 cnv 17 3 126 empty empty 0 5 9 0 16 #dcdcdc #9c9c9c 0;
+#X obj 79 399 cnv 3 3 17 empty empty 1-n 5 9 0 16 #dcdcdc #9c9c9c 0;
+#X obj 3 526 cnv 15 552 21 empty empty empty 20 12 0 14 #e0e0e0 #202020 0;
 #X text 135 490 1) float;
 #X text 135 401 anything;
 #X text 135 433 anything;
-#X obj 79 432 cnv 3 3 17 empty empty 0-n 5 9 0 16 #dcdcdc #9c9c9c 0
-;
+#X obj 79 432 cnv 3 3 17 empty empty 0-n 5 9 0 16 #dcdcdc #9c9c9c 0;
 #X text 191 401 - any message to be recorded in that inlet/track;
-#X text 192 432 - recorded messages from the corresponding inlet/track
-;
+#X text 192 432 - recorded messages from the corresponding inlet/track;
 #X text 192 489 - number of tracks \, default 1 (max 64);
-#X obj 306 5 cnv 15 250 40 empty empty empty 12 13 0 18 #7c7c7c #e0e4dc
-0;
-#X obj 345 12 cnv 10 10 10 empty empty ELSE 0 15 2 30 #7c7c7c #e0e4dc
-0;
-#X obj 23 41 cnv 4 4 4 empty empty Multi-track 0 28 2 18 #e0e0e0 #000000
-0;
-#X obj 115 41 cnv 4 4 4 empty empty message 0 28 2 18 #e0e0e0 #000000
-0;
-#X obj 458 12 cnv 10 10 10 empty empty EL 0 6 2 13 #7c7c7c #e0e4dc
-0;
-#X obj 478 12 cnv 10 10 10 empty empty Locus 0 6 2 13 #7c7c7c #e0e4dc
-0;
-#X obj 515 12 cnv 10 10 10 empty empty Solus' 0 6 2 13 #7c7c7c #e0e4dc
-0;
-#X obj 464 27 cnv 10 10 10 empty empty ELSE 0 6 2 13 #7c7c7c #e0e4dc
-0;
-#X obj 502 27 cnv 10 10 10 empty empty library 0 6 2 13 #7c7c7c #e0e4dc
-0;
+#X obj 306 5 cnv 15 250 40 empty empty empty 12 13 0 18 #7c7c7c #e0e4dc 0;
+#X obj 345 12 cnv 10 10 10 empty empty ELSE 0 15 2 30 #7c7c7c #e0e4dc 0;
+#X obj 23 41 cnv 4 4 4 empty empty Multi-track 0 28 2 18 #e0e0e0 #000000 0;
+#X obj 115 41 cnv 4 4 4 empty empty message 0 28 2 18 #e0e0e0 #000000 0;
+#X obj 458 12 cnv 10 10 10 empty empty EL 0 6 2 13 #7c7c7c #e0e4dc 0;
+#X obj 478 12 cnv 10 10 10 empty empty Locus 0 6 2 13 #7c7c7c #e0e4dc 0;
+#X obj 515 12 cnv 10 10 10 empty empty Solus' 0 6 2 13 #7c7c7c #e0e4dc 0;
+#X obj 464 27 cnv 10 10 10 empty empty ELSE 0 6 2 13 #7c7c7c #e0e4dc 0;
+#X obj 502 27 cnv 10 10 10 empty empty library 0 6 2 13 #7c7c7c #e0e4dc 0;
 #N canvas 0 22 450 278 (subpatch) 0;
 #X coords 0 1 100 -1 252 42 1 0 0;
 #X restore 305 4 graph;
-#X obj 3 4 cnv 15 301 42 empty empty rec 20 20 2 37 #e0e0e0 #000000
-0;
+#X obj 3 4 cnv 15 301 42 empty empty rec 20 20 2 37 #e0e0e0 #000000 0;
 #N canvas 0 22 450 278 (subpatch) 0;
 #X coords 0 1 100 -1 302 42 1;
 #X restore 2 4 graph;
-#X obj 186 41 cnv 4 4 4 empty empty recorder 0 28 2 18 #e0e0e0 #000000
-0;
-#X text 59 86 [rec] records any messages in different tracks and plays
-them back. Each track records what comes into its inlet and plays it
-back through the corresponding outlet., f 72;
-#X text 112 354 clear <list> -;
+#X obj 186 41 cnv 4 4 4 empty empty recorder 0 28 2 18 #e0e0e0 #000000 0;
+#X text 59 86 [rec] records any messages in different tracks and plays them back. Each track records what comes into its inlet and plays it back through the corresponding outlet., f 72;
 #X text 118 326 mute <list> -;
-#X text 118 270 play <list> -;
-#X text 106 298 record <list> -;
 #X text 106 340 unmute <list> -;
-#X text 202 354 clears all tracks or tracks from the given list, f
-57;
-#X text 202 270 plays all tracks or tracks from the given list, f
-57;
-#X text 202 298 records in all tracks or tracks from by the given list
-, f 57;
-#X text 202 326 mutes all tracks or tracks from the given list, f
-57;
-#X text 202 340 unmutes all tracks or tracks from the given list,
-f 57;
-#X text 202 383 saves to a text file (no symbol opens a dialog box)
-, f 57;
-#X text 202 369 open a text file (no symbol opens a dialog box), f
-57;
-#X text 202 312 stops (rec/play) all tracks or tracks from the given
-list;
-#X text 106 284 speed <float> -;
-#X text 202 284 sets playing speed in percentage, f 57;
-#X text 118 312 stop <list> -;
+#X text 202 326 mutes all tracks or tracks from the given list, f 57;
+#X text 202 340 unmutes all tracks or tracks from the given list, f 57;
+#X text 202 368 saves to a text file (no symbol opens a dialog box), f 57;
+#X text 202 354 open a text file (no symbol opens a dialog box), f 57;
+#X text 106 312 speed <float> -;
+#X text 202 312 sets playing speed in percentage, f 57;
 #X obj 79 457 cnv 3 3 17 empty empty r 5 9 0 16 #dcdcdc #9c9c9c 0;
 #X text 159 458 bang;
 #X text 192 457 - bang when reaching end of recording;
 #X text 129 507 2) symbol;
-#N canvas 557 88 540 470 example 0;
-#X msg 128 64 record;
-#X floatatom 255 374 4 0 0 0 - - - 0;
-#X msg 425 364 symbol a;
-#X msg 412 340 list a b c;
-#X msg 335 358 x y;
-#X msg 327 337 z, f 2;
-#X obj 242 325 bng 17 250 50 0 empty empty empty 17 7 0 10 #dcdcdc
-#000000 #000000;
-#X msg 251 348 1 2;
-#X obj 327 424 else/display 10;
-#X obj 412 424 bng 22 400 150 0 empty empty empty 17 7 0 10 #dcdcdc
-#000000 #000000;
-#X obj 157 424 else/display 10;
-#X obj 242 424 else/display 10;
-#X msg 141 86 stop;
-#X msg 151 107 play;
-#X msg 101 20 open;
-#X msg 115 41 save;
-#X msg 46 205 speed \$1;
-#X msg 46 160 100;
-#X msg 56 183 50;
-#X msg 30 140 200;
-#X text 242 75 Here's an example with 3 tracks.;
-#X text 134 19 no symbol opens dialog window;
-#X text 148 41 no symbol opens dialog window;
-#X obj 157 397 else/rec 3 rec-ex.txt, f 43;
-#X text 442 428 Done;
-#X msg 161 129 play 2;
-#X msg 171 150 play 1 3;
-#X text 188 108 play all tracks;
-#X text 233 138 play given tracks;
-#X msg 180 172 mute;
-#X text 212 171 mute all tracks;
-#X msg 197 214 mute 1 3;
-#X text 257 212 mute given tracks;
-#X msg 187 193 unmute;
-#X text 233 192 unmute all tracks;
-#X msg 206 235 unmute 1 3;
-#X text 274 234 unmute given tracks;
-#X msg 214 257 clear;
-#X text 255 257 clear all tracks;
-#X msg 221 278 clear 1 3;
-#X text 284 278 clear given tracks;
-#X connect 0 0 23 0;
-#X connect 1 0 23 1;
-#X connect 2 0 23 3;
-#X connect 3 0 23 3;
-#X connect 4 0 23 2;
-#X connect 5 0 23 2;
-#X connect 6 0 23 1;
-#X connect 7 0 23 1;
-#X connect 12 0 23 0;
-#X connect 13 0 23 0;
-#X connect 14 0 23 0;
-#X connect 15 0 23 0;
-#X connect 16 0 23 0;
-#X connect 17 0 16 0;
-#X connect 18 0 16 0;
-#X connect 19 0 16 0;
-#X connect 23 0 10 0;
-#X connect 23 1 11 0;
-#X connect 23 2 8 0;
-#X connect 23 3 9 0;
-#X connect 25 0 23 0;
-#X connect 26 0 23 0;
-#X connect 29 0 23 0;
-#X connect 31 0 23 0;
-#X connect 33 0 23 0;
-#X connect 35 0 23 0;
-#X connect 37 0 23 0;
-#X connect 39 0 23 0;
+#N canvas 552 198 551 463 example 0;
+#X floatatom 264 342 4 0 0 0 - - - 0;
+#X msg 434 332 symbol a;
+#X msg 421 308 list a b c;
+#X msg 344 326 x y;
+#X msg 336 305 z, f 2;
+#X obj 251 293 bng 17 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
+#X msg 260 316 1 2;
+#X obj 421 392 bng 22 400 150 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
+#X obj 166 392 else/display 10 100 1 0 0 224 224 224 74 79 81 64 64 64 0 0;
+#X msg 176 167 stop;
+#X msg 166 146 play;
+#X msg 126 77 open;
+#X msg 140 100 save;
+#X msg 63 229 speed \$1;
+#X text 200 27 Here's an example with 3 tracks.;
+#X text 159 76 no symbol opens dialog window;
+#X text 173 100 no symbol opens dialog window;
+#X obj 166 365 else/rec 3 rec-ex.txt, f 43;
+#X text 448 397 Done;
+#X msg 189 190 mute;
+#X text 221 189 mute all tracks;
+#X msg 198 211 mute 1 3;
+#X text 258 209 mute given tracks;
+#X msg 205 231 unmute;
+#X text 251 230 unmute all tracks;
+#X msg 215 253 unmute 1 3;
+#X text 283 252 unmute given tracks;
+#X obj 336 392 else/display 10 100 1 0 0 224 224 224 74 79 81 64 64 64 0 0;
+#X obj 251 392 else/display 10 100 1 0 0 224 224 224 74 79 81 64 64 64 0 0;
+#X floatatom 63 207 5 0 0 0 - - - 0;
+#X msg 63 159 100;
+#X msg 73 182 50;
+#X msg 47 137 200;
+#X text 199 146 play tracks;
+#X msg 153 123 rec;
+#X text 179 123 record tracks;
+#X text 210 165 stop tracks;
+#X connect 0 0 17 1;
+#X connect 1 0 17 3;
+#X connect 2 0 17 3;
+#X connect 3 0 17 2;
+#X connect 4 0 17 2;
+#X connect 5 0 17 1;
+#X connect 6 0 17 1;
+#X connect 9 0 17 0;
+#X connect 10 0 17 0;
+#X connect 11 0 17 0;
+#X connect 12 0 17 0;
+#X connect 13 0 17 0;
+#X connect 17 0 8 0;
+#X connect 17 1 28 0;
+#X connect 17 2 27 0;
+#X connect 17 3 7 0;
+#X connect 19 0 17 0;
+#X connect 21 0 17 0;
+#X connect 23 0 17 0;
+#X connect 25 0 17 0;
+#X connect 29 0 13 0;
+#X connect 30 0 29 0;
+#X connect 31 0 29 0;
+#X connect 32 0 29 0;
+#X connect 34 0 17 0;
 #X restore 470 229 pd example;
 #X obj 199 197 else/rec;
-#X obj 244 228 bng 17 250 50 0 empty empty empty 17 7 0 10 #dfdfdf
-#000000 #000000;
+#X obj 244 228 bng 17 250 50 0 empty empty empty 17 7 0 10 #dfdfdf #000000 #000000;
 #X floatatom 244 168 5 0 0 0 - - - 0;
 #X floatatom 199 229 5 0 0 0 - - - 0;
 #X msg 148 142 record;
@@ -168,11 +121,17 @@ list;
 #X text 21 200 see also:;
 #X obj 21 219 else/rec2 x;
 #X text 257 196 <-- click opens file;
-#X text 106 369 open <symbol> -;
-#X text 106 383 save <symbol> -;
+#X text 106 354 open <symbol> -;
+#X text 106 368 save <symbol> -;
 #X text 192 506 - (optional) .txt file to open;
-#X connect 48 0 51 0;
-#X connect 48 1 49 0;
-#X connect 50 0 48 1;
-#X connect 52 0 48 0;
-#X connect 53 0 48 0;
+#X text 160 298 stop -;
+#X text 160 284 play -;
+#X text 202 284 plays all tracks, f 57;
+#X text 166 270 rec -;
+#X text 202 270 records in all tracks, f 57;
+#X text 202 298 stops (rec/play) all tracks;
+#X connect 40 0 43 0;
+#X connect 40 1 41 0;
+#X connect 42 0 40 1;
+#X connect 44 0 40 0;
+#X connect 45 0 40 0;
