@@ -314,7 +314,7 @@ static double tabplayer_interp(t_play *x, int ch, double phase){
         return(out);
     t_word **vectable = x->x_buffer->c_vectors; // ??
     t_word *vp = vectable[ch]; // ??
-    if(vp){
+    if(vp && x->x_npts > 3){ // the interpolation reads 4 points
         float f;
         int maxindex = x->x_npts - 3;
         if(phase < 0 || phase > maxindex)
