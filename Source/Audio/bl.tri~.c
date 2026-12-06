@@ -12,8 +12,9 @@
 typedef struct _bltri{
     t_object    x_obj;
     t_elliptic_blep *x_elliptic_blep;
-    t_float     *x_phase;
+    double      *x_phase;
     t_float     *x_last_phase_offset;
+    double      *x_last_slope;
     int         x_nchans;
     t_int       x_n;
     t_int       x_sig1;
@@ -40,6 +41,14 @@ double bltri_wrap_phase(double phase){
     return(phase < 1 ? phase : 0); // 0 for inf and NaN
 }
 
+static double bltri_value(double phase){
+    return(phase < 0.25 ? 4 * phase : phase < 0.75 ? 2 - 4 * phase : 4 * phase - 4);
+}
+
+static double bltri_slope(double phase){
+    return(phase < 0.25 || phase >= 0.75 ? 4 : -4);
+}
+
 static t_int *bltri_perform(t_int *w){
     t_bltri *x = (t_bltri *)(w[1]);
     t_float *in1 = (t_float *)(w[2]);
@@ -48,7 +57,7 @@ static t_int *bltri_perform(t_int *w){
     t_float *out = (t_float *)(w[5]);
     t_elliptic_blep *blep = x->x_elliptic_blep; // Now an array
     t_int *dir = x->x_dir;
-    t_float *phase = x->x_phase;
+    double *phase = x->x_phase;
     for(int j = 0; j < x->x_nchans; j++){
         for(int i = 0, n = x->x_n; i < n; i++){
             double hz = x->x_sig1 ? in1[j*n + i] : x->x_freq_list[j];
@@ -59,38 +68,37 @@ static t_int *bltri_perform(t_int *w){
 
             t_float trig = x->x_ch2 == 1 ? in2[i] : in2[j*n + i];
             double phase_offset = x->x_ch3 == 1 ? in3[i] : in3[j*n + i];
-            double phase_dev = phase_offset - x->x_last_phase_offset[j];
-            x->x_last_phase_offset[j] = phase_offset;
-            double last_phase = phase[j];
             double step = hz * x->x_sr_rec;
             step = step > 0.5 ? 0.5 : step < -0.5 ? -0.5 : step;
-            
-            if(dir[j] == 0) // initialize this just once
+            if(dir[j] == 0){ // initialize this just once
                 dir[j] = 1;
-            if(trig > 0 && trig <= 1 && x->x_soft){
+                phase[j] = bltri_wrap_phase(phase_offset);
+                x->x_last_phase_offset[j] = phase_offset;
+                x->x_last_slope[j] = bltri_slope(phase[j]) * step;
+            }
+            if(trig > 0 && trig <= 1 && x->x_soft)
                 dir[j] = dir[j] == 1 ? -1 : 1;
-            }
-            step *= dir[j];
-            
-            t_float triangle = 2.0f * fabs(2.0f * ((bltri_wrap_phase(x->x_phase[j]) + 0.25f) - floor(bltri_wrap_phase(x->x_phase[j]) + 0.75f))) - 1.0f;
-            out[j*n + i] = triangle + elliptic_blep_get(&blep[j]);
-            
-            phase[j] += (step + phase_dev);
+            double delta = step * dir[j] + phase_offset - x->x_last_phase_offset[j];
+            x->x_last_phase_offset[j] = phase_offset;
+            double ph = bltri_wrap_phase(phase[j] + delta);
+            double slope = bltri_slope(phase[j]) * delta;
+            if(slope != x->x_last_slope[j]) // the slope changed at the last sample
+                elliptic_blep_add(&blep[j], slope - x->x_last_slope[j], 2, 0);
             elliptic_blep_step(&blep[j]);
-                        
+            float t = elliptic_blep_crossing(phase[j], delta, 0.25);
+            if(t >= 0)
+                elliptic_blep_add(&blep[j], -8 * fabs(delta), 2, t);
+            t = elliptic_blep_crossing(phase[j], delta, 0.75);
+            if(t >= 0)
+                elliptic_blep_add(&blep[j], 8 * fabs(delta), 2, t);
+            x->x_last_slope[j] = bltri_slope(ph) * delta;
             if(trig > 0 && trig <= 1 && !x->x_soft){
-                phase[j] = trig;
+                double synced = bltri_wrap_phase(trig);
+                elliptic_blep_add(&blep[j], bltri_value(synced) - bltri_value(ph), 1, 0);
+                ph = synced;
             }
-            
-            x->x_phase[j] = phasewrap(x->x_phase[j]);
-            if(x->x_phase[j] >= 0.25f && x->x_phase[j] < 0.25f + step) {
-                t_float samples_in_past = (x->x_phase[j] - 0.25f) / step;
-                elliptic_blep_add_in_past(&blep[j], step * -4.0f, 2, samples_in_past);
-            }
-            else if (x->x_phase[j] >= 0.75f && x->x_phase[j] < 0.75f + step) {
-                t_float samples_in_past = (x->x_phase[j] - 0.75f) / step;
-                elliptic_blep_add_in_past(&blep[j], step * 4.0f, 2, samples_in_past);
-            }
+            phase[j] = ph;
+            out[j*n + i] = bltri_value(ph) + elliptic_blep_get(&blep[j]);
         }
     }
     return (w+6);
@@ -102,10 +110,12 @@ static void bltri_dsp(t_bltri *x, t_signal **sp){
     x->x_sig1 = else_magic_inlet_connection((t_object *)x, x->x_glist, 0, &s_signal);
     int chs = x->x_sig1 ? sp[0]->s_nchans : x->x_list_size;
     if(x->x_nchans != chs){
-        x->x_phase = (t_float *)resizebytes(x->x_phase,
-            x->x_nchans * sizeof(t_float), chs * sizeof(t_float));
+        x->x_phase = (double *)resizebytes(x->x_phase,
+            x->x_nchans * sizeof(double), chs * sizeof(double));
         x->x_last_phase_offset = (t_float *)resizebytes(x->x_last_phase_offset,
             x->x_nchans * sizeof(t_float), chs * sizeof(t_float));
+        x->x_last_slope = (double *)resizebytes(x->x_last_slope,
+            x->x_nchans * sizeof(double), chs * sizeof(double));
         x->x_dir = (t_int *)resizebytes(x->x_dir,
             x->x_nchans * sizeof(t_int), chs * sizeof(t_int));
         x->x_elliptic_blep = (t_elliptic_blep *)resizebytes(x->x_elliptic_blep,
@@ -114,10 +124,10 @@ static void bltri_dsp(t_bltri *x, t_signal **sp){
             x->x_phase[i] = 0;
             x->x_last_phase_offset[i] = 0;
             x->x_dir[i] = 0;
-            elliptic_blep_create(&x->x_elliptic_blep[i], 0, sp[0]->s_sr);
         }
         x->x_nchans = chs;
     }
+    elliptic_blep_create(x->x_elliptic_blep, x->x_nchans, sp[0]->s_sr);
     signal_setmultiout(&sp[3], x->x_nchans);
     if((x->x_ch2 > 1 && x->x_ch2 != x->x_nchans)
     || (x->x_ch3 > 1 && x->x_ch3 != x->x_nchans)){
@@ -170,6 +180,7 @@ static void bltri_free(t_bltri *x) {
     outlet_free(x->x_outlet);
     freebytes(x->x_phase, x->x_nchans * sizeof(*x->x_phase));
     freebytes(x->x_last_phase_offset, x->x_nchans * sizeof(*x->x_last_phase_offset));
+    freebytes(x->x_last_slope, x->x_nchans * sizeof(*x->x_last_slope));
     freebytes(x->x_dir, x->x_nchans * sizeof(*x->x_dir));
     freebytes(x->x_elliptic_blep, x->x_nchans * sizeof(*x->x_elliptic_blep));
     free(x->x_freq_list);
@@ -180,8 +191,9 @@ static void *bltri_new(t_symbol *s, int ac, t_atom *av){
     x->x_ignore = s;
     x->x_midi = x->x_soft = 0;
     x->x_dir = (t_int *)getbytes(sizeof(*x->x_dir));
-    x->x_phase = (t_float *)getbytes(sizeof(*x->x_phase));
+    x->x_phase = (double *)getbytes(sizeof(*x->x_phase));
     x->x_last_phase_offset = (t_float *)getbytes(sizeof(*x->x_last_phase_offset));
+    x->x_last_slope = (double *)getbytes(sizeof(*x->x_last_slope));
     x->x_elliptic_blep = (t_elliptic_blep *)getbytes(sizeof(*x->x_elliptic_blep));
     x->x_freq_list = (float*)malloc(MAXLEN * sizeof(float));
     x->x_freq_list[0] = 0;
