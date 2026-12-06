@@ -641,17 +641,8 @@ int fluid_defsfont_iteration_next(fluid_defsfont_t* sfont, fluid_preset_t* prese
 static void
 delete_fluid_pending_zone(fluid_pending_zone_t* pz)
 {
-  fluid_list_t* p;
-
-  for (p = pz->gen; p != NULL; p = fluid_list_next(p)) {
-    FLUID_FREE(p->data);
-  }
-  delete_fluid_list(pz->gen);
-
-  for (p = pz->mod; p != NULL; p = fluid_list_next(p)) {
-    FLUID_FREE(p->data);
-  }
-  delete_fluid_list(pz->mod);
+  FLUID_FREE(pz->gen);
+  FLUID_FREE(pz->mod);
 
   /* only set until the instrument is handed over to a preset zone */
   if (pz->inst != NULL) {
@@ -1190,16 +1181,15 @@ fluid_copy_sfzone(SFZone* sfzone, fluid_defsfont_t* sfont)
 {
   fluid_pending_zone_t* copy;
   fluid_list_t* r;
-  SFGen* gen_src;
-  SFGen* gen_dst;
-  SFMod* mod_src;
-  SFMod* mod_dst;
+  int i;
 
   copy = FLUID_NEW(fluid_pending_zone_t);
   if (copy == NULL) return NULL;
 
   copy->gen  = NULL;
   copy->mod  = NULL;
+  copy->gen_count = 0;
+  copy->mod_count = 0;
   copy->sample_name[0] = '\0';
   copy->inst = NULL;
 
@@ -1218,27 +1208,23 @@ fluid_copy_sfzone(SFZone* sfzone, fluid_defsfont_t* sfont)
     }
   }
 
-  /* Deep copy gen list */
-  r = sfzone->gen;
-  while (r != NULL) {
-    gen_src = (SFGen*) r->data;
-    gen_dst = FLUID_NEW(SFGen);
-    if (gen_dst == NULL) goto error;
-    gen_dst->id     = gen_src->id;
-    gen_dst->amount = gen_src->amount;
-    copy->gen = fluid_list_append(copy->gen, gen_dst);
-    r = fluid_list_next(r);
+  /* Copy gens and mods into flat arrays: a list node plus a malloc per entry costs 8x more for these small structs */
+  copy->gen_count = fluid_list_size(sfzone->gen);
+  if (copy->gen_count > 0) {
+    copy->gen = FLUID_ARRAY(SFGen, copy->gen_count);
+    if (copy->gen == NULL) goto error;
+    i = 0;
+    for (r = sfzone->gen; r != NULL; r = fluid_list_next(r))
+      copy->gen[i++] = *(SFGen*) r->data;
   }
 
-  /* Deep copy mod list */
-  r = sfzone->mod;
-  while (r != NULL) {
-    mod_src = (SFMod*) r->data;
-    mod_dst = FLUID_NEW(SFMod);
-    if (mod_dst == NULL) goto error;
-    *mod_dst = *mod_src;
-    copy->mod = fluid_list_append(copy->mod, mod_dst);
-    r = fluid_list_next(r);
+  copy->mod_count = fluid_list_size(sfzone->mod);
+  if (copy->mod_count > 0) {
+    copy->mod = FLUID_ARRAY(SFMod, copy->mod_count);
+    if (copy->mod == NULL) goto error;
+    i = 0;
+    for (r = sfzone->mod; r != NULL; r = fluid_list_next(r))
+      copy->mod[i++] = *(SFMod*) r->data;
   }
 
   return copy;
@@ -1393,11 +1379,10 @@ delete_fluid_preset_zone(fluid_preset_zone_t* zone)
 int
 fluid_preset_zone_import_sfont(fluid_preset_zone_t* zone, fluid_pending_zone_t *sfzone, fluid_defsfont_t* sfont)
 {
-  fluid_list_t *r;
   SFGen* sfgen;
   int count;
-  for (count = 0, r = sfzone->gen; r != NULL; count++) {
-    sfgen = (SFGen *) r->data;
+  for (count = 0; count < sfzone->gen_count; count++) {
+    sfgen = &sfzone->gen[count];
     switch (sfgen->id) {
     case GEN_KEYRANGE:
       zone->keylo = (int) sfgen->amount.range.lo;
@@ -1413,16 +1398,15 @@ fluid_preset_zone_import_sfont(fluid_preset_zone_t* zone, fluid_pending_zone_t *
       zone->gen[sfgen->id].flags = GEN_SET;
       break;
     }
-    r = fluid_list_next(r);
   }
   if (sfzone->inst != NULL) {
     zone->inst = sfzone->inst;
   }
 
   /* Import the modulators (only SF2.1 and higher) */
-  for (count = 0, r = sfzone->mod; r != NULL; count++) {
+  for (count = 0; count < sfzone->mod_count; count++) {
 
-    SFMod* mod_src = (SFMod *)r->data;
+    SFMod* mod_src = &sfzone->mod[count];
     fluid_mod_t * mod_dest = fluid_mod_new();
     int type;
 
@@ -1545,8 +1529,6 @@ fluid_preset_zone_import_sfont(fluid_preset_zone_t* zone, fluid_pending_zone_t *
 
       last_mod->next = mod_dest;
     }
-
-    r = fluid_list_next(r);
   } /* foreach modulator */
 
   return FLUID_OK;
@@ -1826,12 +1808,11 @@ fluid_inst_zone_next(fluid_inst_zone_t* zone)
 int
 fluid_inst_zone_import_sfont(fluid_inst_zone_t* zone, fluid_pending_zone_t *sfzone, fluid_defsfont_t* sfont)
 {
-  fluid_list_t *r;
   SFGen* sfgen;
   int count;
 
-  for (count = 0, r = sfzone->gen; r != NULL; count++) {
-    sfgen = (SFGen *) r->data;
+  for (count = 0; count < sfzone->gen_count; count++) {
+    sfgen = &sfzone->gen[count];
     switch (sfgen->id) {
     case GEN_KEYRANGE:
       zone->keylo = (int) sfgen->amount.range.lo;
@@ -1846,7 +1827,6 @@ fluid_inst_zone_import_sfont(fluid_inst_zone_t* zone, fluid_pending_zone_t *sfzo
       zone->gen[sfgen->id].flags = GEN_SET;
       break;
     }
-    r = fluid_list_next(r);
   }
 
   /* Use pre-copied sample name instead of dereferencing instsamp */
@@ -1859,8 +1839,8 @@ fluid_inst_zone_import_sfont(fluid_inst_zone_t* zone, fluid_pending_zone_t *sfzo
   }
 
   /* Import the modulators (only SF2.1 and higher) */
-  for (count = 0, r = sfzone->mod; r != NULL; count++) {
-    SFMod* mod_src = (SFMod *) r->data;
+  for (count = 0; count < sfzone->mod_count; count++) {
+    SFMod* mod_src = &sfzone->mod[count];
     int type;
     fluid_mod_t* mod_dest;
 
@@ -1982,8 +1962,6 @@ fluid_inst_zone_import_sfont(fluid_inst_zone_t* zone, fluid_pending_zone_t *sfzo
       }
       last_mod->next=mod_dest;
     }
-
-    r = fluid_list_next(r);
   } /* foreach modulator */
   return FLUID_OK;
 }
