@@ -146,9 +146,9 @@ static t_int *formant_perform(t_int *w){
                 fund = 0;
             if(bw < fund)
                 bw = fund;
-            double fund_inc = fund*sr_inv;
-            double cf_inc = cf*sr_inv;
-            double bw_inc = bw*sr_inv;
+            double fund_inc = fund*sr_inv; // fund phase step
+            double cf_inc = cf*sr_inv; // cf phase step
+            double bw_inc = bw*sr_inv; // bw phase step
             if(fund_inc > 1)
                 fund_inc = 1;
             if(cf_inc > 1)
@@ -157,13 +157,13 @@ static t_int *formant_perform(t_int *w){
                 bw_inc = 1;
             if(cf_phase[j] > 1)
                 cf_phase[j] -= floor(cf_phase[j]);
-            if(fund_phase[j] > 1){
+            if(fund_phase[j] > 1){ // reset phases
                 fund_phase[j] -= floor(fund_phase[j]);
                 cf_phase[j] = fund_phase[j] * cf_inc / fund_inc;
                 bw_phase[j] = fund_phase[j] * bw_inc / fund_inc;
             }
             if(bw_phase[j] < 1){
-                float hann = read_sintab(wrap_phase(bw_phase[j] + 0.75)) + 1 * 0.5;
+                float hann = (read_sintab(wrap_phase(bw_phase[j] + 0.75)) + 1) * 0.5;
                 output = read_sintab(cf_phase[j]) * hann;
                 bw_phase[j] += bw_inc;
             }
