@@ -26,11 +26,8 @@ typedef struct _xmod{
 }t_xmod;
 
 double xmod_wrap_phase(double phase){
-    while(phase >= 1)
-        phase -= 1.;
-    while(phase < 0)
-        phase += 1.;
-    return(phase);
+    phase -= floor(phase);
+    return(phase < 1 ? phase : 0); // 0 for inf and NaN
 }
 
 void xmod_pm(t_xmod *x){
