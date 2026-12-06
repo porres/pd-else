@@ -241,7 +241,7 @@ static void pad_getrect(t_gobj *z, t_glist *glist, int *xp1, int *yp1, int *xp2,
 
 static void pad_save(t_gobj *z, t_binbuf *b){
   t_pad *x = (t_pad *)z;
-  binbuf_addv(b, "ssiisii iii ii", gensym("#X"),gensym("obj"),
+  binbuf_addv(b, "ssiisiiiiiii", gensym("#X"),gensym("obj"),
     (int)x->x_obj.te_xpix, (int)x->x_obj.te_ypix,
     atom_getsymbol(binbuf_getvec(x->x_obj.te_binbuf)),
     x->x_w, x->x_h,
