@@ -11,7 +11,7 @@
 typedef struct _blimp{
     t_object    x_obj;
     t_elliptic_blep *x_elliptic_blep;
-    t_float     *x_phase;
+    double      *x_phase;
     int         x_nchans;
     t_int       x_n;
     t_int       x_sig1;
@@ -32,6 +32,7 @@ static t_int *blimp_perform(t_int *w){
     t_float *in1 = (t_float *)(w[2]);
     t_float *out = (t_float *)(w[3]);
     t_elliptic_blep *blep = x->x_elliptic_blep; // Now an array
+    double *phase = x->x_phase;
     for(int j = 0; j < x->x_nchans; j++){
         for(int i = 0, n = x->x_n; i < n; i++){
             double hz = x->x_sig1 ? in1[j*n + i] : x->x_freq_list[j];
@@ -41,18 +42,13 @@ static t_int *blimp_perform(t_int *w){
             }
             double step = hz * x->x_sr_rec;
             step = step > 0.5 ? 0.5 : step < -0.5 ? -0.5 : step;
-                    
-            *out++ = elliptic_blep_get(&blep[j]);
-            
-            x->x_phase[j] += step;
-        
             elliptic_blep_step(&blep[j]);
-            
-            if(x->x_phase[j] >= 1 || x->x_phase[j] < 0) {
-                x->x_phase[j] = x->x_phase[j] < 0 ? x->x_phase[j]+1 : x->x_phase[j]-1;
-                t_float samples_in_past = x->x_phase[j] / step;
-                elliptic_blep_add_in_past(&blep[j], 1.0f, 0, samples_in_past);
-            }
+            float t = elliptic_blep_crossing(phase[j], step, 0);
+            if(t >= 0)
+                elliptic_blep_add(&blep[j], 1, 0, t);
+            double ph = phase[j] + step - floor(phase[j] + step);
+            phase[j] = ph < 1 ? ph : 0; // 0 for inf and NaN
+            *out++ = elliptic_blep_get(&blep[j]);
         }
     }
     return (w+4);
@@ -63,16 +59,16 @@ static void blimp_dsp(t_blimp *x, t_signal **sp){
     x->x_sig1 = else_magic_inlet_connection((t_object *)x, x->x_glist, 0, &s_signal);
     int chs = x->x_sig1 ? sp[0]->s_nchans : x->x_list_size;
     if(x->x_nchans != chs){
-        x->x_phase = (t_float *)resizebytes(x->x_phase,
-            x->x_nchans * sizeof(t_float), chs * sizeof(t_float));
+        x->x_phase = (double *)resizebytes(x->x_phase,
+            x->x_nchans * sizeof(double), chs * sizeof(double));
         x->x_elliptic_blep = (t_elliptic_blep *)resizebytes(x->x_elliptic_blep,
             x->x_nchans * sizeof(t_elliptic_blep), chs * sizeof(t_elliptic_blep));
         for(int i = 0; i < chs; i++) {
             x->x_phase[i] = 0;
-            elliptic_blep_create(&x->x_elliptic_blep[i], 0, sp[0]->s_sr);
         }
         x->x_nchans = chs;
     }
+    elliptic_blep_create(x->x_elliptic_blep, x->x_nchans, sp[0]->s_sr);
     signal_setmultiout(&sp[1], x->x_nchans);
     dsp_add(blimp_perform, 3, x, sp[0]->s_vec, sp[1]->s_vec);
 }
@@ -120,7 +116,7 @@ static void *blimp_new(t_symbol *s, int ac, t_atom *av){
     t_blimp *x = (t_blimp *)pd_new(blimp_class);
     x->x_ignore = s;
     x->x_midi = 0;
-    x->x_phase = (t_float *)getbytes(sizeof(*x->x_phase));
+    x->x_phase = (double *)getbytes(sizeof(*x->x_phase));
     x->x_elliptic_blep = (t_elliptic_blep *)getbytes(sizeof(*x->x_elliptic_blep));
     x->x_freq_list = (float*)malloc(MAXLEN * sizeof(float));
     x->x_freq_list[0] = 0;
