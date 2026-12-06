@@ -195,7 +195,7 @@
 #X obj 434 127 else/dollsym 1;
 #X obj 434 167 s \$0-name;
 #X obj 197 235 else/routeall float tempo bang resync, f 25;
-#X obj 283 402 max 1e-39;
+#X obj 283 402 moses 0.001;
 #X obj 283 375 /, f 5;
 #X obj 283 349 f 1;
 #X obj 283 319 t b f;
@@ -230,7 +230,7 @@
 #X connect 24 2 16 0;
 #X connect 24 3 13 0;
 #X connect 24 4 2 0;
-#X connect 25 0 6 0;
+#X connect 25 1 6 0;
 #X connect 26 0 25 0;
 #X connect 27 0 26 0;
 #X connect 28 0 27 0;

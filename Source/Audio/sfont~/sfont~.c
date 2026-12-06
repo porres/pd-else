@@ -23,6 +23,7 @@ Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
 #include <elsefile.h>
 
 #include <stdlib.h>
+#include <math.h>
 #include "FluidLite/include/fluidlite.h"
 #include "FluidLite/src/fluid_sfont.h"
 #include <string.h>
@@ -101,6 +102,8 @@ static void sfont_transp(t_sfont *x, t_symbol *s, int ac, t_atom *av){
 static void sfont_pan(t_sfont *x, t_symbol *s, int ac, t_atom *av){
     s = NULL;
     float f1 = atom_getfloatarg(0, ac, av);
+    if(isnan(f1))
+        return;
     int ch = atom_getintarg(1, ac, av);
     float pan = f1 < -1 ? -1 : f1 > 1 ? 1 : f1;
     fluid_synth_set_gen(x->x_synth, ch, GEN_PAN, pan*500);
@@ -133,11 +136,12 @@ static void sfont_program_change(t_sfont *x, t_symbol *s, int ac, t_atom *av){
     if(ac == 1 || ac == 2){
         int pgm = atom_getintarg(0, ac, av);
         x->x_pgm = pgm < 0 ? 0 : pgm > 127 ? 127 : pgm;
-        int ch = ac > 1 ? atom_getintarg(1, ac, av) - 1: 0;
-        if(ch > x->x_ch){
-            post("[sfont~]: program channel (%d) out of range (max is: %d)", ch, x->x_ch);
+        int chan = ac > 1 ? atom_getintarg(1, ac, av) : 1;
+        if(chan < 1 || chan > x->x_ch){
+            post("[sfont~]: program channel (%d) out of range (max is: %d)", chan, x->x_ch);
             return;
         }
+        int ch = chan - 1;
         fluid_preset_t* preset = fluid_sfont_get_preset(x->x_sfont, x->x_bank, x->x_pgm);
         if(preset == NULL){
             if(x->x_verbosity)
@@ -146,6 +150,8 @@ static void sfont_program_change(t_sfont *x, t_symbol *s, int ac, t_atom *av){
         }
         fluid_synth_program_change(x->x_synth, ch, x->x_pgm);
         preset = fluid_synth_get_channel_preset(x->x_synth, ch);
+        if(preset == NULL)
+            return;
         x->x_bank = fluid_preset_get_banknum(preset);
         const char* pname = fluid_preset_get_name(preset);
         if(x->x_verbosity)
@@ -244,7 +250,8 @@ static void sfont_unsel_tuning(t_sfont *x,  t_symbol *s, int ac, t_atom *av){
 static void sfont_sel_tuning(t_sfont *x, t_float bank, t_float pgm, t_float ch){
     fluid_synth_activate_tuning(x->x_synth, ch-1, bank, pgm, 1);
     char scale_name[256];
-    fluid_synth_tuning_dump(x->x_synth, bank, pgm, scale_name, 256, NULL);
+    if(fluid_synth_tuning_dump(x->x_synth, bank, pgm, scale_name, 256, NULL) != 0)
+        return; // no tuning at this bank/pgm
     t_atom at[1];
     SETSYMBOL(&at[0], gensym(scale_name));
     outlet_anything(x->x_info_out, gensym("scale"), 1, at);
@@ -329,7 +336,7 @@ static void sfont_scale(t_sfont *x, t_symbol *s, int ac, t_atom *av){
 }
 
 static void sfont_base(t_sfont *x, t_float f){
-    x->x_base = f < 0 ? 0 : f > 127 ? 127 : f;
+    x->x_base = !(f >= 0) ? 0 : f > 127 ? 127 : f; // NaN goes to 0
 }
 
 /*static void fluid_octave_tuning(t_sfont *x, t_symbol *s, int ac, t_atom *av){
@@ -403,8 +410,10 @@ static void sfont_float(t_sfont *x, t_float f){ // raw midi input
             }
         }
         else if(x->x_sysex){
-            SETFLOAT(&x->x_at[x->x_count], (t_float)val);
-            x->x_count++;
+            if(x->x_count < MAXSYSEXSIZE){
+                SETFLOAT(&x->x_at[x->x_count], (t_float)val);
+                x->x_count++;
+            }
         }
         else{
             if(x->x_ready){

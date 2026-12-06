@@ -86,7 +86,6 @@ typedef struct _note{
     int             x_textjust; // 0: left, 1: center, 2: right
     int             x_outline;
     int             x_theme;     // 1 = use Pd's fg/bg colors (default)
-    int             x_theme_arg; // 1 = theme was found as the 15th creation arg (text starts after it)
     t_pd           *x_handle;
     char            x_tag_all[32];     // all%lx
     char            x_tag_txt[32];     // txt%lx (also used by the Tcl procs)
@@ -171,7 +170,7 @@ static void note_initialize(t_note *x){
         FREEA(av, t_atom, ac);
     }
     else{
-        int n = x->x_theme_arg ? 15 : 14; // 14 args + theme (15th) when present
+        int n = 14;
         if(n_args > n){
             int ac = n_args - n;
             t_atom* av = ALLOCA(t_atom, ac);
@@ -712,7 +711,7 @@ static void note_save(t_gobj *z, t_binbuf *b){
         note_initialize(x);
     t_binbuf *bb = x->x_obj.te_binbuf;
     note_get_rcv(x);
-    binbuf_addv(b, "ssiisiissiiiiiiiiiii",
+    binbuf_addv(b, "ssiisiissiiiiiiiiii",
         gensym("#X"),
         gensym("obj"),
         (int)x->x_obj.te_xpix,
@@ -727,12 +726,11 @@ static void note_save(t_gobj *z, t_binbuf *b){
         (int)x->x_green,
         (int)x->x_blue,
         x->x_underline,
-        (int)x->x_bg[0],
+        (int)x->x_bg[0] + 256 * x->x_theme, // theme rides on bg red, older versions wrap it back to 0-255
         (int)x->x_bg[1],
         (int)x->x_bg[2],
         !x->x_transparent, // saved as old bg flag (1=filled, 0=transparent) for backwards compat
-        x->x_textjust,
-        x->x_theme); // 15th: theme (saved last, right before the note text)
+        x->x_textjust);
     binbuf_addbinbuf(b, x->x_binbuf); // the actual note
     binbuf_addv(b, ";");
 }
@@ -1563,7 +1561,6 @@ static void *note_new(t_symbol *s, int ac, t_atom *av){
     x->x_textjust = x->x_fontface = x->x_bold = x->x_italic = x->x_outline = 0;
     x->x_red = x->x_green = x->x_blue = x->x_bufsize = 0;
     x->x_theme = 0;
-    x->x_theme_arg = 0;
     x->x_transparent = 0;
     x->x_changed = x->x_init = x->x_resized = 0;
     x->x_bg[0] = x->x_bg[1] = x->x_bg[2] = 255;
@@ -1626,8 +1623,9 @@ static void *note_new(t_symbol *s, int ac, t_atom *av){
                                         if(ac && av->a_type == A_FLOAT){ // 9th Underline
                                             x->x_underline = (int)(av->a_w.w_float != 0);
                                             ac--, av++;
-                                            if(ac && av->a_type == A_FLOAT){ // 10th R
+                                            if(ac && av->a_type == A_FLOAT){ // 10th R (+256: theme)
                                                 x->x_bg[0] = (unsigned int)av->a_w.w_float;
+                                                x->x_theme = av->a_w.w_float > 255;
                                                 ac--, av++;
                                                 if(ac && av->a_type == A_FLOAT){ // 11th G
                                                     x->x_bg[1] = (unsigned int)av->a_w.w_float;
@@ -1642,12 +1640,6 @@ static void *note_new(t_symbol *s, int ac, t_atom *av){
                                                                 int textjust = (int)(av->a_w.w_float);
                                                                 x->x_textjust = textjust < 0 ? 0 : textjust > 2 ? 2 : textjust;
                                                                 ac--, av++;
-                                                                if(ac && av->a_type == A_FLOAT){ // 15th theme (saved last)
-                                                                    x->x_theme = (int)(av->a_w.w_float != 0);
-                                                                    x->x_theme_arg = 1;
-                                                                }
-                                                                else // old file without theme: keep its saved colors
-                                                                    x->x_theme = 0;
                                                             }
                                                         }
                                                     }

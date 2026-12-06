@@ -97,7 +97,6 @@ static void envgen_set_line_type(t_envgen *x, int j){
         x->x_lintype = fabs(x->x_curve) > 0.001 ? CURVE : LINEAR;
     }
     else{
-        char p[MAXPDSTRING];
         t_symbol *sym = x->x_at_exp[n].a_w.w_symbol;
         if(sym == gensym("lin")){
             x->x_lintype = LINEAR;
@@ -115,9 +114,8 @@ static void envgen_set_line_type(t_envgen *x, int j){
             x->x_lintype = HANN;
             return;
         }
-        sprintf(p, "%s", sym->s_name);
-        if(p[0] == '^'){
-            x->x_curve = atof(p + 1); // convert after '^'
+        if(sym->s_name[0] == '^'){
+            x->x_curve = atof(sym->s_name + 1); // convert after '^'
             x->x_lintype = POWER;
         }
         else{
@@ -205,6 +203,7 @@ static void envgen_attack(t_envgen *x, int ac, t_atom *av, int j){
             x->x_release[j] = 1;
             n_lines = x->x_suspoint; // limit n_lines to suspoint
             int n = 2*n_lines + skip1st;
+            freebytes(x->x_av_rel, x->x_ac_rel*sizeof(*(x->x_av_rel)));
             x->x_ac_rel = (ac -= n); // release n
             x->x_av_rel = getbytes(x->x_ac_rel*sizeof(*(x->x_av_rel)));
             copy_atoms(av+n, x->x_av_rel, x->x_ac_rel); // copy release ramp
@@ -277,6 +276,10 @@ static void envgen_init(t_envgen *x, int ac, t_atom *av){
             return;
         }
     }
+    if(ac > MAX_SEGS){ // the size of x_av
+        pd_error(x, "[envgen~]: list too long (max %d values)", MAX_SEGS);
+        return;
+    }
     copy_atoms(av, x->x_av, x->x_ac = ac);
 }
 
@@ -285,11 +288,11 @@ static void envgen_curve(t_envgen *x, t_symbol *s, int ac, t_atom *av){
     if(!ac)
         return;
     x->x_single_exp = (ac == 1);
-    for(int i = 0; i < ac; i++){
-        if((av+i)->a_type == A_FLOAT)
-            SETFLOAT(x->x_at_exp+i, (av+i)->a_w.w_float * -4);
-        else
+    for(int i = 0; i < ac && i < MAX_SEGS; i++){
+        if((av+i)->a_type == A_SYMBOL)
             SETSYMBOL(x->x_at_exp+i, (av+i)->a_w.w_symbol);
+        else
+            SETFLOAT(x->x_at_exp+i, atom_getfloat(av+i) * -4);
     }
 }
 
@@ -529,6 +532,9 @@ static void envgen_free(t_envgen *x){
     freebytes(x->x_n_lines, x->x_nchans * sizeof(*x->x_n_lines));
     freebytes(x->x_line_idx, x->x_nchans * sizeof(*x->x_line_idx));
     freebytes(x->x_running, x->x_nchans * sizeof(*x->x_running));
+    freebytes(x->x_release, x->x_nchans * sizeof(*x->x_release));
+    freebytes(x->x_av, MAX_SEGS * sizeof(*x->x_av));
+    freebytes(x->x_av_rel, x->x_ac_rel * sizeof(*x->x_av_rel));
 }
 
 static void envgen_pause(t_envgen *x){
@@ -646,6 +652,8 @@ static void *envgen_new(t_symbol *s, int ac, t_atom *av){
     if(ac){
         if(ac == 1)
             x->x_value[0] = atom_getfloatarg(0, 1, av);
+        else if(ac > MAX_SEGS) // the size of x_av
+            goto errstate;
         else
             copy_atoms(av, x->x_av, x->x_ac = ac);
     }
@@ -659,6 +667,7 @@ static void *envgen_new(t_symbol *s, int ac, t_atom *av){
     return(x);
 errstate:
     pd_error(x, "[envgen~]: improper args");
+    pd_free((t_pd *)x);
     return(NULL);
 }
 

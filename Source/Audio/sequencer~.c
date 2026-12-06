@@ -24,13 +24,13 @@ static void sequencer_bang(t_sequencer *x){
 static void sequencer_set(t_sequencer *x, t_symbol *s, int ac, t_atom * av){
     s = NULL;
     x->x_index = 0;
+    if(ac > MAXLEN)
+        ac = MAXLEN;
     if(!ac){
-        x->x_sequencer = (float*)malloc(MAXLEN * sizeof(float));
         x->x_length = 1;
         x->x_sequencer[0] = 1;
     }
     else{
-        x->x_sequencer = (float *)malloc(MAXLEN * sizeof(float));
         x->x_length = ac;
         for(int i = 0; i < ac; i++)
             x->x_sequencer[i] = atom_getfloatarg(i, ac, av);
@@ -39,7 +39,7 @@ static void sequencer_set(t_sequencer *x, t_symbol *s, int ac, t_atom * av){
 
 static void sequencer_goto(t_sequencer *x, t_floatarg f){
     int i = (int)f - 1;
-    x->x_index = i < 0 ? 0 : i;
+    x->x_index = i < 0 ? 0 : i < x->x_length ? i : x->x_length - 1;
 }
 
 static t_int *sequencer_perform(t_int *w){
@@ -84,6 +84,8 @@ static void *sequencer_free(t_sequencer *x){
 static void *sequencer_new(t_symbol *s, int ac, t_atom *av){
     s = NULL;
     t_sequencer *x = (t_sequencer *)pd_new(sequencer_class);
+    if(ac > MAXLEN)
+        ac = MAXLEN;
     if(!ac){
         x->x_sequencer = (float *) malloc(MAXLEN * sizeof(float));
         x->x_length = 1;

@@ -405,7 +405,8 @@ static int function_click(t_function *x, t_glist *gl, int xpos, int ypos, int sh
             return(0);
         }
         function_create_dot(x, gl, xpos, ypos);
-        glist_grab(x->x_glist, &x->x_obj.te_g, (t_glistmotionfn)function_motion, (t_glistkeyfn)function_key, xpos, ypos);
+        if(glist_getcanvas(x->x_glist)->gl_editor) // the outlet may have closed the window
+            glist_grab(x->x_glist, &x->x_obj.te_g, (t_glistmotionfn)function_motion, (t_glistkeyfn)function_key, xpos, ypos);
         x->x_shift = shift;
     }
     return(1);
@@ -547,7 +548,7 @@ static void function_float(t_function *x, t_floatarg f){
     if(f <= 0){
         val = x->x_points[0];
         outlet_float(x->x_obj.ob_outlet, val);
-        if(x->x_send != &s_)
+        if(x->x_send != &s_ && x->x_send->s_thing)
             pd_float(x->x_send->s_thing, f);
         return;
     }
@@ -577,14 +578,14 @@ static void function_i(t_function *x, t_floatarg f){
     if(f <= 0){
         val = x->x_points[0];
         outlet_float(x->x_obj.ob_outlet, val);
-        if(x->x_send != &s_)
+        if(x->x_send != &s_ && x->x_send->s_thing)
             pd_float(x->x_send->s_thing, f);
         return;
     }
     if(f >= x->x_dur[x->x_n_states]){
         val = x->x_points[x->x_n_states];
         outlet_float(x->x_obj.ob_outlet, val);
-        if(x->x_send != &s_)
+        if(x->x_send != &s_ && x->x_send->s_thing)
             pd_float(x->x_send->s_thing, f);
         return;
     }
@@ -600,7 +601,7 @@ static void function_i(t_function *x, t_floatarg f){
     float dur = x->x_dur[x->x_state];
     float frac = (f-dur_m1)/(dur-dur_m1);
     val = interp_lin(frac, b, c);
-    if(x->x_send != &s_)
+    if(x->x_send != &s_ && x->x_send->s_thing)
         pd_float(x->x_send->s_thing, val);
     outlet_float(x->x_obj.ob_outlet, val);
 }

@@ -37,8 +37,8 @@ static void randpulse2_rand(t_randpulse2 *x, t_float f){
 }
 
 static void randpulse2_seed(t_randpulse2 *x, t_symbol *s, int ac, t_atom *av){
-    for(int i = 0; i < x->x_nchans; i++)
-        x->x_phase[i] = x->x_freq_list[i] >= 0 ? 1.0 : 0.0;
+    for(int i = 0; i < x->x_nchans; i++) // x_nchans can exceed x_list_size (-ch/signal)
+        x->x_phase[i] = x->x_freq_list[i < x->x_list_size ? i : 0] >= 0 ? 1.0 : 0.0;
     random_init(&x->x_rstate, get_seed(s, ac, av, x->x_id));
 }
 
@@ -51,6 +51,8 @@ static void randpulse2_list(t_randpulse2 *x, t_symbol *s, int ac, t_atom * av){
     x->x_ignore = s;
     if(ac == 0)
         return;
+    if(ac > MAXLEN)
+        ac = MAXLEN;
     if(x->x_list_size != ac){
         x->x_list_size = ac;
         canvas_update_dsp();
@@ -227,8 +229,9 @@ static void *randpulse2_new(t_symbol *s, int ac, t_atom *av){
                     goto errstate;
                 int n = 0;
                 while(ac && av->a_type == A_FLOAT){
-                    x->x_freq_list[n] = atom_getfloat(av);
-                    ac--, av++, n++;
+                    if(n < MAXLEN)
+                        x->x_freq_list[n++] = atom_getfloat(av);
+                    ac--, av++;
                 }
                 x->x_list_size = n;
             }

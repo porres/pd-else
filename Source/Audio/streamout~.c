@@ -548,6 +548,13 @@ char *passwd, char *bcname, char *bcgenre, char *bcdescription, char *bcurl, t_i
         post("[streamout~]: internal error while attempting to open socket");
         return (-1);
     }
+#ifdef SO_NOSIGPIPE
+    // Linux gets this from MSG_NOSIGNAL in SEND_OPT, macOS needs the socket option:
+    // sending to a server that is gone (or was never reached: the error paths below
+    // still send the closing chunk) raises SIGPIPE, which kills the whole process
+    int nosigpipe = 1;
+    setsockopt(sockfd, SOL_SOCKET, SO_NOSIGPIPE, &nosigpipe, sizeof(nosigpipe));
+#endif
         /* connect socket using hostname provided in command line */
     server.sin_family = AF_INET;
     hp = gethostbyname(hostname);
