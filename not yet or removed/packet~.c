@@ -27,8 +27,6 @@ typedef struct _packet {
     t_int       x_sig2;
     t_int       x_sig3;
     double     *x_fund_phase;
-    double     *x_cf_phase;
-    double     *x_bw_phase;
     float       x_sr_inv;
     t_glist    *x_glist;
     t_float    *x_sigscalar1;
@@ -94,9 +92,7 @@ static t_int *packet_perform(t_int *w){
 	t_sample *out = (t_sample *)(w[5]);
     int n = x->x_n;
 	float sr_inv = x->x_sr_inv;
-    double *cf_phase = x->x_cf_phase;
     double *fund_phase = x->x_fund_phase;
-    double *bw_phase = x->x_bw_phase;
     if(!x->x_sig1){
         t_float *scalar = x->x_sigscalar1;
         if(!else_magic_isnan(*x->x_sigscalar1)){
@@ -144,28 +140,22 @@ static t_int *packet_perform(t_int *w){
             float output = 0.0f;
             if(fund < 0)
                 fund = 0;
-            if(bw < 1)
+            if(cf < 1) // center frequency ratio
+                cf = 1;
+            if(bw < 1) // bandwidth frequency ratio
                 bw = 1;
             double fund_inc = fund*sr_inv; // fund phase step
-            double cf_inc = cf*fund_inc; // cf phase step
-            double bw_inc = bw*fund_inc; // bw phase step
             if(fund_inc > 1)
                 fund_inc = 1;
-            if(cf_inc > 1)
-                cf_inc = 1;
-            if(bw_inc > 1)
-                bw_inc = 1;
-            if(fund_phase[j] > 1){ // reset phases
+            if(fund_phase[j] > 1) // reset phases
                 fund_phase[j] -= floor(fund_phase[j]);
-                bw_phase[j] = fund_phase[j] * bw;
-            }
-            if(bw_phase[j] < 1){
-                float cfphase = (fund_phase[j] - 0.5) * cf;
-                if(cfphase > 1 || cfphase < 0)
-                    cfphase -= floor(cfphase);
-                float hann = (read_costab(wrap_phase(bw_phase[j] + 0.5)) + 1) * 0.5;
+            bw_phase = (fund_phase[j] - 0.5) * bw;
+            if(bw_phase >= -0.5 && bw_phase <= 0.5){
+                float cfphase = wrap_phase((fund_phase[j] - 0.5) * cf);
+                if(bw_phase < 0)
+                    bw_phase += 1;
+                float hann = (read_costab(bw_phase) + 1) * 0.5;
                 output = read_costab(cfphase) * hann;
-                bw_phase[j] += bw_inc;
             }
             else
                 output = 0.0f;
@@ -174,7 +164,6 @@ static t_int *packet_perform(t_int *w){
         }
     }
 	x->x_fund_phase = fund_phase;
-    x->x_bw_phase = bw_phase;
 	return(w+6);
 }
 
@@ -194,10 +183,6 @@ static void packet_dsp(t_packet *x, t_signal **sp){
     if(x->x_nchs != chs){
         x->x_fund_phase = (double *)resizebytes(x->x_fund_phase,
             x->x_nchs * sizeof(double), chs * sizeof(double));
-        x->x_cf_phase = (double *)resizebytes(x->x_cf_phase,
-            x->x_nchs * sizeof(double), chs * sizeof(double));
-        x->x_bw_phase = (double *)resizebytes(x->x_bw_phase,
-            x->x_nchs * sizeof(double), chs * sizeof(double));
         x->x_nchs = chs;
         for(int i = 0; i < x->x_nchs; i++)
             x->x_fund_phase[i] = 1.0;
@@ -215,8 +200,6 @@ static void packet_dsp(t_packet *x, t_signal **sp){
 
 static void *packet_free(t_packet *x){
     freebytes(x->x_fund_phase, x->x_nchs * sizeof(*x->x_fund_phase));
-    freebytes(x->x_cf_phase, x->x_nchs * sizeof(*x->x_cf_phase));
-    freebytes(x->x_bw_phase, x->x_nchs * sizeof(*x->x_bw_phase));
     free(x->x_f0_list);
     free(x->x_cf_list);
     free(x->x_bw_list);
@@ -224,8 +207,8 @@ static void *packet_free(t_packet *x){
 }
 
 static void *packet_new(t_symbol *s, int ac, t_atom *av){
+    (void)s;
 	t_packet *x = (t_packet *)pd_new(packet_class);
-    x->x_ignore = s;
     x->x_sr_inv = 0.0;
     x->x_f0_list = (float*)malloc(MAXLEN * sizeof(float));
     x->x_cf_list = (float*)malloc(MAXLEN * sizeof(float));
@@ -245,8 +228,6 @@ static void *packet_new(t_symbol *s, int ac, t_atom *av){
         }
     }
     x->x_fund_phase = (double *)getbytes(sizeof(*x->x_fund_phase));
-    x->x_cf_phase = (double *)getbytes(sizeof(*x->x_cf_phase));
-    x->x_bw_phase = (double *)getbytes(sizeof(*x->x_bw_phase));
     inlet_new((t_object *)x, (t_pd *)x, &s_signal, &s_signal);
     inlet_new((t_object *)x, (t_pd *)x, &s_signal, &s_signal);
     outlet_new(&x->x_obj, gensym("signal"));
