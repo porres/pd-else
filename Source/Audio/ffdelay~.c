@@ -15,6 +15,7 @@ typedef struct _ffdelay{
     t_sample        *x_buf;         // contiguous per-channel segments
     unsigned int    x_allocsize;    // total floats currently allocated (all channels)
     unsigned int    x_maxsize;      // per-channel buffer length in samples (excl. guard)
+    double          x_size;         // requested length, which x_maxsize may be clipped from
     int             x_phase;        // write-head offset, shared across channels
     t_float         x_sr_khz;       // sample rate in khz
     unsigned int    x_ms;           // ms flag
@@ -44,6 +45,7 @@ static void ffdelay_tick(t_ffdelay *x){
 // approach of resizing exactly when size/nchans change, but keeping capacity
 // around rather than paying for a resizebytes() on every fluctuation.
 static void ffdelay_alloc(t_ffdelay *x, double size, int nchans){
+    x->x_size = size;
     unsigned int limit = FFDEL_MAXALLOC / (unsigned int)nchans - FFDEL_GUARD;
     if(size > limit){
         pd_error(x, "[ffdelay~]: size clipped to %u samples", limit);
@@ -193,7 +195,7 @@ static void ffdelay_dsp(t_ffdelay *x, t_signal **sp){
     // nchans is the max of inputs and the narrower wraps
     int nchans = x->x_chs1 > x->x_chs2 ? x->x_chs1 : x->x_chs2;
     if(nchans != x->x_nchans)
-        ffdelay_alloc(x, x->x_maxsize, nchans);
+        ffdelay_alloc(x, x->x_size, nchans);
     signal_setmultiout(&sp[2], nchans);
     dsp_add(ffdelay_perform, 4, x, sp[0]->s_vec, sp[1]->s_vec, sp[2]->s_vec);
 }
