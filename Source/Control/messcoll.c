@@ -85,8 +85,12 @@ static t_class *messcoll_class;
 static t_class *messcollcommon_class;
 static void collcommon_notify(t_messcollcommon *cc, t_symbol *s);
 
+static int coll_inrange(t_float f){ // (int)f is undefined outside int, and for NaN
+    return(f >= -2147483648. && f < 2147483648.);
+}
+
 static int coll_checkint(t_pd *x, t_float f, int *valuep, t_symbol *mess){
-    if((*valuep = (int)f) == f)
+    if((*valuep = coll_inrange(f) ? (int)f : 0) == f)
         return(1);
     else{
         if(mess == &s_float)
@@ -747,7 +751,7 @@ static void coll_do_update(t_messcoll *x){
         t_binbuf *bb = binbuf_new();
         int natoms, newline;
         t_atom *ap;
-        char buf[MAXPDSTRING];
+        char buf[MAXPDSTRING + 2]; // a space before the atom, and atom_string() can write one past its size
         collcommon_tobinbuf(cc, bb);
         natoms = binbuf_getnatom(bb);
         ap = binbuf_getvec(bb);
@@ -786,7 +790,7 @@ static void coll_do_open(t_messcoll *x){
     if(x->x_is_opened)
         coll_show_window((unsigned long)cc->c_filehandle);
     else{
-        char buf[MAXPDSTRING];
+        char buf[MAXPDSTRING + 2]; // a space before the atom, and atom_string() can write one past its size
         char *name = (char *)(x->x_name ? x->x_name->s_name : "Untitled");
         elsefile_editor_open(cc->c_filehandle, name, "messcoll");
         t_binbuf *bb = binbuf_new();
@@ -815,7 +819,7 @@ static void coll_do_open(t_messcoll *x){
 }
 
 static void coll_is_opened(t_messcoll *x, t_floatarg f, t_floatarg open){
-    x->x_is_opened = (int)f;
+    x->x_is_opened = (f != 0);
     open ? coll_do_open(x) : coll_do_update(x);
 }
 
