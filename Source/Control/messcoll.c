@@ -27,10 +27,9 @@ typedef struct _collcommon{
     t_pd            c_pd;
     struct _coll   *c_refs;         // used in read-banging and dirty flag handling
     int             c_increation;
-    int             c_volatile;
-    int             c_selfmodified; // ????????
+    unsigned int    c_relinks;      // bumped when elements are added, removed or moved
+    int             c_busy;         // outputs in progress
     int             c_fileoninit;   // file loaded on initialization
-    int             c_entered;      // a counter, LATER rethink
     int             c_keepflag;     // common field (CHECKED in 'TEXT' files)
     t_symbol       *c_filename;     // CHECKED common for all, read and write
     t_canvas       *c_lastcanvas;
@@ -84,6 +83,7 @@ typedef struct _msg{
 
 static t_class *messcoll_class;
 static t_class *messcollcommon_class;
+static void collcommon_notify(t_messcollcommon *cc, t_symbol *s);
 
 static int coll_checkint(t_pd *x, t_float f, int *valuep, t_symbol *mess){
     if((*valuep = (int)f) == f)
@@ -221,10 +221,10 @@ static void collcommon_dirty(t_messcollcommon *cc){
 }
 
 static void collcommon_modified(t_messcollcommon *cc, int relinked){
+    if(relinked) // also while c_increation: then a 'read' frees the elements
+        cc->c_relinks++;
     if(cc->c_increation)
         return;
-    if(relinked)
-        cc->c_volatile = 1;
     collcommon_dirty(cc);
 }
 
@@ -398,6 +398,7 @@ static int collcommon_fromatoms(t_messcollcommon *cc, int ac, t_atom *av){
 
 static t_msg *collcommon_doread(t_messcollcommon *cc, t_symbol *fn, t_canvas *cv, int threaded){
     t_binbuf *bb;
+    int nlines = 0;
 	t_msg *m = (t_msg *)(getbytes(sizeof(*m)));
 	m->m_flag = 0;
 	m->m_line = 0;
@@ -433,17 +434,8 @@ static t_msg *collcommon_doread(t_messcollcommon *cc, t_symbol *fn, t_canvas *cv
 			post("[messcoll]: can't find file '%s'", fn->s_name);
 	}
     else if(!binbuf_read(bb, buf, "", 0)){
-        int nlines = collcommon_fromatoms(cc, binbuf_getnatom(bb), binbuf_getvec(bb));
+        nlines = collcommon_fromatoms(cc, binbuf_getnatom(bb), binbuf_getvec(bb));
 		if(nlines > 0){
-			t_messcoll *x;
-			// LATER consider making this more robust
-            // now taken care of by coll_read for obj specificity
-            // leaving here so i remember how to do this o/wise - DK
-            // threaded reads send this from coll_threaded_done()
-            if(!threaded){ // COLL_ALLBANG ???????
-                for(x = cc->c_refs; x; x = x->x_next)
-                    outlet_anything(x->x_info_out, gensym("doneread"), 0, NULL);
-            };
 			cc->c_lastcanvas = cv;
 			cc->c_filename = fn;
 			m->m_flag |= 0x04;
@@ -467,6 +459,8 @@ static t_msg *collcommon_doread(t_messcollcommon *cc, t_symbol *fn, t_canvas *cv
 			collcommon_modified(cc, 1);
 	}
     binbuf_free(bb);
+    if(!threaded && nlines > 0) // last: a receiver can rename or delete users, or free cc
+        collcommon_notify(cc, gensym("doneread")); // threaded reads send this from coll_threaded_done()
 	return(m);
 }
 
@@ -576,8 +570,7 @@ static void collcommon_editorhook(t_pd *z, t_symbol *s, int ac, t_atom *av){
         return;
     }
     collcommon_dirty(cc);
-    for(t_messcoll *x = cc->c_refs; x; x = x->x_next)
-        outlet_anything(x->x_info_out, gensym("updated"), 0, NULL);
+    collcommon_notify(cc, gensym("updated"));
 }
 
 static void collcommon_free(t_messcollcommon *cc){
@@ -588,19 +581,49 @@ static void collcommon_free(t_messcollcommon *cc){
     }
 }
 
+static void collcommon_destroy(t_messcollcommon *cc){
+    elsefile_free(cc->c_filehandle);
+    collcommon_free(cc);
+    pd_free(&cc->c_pd);
+}
+
+static void collcommon_release(t_messcollcommon *cc){ // ends an output's hold: frees cc if its last user left meanwhile
+    if(!--cc->c_busy && !cc->c_refs)
+        collcommon_destroy(cc);
+}
+
+static void collcommon_notify(t_messcollcommon *cc, t_symbol *s){ // to the users cc had
+    int n = 0, i;
+    t_messcoll *x, **users;
+    for(x = cc->c_refs; x; x = x->x_next)
+        n++;
+    if(!n)
+        return;
+    users = (t_messcoll **)getbytes(n * sizeof(*users));
+    for(i = 0, x = cc->c_refs; x; x = x->x_next)
+        users[i++] = x;
+    cc->c_busy++;
+    for(i = 0; i < n; i++){
+        for(x = cc->c_refs; x && x != users[i]; x = x->x_next);
+        if(x) // still a user
+            outlet_anything(x->x_info_out, s, 0, NULL);
+    }
+    collcommon_release(cc);
+    freebytes(users, n * sizeof(*users));
+}
+
 static void coll_unbind(t_messcoll *x, int flag){
     t_messcollcommon *cc = x->x_common;
     t_messcoll *prev, *next;
     if((prev = cc->c_refs) == x){
         if(!(cc->c_refs = x->x_next)){
-            elsefile_free(cc->c_filehandle);
-            collcommon_free(cc);
             if(x->x_name){
                 pd_unbind(&cc->c_pd, x->x_name);
                 if(flag)
                     post("[messcoll]: last \"%s\" named object deleted - data lost", x->x_name->s_name);
             }
-            pd_free(&cc->c_pd);
+            if(!cc->c_busy)
+                collcommon_destroy(cc);
             cc = 0;
         }
     }
@@ -634,6 +657,7 @@ static void coll_dooutput(t_messcoll *x, int ac, t_atom *av){
     }
     else{
         int i = 0, start = 0;
+        av = memcpy(getbytes(ac * sizeof(*av)), av, ac * sizeof(*av)); // a receiver can store to this element and free its data
         while(i <= ac){
             if(i == ac || av[i].a_type == A_COMMA){
                 int n = i - start;
@@ -656,23 +680,17 @@ static void coll_dooutput(t_messcoll *x, int ac, t_atom *av){
             }
             i++;
         }
+        freebytes(av, ac * sizeof(*av));
     }
 }
 
 static void coll_keyoutput(t_messcoll *x, t_messcollelem *ep){
-    t_messcollcommon *cc = x->x_common;
-    if(!cc->c_entered++)
-        cc->c_selfmodified = 0;
-    cc->c_volatile = 0;
     if(ep->e_hasnumkey)
         outlet_float(x->x_keyout, ep->e_numkey);
     else if(ep->e_symkey)
         outlet_symbol(x->x_keyout, ep->e_symkey);
     else
         outlet_float(x->x_keyout, 0);
-    if(cc->c_volatile)
-        cc->c_selfmodified = 1;
-    cc->c_entered--;
 }
 
 static t_messcollelem *coll_findkey(t_messcoll *x, t_atom *key, t_symbol *mess){
@@ -868,20 +886,25 @@ static void coll_next(t_messcoll *x){
     else if(!cc->c_head && !(cc->c_head = cc->c_first))
 		return;
     cc->c_headstate = COLL_HEADNEXT;
+    cc->c_busy++;
     coll_keyoutput(x, cc->c_head);
     if(cc->c_head)
         coll_dooutput(x, cc->c_head->e_size, cc->c_head->e_data);
-    else if(!cc->c_selfmodified)
-		bug("messcoll_next");  // LATER rethink
+    collcommon_release(cc);
 }
 
 static void coll_float(t_messcoll *x, t_float f){
     int numkey;
     if(coll_checkint((t_pd *)x, f, &numkey, &s_float)){
-        t_messcollelem *ep = collcommon_numkey(x->x_common, numkey);
+        t_messcollcommon *cc = x->x_common;
+        t_messcollelem *ep = collcommon_numkey(cc, numkey);
         if(ep){
+            unsigned int relinks = cc->c_relinks;
+            cc->c_busy++;
             coll_keyoutput(x, ep);
-            coll_dooutput(x, ep->e_size, ep->e_data);
+            if(cc->c_relinks == relinks || (ep = collcommon_numkey(cc, numkey)))
+                coll_dooutput(x, ep->e_size, ep->e_data);
+            collcommon_release(cc);
         }
         else{
             outlet_anything(x->x_info_out, gensym("noaddress"), 0, NULL);
@@ -891,10 +914,15 @@ static void coll_float(t_messcoll *x, t_float f){
 }
 
 static void coll_symbol(t_messcoll *x, t_symbol *s){
-    t_messcollelem *ep = collcommon_symkey(x->x_common, s);
+    t_messcollcommon *cc = x->x_common;
+    t_messcollelem *ep = collcommon_symkey(cc, s);
     if(ep){
+        unsigned int relinks = cc->c_relinks;
+        cc->c_busy++;
         coll_keyoutput(x, ep);
-        coll_dooutput(x, ep->e_size, ep->e_data);
+        if(cc->c_relinks == relinks || (ep = collcommon_symkey(cc, s)))
+            coll_dooutput(x, ep->e_size, ep->e_data);
+        collcommon_release(cc);
     }
     else{
         outlet_anything(x->x_info_out, gensym("noaddress"), 0, NULL);
@@ -995,11 +1023,11 @@ static void coll_prev(t_messcoll *x){
     else if(!cc->c_head && !(cc->c_head = cc->c_first))
 		return;
     cc->c_headstate = COLL_HEADPREV;
+    cc->c_busy++;
     coll_keyoutput(x, cc->c_head);
     if(cc->c_head)
 		coll_dooutput(x, cc->c_head->e_size, cc->c_head->e_data);
-    else if(!cc->c_selfmodified)
-		bug("messcoll_prev");  // LATER rethink
+    collcommon_release(cc);
 }
 
 static void coll_start(t_messcoll *x){
@@ -1112,24 +1140,30 @@ static void coll_write(t_messcoll *x, t_symbol *s){
 static void coll_dump(t_messcoll *x){
     t_messcollcommon *cc = x->x_common;
     t_messcollelem *ep;
+    cc->c_busy++;
     for(ep = cc->c_first; ep; ep = ep->e_next){
+        unsigned int relinks = cc->c_relinks;
 		coll_keyoutput(x, ep);
-		if(cc->c_selfmodified)
+		if(cc->c_relinks != relinks)
 			break;
 		coll_dooutput(x, ep->e_size, ep->e_data);
-		/* FIXME dooutput() may invalidate ep as well as keyoutput()... */
+        if(cc->c_relinks != relinks){ // go on only while ep is listed: else it may be freed
+            t_messcollelem *p = cc->c_first;
+            while(p && p != ep)
+                p = p->e_next;
+            if(!p)
+                break;
+        }
     }
+    collcommon_release(cc);
 }
 
 static void coll_threaded_done(t_pd *obj, void *readdone){
     t_messcoll *x = (t_messcoll *)obj;
     if(!x)
         return;
-    if(readdone){
-        t_messcoll *ref;
-        for(ref = x->x_common->c_refs; ref; ref = ref->x_next)
-            outlet_anything(ref->x_info_out, gensym("doneread"), 0, NULL);
-    }
+    if(readdone)
+        collcommon_notify(x->x_common, gensym("doneread"));
     coll_tick(x);
 }
 
