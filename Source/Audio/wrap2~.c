@@ -1,7 +1,7 @@
 // Porres
 
 #include <m_pd.h>
-#include "math.h"
+#include <math.h>
 
 static t_class *wrap2_class;
 
@@ -15,6 +15,47 @@ typedef struct _wrap2 {
     t_int       x_ch3;
 }t_wrap2;
 
+static inline t_float wrap2_value(t_float value, t_float low, t_float high){
+    if(low > high){
+        t_float tmp = low;
+        low = high;
+        high = tmp;
+    }
+    if(low == high)
+        return low;
+    if(value >= low && value < high)
+        return value;
+    if(!isfinite(value) || isnan(low) || isnan(high))
+        return NAN;
+    if(!isfinite(low) || !isfinite(high))
+        return value < low ? high : low;
+    if(value == high)
+        return low;
+
+    double width = (double)high - low;
+    double result;
+    if(isinf(width)){ // finite endpoints span more than DBL_MAX: one turn suffices
+        result = value < low ? high + ((double)value - low) : low + ((double)value - high);
+    }
+    else{
+        // Reduce both operands first: subtracting a distant endpoint can erase its phase.
+        double edge = value < low ? low : high;
+        double delta = remainder(value, width) - remainder(edge, width);
+        if(delta == 0 || fabs(delta) == width)
+            return low;
+        result = delta < 0 ? high + delta : low + delta;
+    }
+    t_float out = (t_float)result;
+    if(out >= high){ // rounding a value just below the excluded endpoint
+#if PD_FLOATSIZE == 32
+        return nextafterf(high, low);
+#else
+        return nextafter(high, low);
+#endif
+    }
+    return out < low ? low : out;
+}
+
 static t_int *wrap2_perform(t_int *w){
     t_wrap2 *x = (t_wrap2 *)(w[1]);
     t_sample *in1 = (t_sample *)(w[2]);
@@ -24,25 +65,9 @@ static t_int *wrap2_perform(t_int *w){
 	int n = x->x_n;
     for(int j = 0; j < x->x_nchans; j++){
         for(int i = 0; i < n; i++){
-            float input = in1[j*n + i];
-            float low = x->x_ch2 == 1 ? in2[i] : in2[j*n + i];
-            float high = x->x_ch3 == 1 ? in3[i] : in3[j*n + i];
-            float output;
-            if(low > high){ // swap values
-                 float temp = high;
-                 high = low;
-                 low = temp;
-            };
-            float range = high - low;
-            if(low == high)
-                output = low;
-            else{
-                if(input < low)
-                    output = input - range * floor((input - low) / range);
-                else
-                    output = fmod(input - low, range) + low;
-            }
-            out[j*n + i] = output;
+            t_sample low = x->x_ch2 == 1 ? in2[i] : in2[j*n + i];
+            t_sample high = x->x_ch3 == 1 ? in3[i] : in3[j*n + i];
+            out[j*n + i] = wrap2_value(in1[j*n + i], low, high);
         }
     }
 	return(w+6);
