@@ -472,7 +472,7 @@ static void collcommon_readhook(t_pd *z, t_symbol *fn, int ac, t_atom *av){
     (void)ac;
     (void)av;
     t_messcollcommon *cc = (t_messcollcommon *)z;
-    collcommon_doread(cc, fn, cc->c_refs ? cc->c_refs->x_canvas : 0, 0);
+    freebytes(collcommon_doread(cc, fn, cc->c_refs ? cc->c_refs->x_canvas : 0, 0), sizeof(t_msg));
 }
 
 static void collcommon_tobinbuf(t_messcollcommon *cc, t_binbuf *bb){
@@ -498,12 +498,12 @@ static void collcommon_tobinbuf(t_messcollcommon *cc, t_binbuf *bb){
 
 static t_msg *collcommon_dowrite(t_messcollcommon *cc, t_symbol *fn, t_canvas *cv, int threaded){
     t_binbuf *bb;
+    if(!fn && !(fn = cc->c_filename)) //!fn: 'writeagain'
+		return(0);
 	t_msg *m = (t_msg *)(getbytes(sizeof(*m)));
 	m->m_flag = 0;
 	m->m_line = 0;
     char buf[MAXPDSTRING];
-    if(!fn && !(fn = cc->c_filename)) //!fn: 'writeagain'
-		return(0);
     if(cv || (cv = cc->c_lastcanvas))  // !cv: 'write' w/o arg, 'writeagain'
         canvas_makefilename(cv, fn->s_name, buf, MAXPDSTRING);
     else{
@@ -528,7 +528,7 @@ static t_msg *collcommon_dowrite(t_messcollcommon *cc, t_symbol *fn, t_canvas *c
 static void collcommon_writehook(t_pd *z, t_symbol *fn, int ac, t_atom *av){
     (void)ac;
     (void)av;
-    collcommon_dowrite((t_messcollcommon *)z, fn, 0, 0);
+    freebytes(collcommon_dowrite((t_messcollcommon *)z, fn, 0, 0), sizeof(t_msg));
 }
 
 static void coll_keephook(t_pd *z, t_binbuf *bb, t_symbol *bindsym){
@@ -1114,6 +1114,7 @@ static void coll_read(t_messcoll *x, t_symbol *s){
                     x->x_filebang = 1;
                     clock_delay(x->x_clock, 0);
                 };
+                freebytes(msg, sizeof(*msg));
 			}
             coll_update(x);
 		}
@@ -1134,7 +1135,7 @@ static void coll_write(t_messcoll *x, t_symbol *s){
                 pthread_mutex_unlock(&x->unsafe_mutex);
             }
             else
-                collcommon_dowrite(cc, s, x->x_canvas, 0);
+                freebytes(collcommon_dowrite(cc, s, x->x_canvas, 0), sizeof(t_msg));
 		}
 		else
             elsefile_panel_save(cc->c_filehandle, 0, 0);  /* CHECKED no default name */
@@ -1312,19 +1313,8 @@ static void coll_init(t_messcoll *x, t_symbol *name){
 
 static void *coll_new(t_symbol *s, int ac, t_atom *av){
     (void)s;
-    t_messcoll *x = (t_messcoll *)pd_new(messcoll_class);
     t_symbol *name = NULL, *file = NULL;
-    x->x_canvas = canvas_getcurrent();
-    char buf[MAXPDSTRING];
-    buf[MAXPDSTRING-1] = 0;
-    x->x_filearg = 0;
-    sprintf(buf, "#%lx", (long)x);
-    pd_bind(&x->x_obj.ob_pd, x->x_bindsym = gensym(buf));
-    outlet_new((t_object *)x, &s_);
-    x->x_keyout = outlet_new((t_object *)x, &s_);
-    x->x_info_out = outlet_new((t_object *)x, &s_bang);
-    x->x_filehandle = elsefile_new((t_pd *)x, coll_keephook, 0, 0, 0);
-    int keep = 0, threaded = 0, arg = 0;
+    int keep = 0, threaded = 0, arg = 0, filearg = 0;
     if(av->a_type == A_SYMBOL){
         while(ac){
             t_symbol * cursym = atom_getsymbol(av);
@@ -1338,7 +1328,7 @@ static void *coll_new(t_symbol *s, int ac, t_atom *av){
             }
             else if(file == NULL && arg == 1){
                 file = cursym;
-                x->x_filearg = 1;
+                filearg = 1;
                 if(keep){
                     keep = 0;
                     post("[messcoll]: file arg is given, so keep flag is ignored");
@@ -1349,6 +1339,17 @@ static void *coll_new(t_symbol *s, int ac, t_atom *av){
             ac--, av++;
         }
     }
+    t_messcoll *x = (t_messcoll *)pd_new(messcoll_class);
+    x->x_canvas = canvas_getcurrent();
+    char buf[MAXPDSTRING];
+    buf[MAXPDSTRING-1] = 0;
+    x->x_filearg = filearg;
+    sprintf(buf, "#%lx", (long)x);
+    pd_bind(&x->x_obj.ob_pd, x->x_bindsym = gensym(buf));
+    outlet_new((t_object *)x, &s_);
+    x->x_keyout = outlet_new((t_object *)x, &s_);
+    x->x_info_out = outlet_new((t_object *)x, &s_bang);
+    x->x_filehandle = elsefile_new((t_pd *)x, coll_keephook, 0, 0, 0);
     x->x_is_opened = 0;
     x->x_filebang = 0;
 	x->unsafe = 0;
@@ -1367,15 +1368,13 @@ static void *coll_new(t_symbol *s, int ac, t_atom *av){
             x->x_initread = 1;
             clock_delay(x->x_clock, 0);
         };
+        freebytes(msg, sizeof(*msg));
     };
     x->x_keep = keep;
     inlet_new(&x->x_obj, &x->x_obj.ob_pd, gensym("symbol"), gensym("name"));
     return(x);
 	errstate:
-		pd_error(x, "[messcoll]: improper args");
-        // Don't stay bound to #C, or the next embedded object's data comes here
-        elsefile_free(x->x_filehandle);
-        pd_unbind(&x->x_obj.ob_pd, x->x_bindsym);
+		pd_error(NULL, "[messcoll]: improper args");
 		return(NULL);
 }
 
