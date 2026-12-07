@@ -33,7 +33,15 @@ add_custom_target(
 )
 
 add_library(ffmpeg INTERFACE)
-target_link_libraries(ffmpeg INTERFACE ${FFMPEG_LIBS} z)
+
+if(EMSCRIPTEN)
+    target_link_libraries(ffmpeg INTERFACE ${FFMPEG_LIBS})
+    target_compile_options(ffmpeg INTERFACE --use-port=zlib)
+    target_link_options(ffmpeg INTERFACE --use-port=zlib)
+else()
+    target_link_libraries(ffmpeg INTERFACE ${FFMPEG_LIBS} z)
+endif()
+
 target_include_directories(ffmpeg INTERFACE ${FFMPEG_OUT_DIR})
 add_dependencies(ffmpeg ffmpeg_deps)
 
