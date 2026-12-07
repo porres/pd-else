@@ -473,7 +473,8 @@ static t_msg *collcommon_doread(t_messcollcommon *cc, t_symbol *fn, t_canvas *cv
 static void collcommon_readhook(t_pd *z, t_symbol *fn, int ac, t_atom *av){
     (void)ac;
     (void)av;
-    collcommon_doread((t_messcollcommon *)z, fn, ((t_messcoll *)z)->x_canvas, 0);
+    t_messcollcommon *cc = (t_messcollcommon *)z;
+    collcommon_doread(cc, fn, cc->c_refs ? cc->c_refs->x_canvas : 0, 0);
 }
 
 static void collcommon_tobinbuf(t_messcollcommon *cc, t_binbuf *bb){
@@ -600,6 +601,7 @@ static void coll_unbind(t_messcoll *x, int flag){
                     post("[messcoll]: last \"%s\" named object deleted - data lost", x->x_name->s_name);
             }
             pd_free(&cc->c_pd);
+            cc = 0;
         }
     }
     else if(prev){
@@ -610,6 +612,11 @@ static void coll_unbind(t_messcoll *x, int flag){
             }
 	    prev = next;
         }
+    }
+    if(cc && cc->c_refs){ // x's canvas may be going away
+        if(cc->c_lastcanvas == x->x_canvas)
+            cc->c_lastcanvas = cc->c_refs->x_canvas;
+        elsefile_setcanvas(cc->c_filehandle, cc->c_refs->x_canvas);
     }
     x->x_common = 0;
     x->x_name = 0;

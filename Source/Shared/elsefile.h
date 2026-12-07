@@ -47,6 +47,7 @@ t_symbol *else_panel_getopendir(t_elsefile *f);
 void elsefile_panel_save(t_elsefile *f, t_symbol *inidir, t_symbol *inifile);
 void else_panel_setsavedir(t_elsefile *f, t_symbol *dir);
 t_symbol *else_panel_getsavedir(t_elsefile *f);
+void elsefile_setcanvas(t_elsefile *f, t_canvas *cv);
 int elsefile_ismapped(t_elsefile *f);
 int elsefile_isloading(t_elsefile *f);
 int elsefile_ispasting(t_elsefile *f);
