@@ -96,7 +96,7 @@ static t_int *fbdelay_perform(t_int *w){
     unsigned int anchan = (unsigned int)(w[8]);
     unsigned int innchans = (unsigned int)(w[9]);
 
-    for(unsigned int ch = 0; ch < x->x_nchans; ch++){
+    for(unsigned int ch = x->x_nchans; ch-- > 0;){
         t_float *in = xin + (ch % innchans) * n;
         t_float *delin = din + (ch % dnchans) * n;
         t_float *fb = ain + (ch % anchan) * n;
@@ -150,11 +150,11 @@ static t_int *fbdelay_perform(t_int *w){
                 y_n = interp_spline(frac, a, b, c, d);
             }
 
-            if(!x->x_gain)
-                fb[i] = fb[i] == 0 ? 0 :
-                    copysign(exp(log(0.001) * ms / fabs(fb[i])), fb[i]);
+            t_float gain = fb[i];
+            if(!x->x_gain && gain != 0)
+                gain = copysign(exp(log(0.001) * ms / fabs(gain)), gain);
 
-            double output = (double)in[i] + y_n * (double)fb[i];
+            double output = (double)in[i] + y_n * gain;
             outch[i] = (t_float)output;
 
             if(!x->x_freeze)
@@ -169,11 +169,12 @@ static t_int *fbdelay_perform(t_int *w){
 
 static void fbdelay_dsp(t_fbdelay *x, t_signal **sp){
     t_float sr_khz = (t_float)sp[0]->s_sr * 0.001;
-    unsigned int nchans = sp[0]->s_nchans;
-    if(sp[1]->s_nchans > nchans)
-        nchans = sp[1]->s_nchans;
-    if(sp[2]->s_nchans > nchans)
-        nchans = sp[2]->s_nchans;
+    int in_chans = sp[0]->s_nchans;
+    int delay_chans = sp[1]->s_nchans;
+    int feedback_chans = sp[2]->s_nchans;
+    int nchans = in_chans > delay_chans ? in_chans : delay_chans;
+    if(feedback_chans > nchans)
+        nchans = feedback_chans;
 
     if(sr_khz != x->x_sr_khz){
         x->x_sr_khz = sr_khz;
@@ -184,7 +185,7 @@ static void fbdelay_dsp(t_fbdelay *x, t_signal **sp){
     signal_setmultiout(&sp[3], nchans);
     dsp_add(fbdelay_perform, 9, x, sp[0]->s_n, sp[0]->s_vec,
         sp[1]->s_vec, sp[2]->s_vec, sp[3]->s_vec,
-        sp[1]->s_nchans, sp[2]->s_nchans, sp[0]->s_nchans);
+        delay_chans, feedback_chans, in_chans);
 }
 
 static void fbdelay_size(t_fbdelay *x, t_floatarg f1){
