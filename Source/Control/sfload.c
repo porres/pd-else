@@ -5,6 +5,9 @@
 #include <libswresample/swresample.h>
 #include <pthread.h>
 #include <m_pd.h>
+#include <g_canvas.h>
+#include <limits.h>
+#include <stdarg.h>
 
 #define FRAMES 4096
 
@@ -21,23 +24,48 @@ typedef struct _sfload{
     AVPacket       *x_pkt;
     AVFrame        *x_frm;
     AVFormatContext *x_ic;
-    AVChannelLayout x_layout;
     unsigned int    x_nchans;
     int             x_ch;
     t_sample       *x_all_out[64];
+    t_word         *x_words[64];    // private until the scheduler installs them
+    int             x_word_count;
+    float           x_srkhz;
     t_canvas       *x_canvas;
     t_symbol       *x_arr_name;
     pthread_t       x_process_thread;
     int             x_thread_created;
+    t_symbol       *x_pending;  // newest load or download sent during a threaded load
+    t_atom         *x_pending_av;
+    int             x_pending_ac;
     int             x_threaded;
     long            x_nsamps;   // number of samples in the file
     long            x_arr_size; // number of samples in the array
     long            x_onset;
     _Atomic int     x_result_ready;
+    char            x_worker_error[MAXPDSTRING];
     t_clock        *x_result_clock;
     char            x_path[MAXPDSTRING];
     t_atom          x_sfinfo[4];
 }t_sfload;
+
+// Keep decoder diagnostics local until Pd's scheduler joins the worker.
+static void sfload_store_error(t_sfload *x, const char *fmt, ...){
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(x->x_worker_error, sizeof(x->x_worker_error), fmt, ap);
+    va_end(ap);
+}
+
+static int sfload_check_channels(t_sfload *x, AVChannelLayout *layout){
+    int nch = layout->nb_channels;
+    if(nch > 0 && nch <= 64 && x->x_ch < nch)
+        return(1);
+    sfload_store_error(x, "[sfload]: unsupported channel count (%d) or channel selection (%d)", nch, x->x_ch);
+    av_channel_layout_uninit(layout);
+    avcodec_free_context(&x->x_stream_ctx);
+    avformat_close_input(&x->x_ic);
+    return(0);
+}
 
 void* sfload_read_audio_threaded(void *arg){ // read audio into array
     t_sfload *x = (t_sfload*)arg;
@@ -48,11 +76,11 @@ void* sfload_read_audio_threaded(void *arg){ // read audio into array
     x->x_ic->probesize = 128;
     x->x_ic->max_probe_packets = 1;
     if(avformat_open_input(&x->x_ic, x->x_path, NULL, NULL) != 0){
-        pd_error(x, "[sfload]: Could not open file '%s'", x->x_path);
+        sfload_store_error(x, "[sfload]: Could not open file '%s'", x->x_path);
         return(NULL);
     }
     if(avformat_find_stream_info(x->x_ic, NULL) < 0){
-        pd_error(x, "[sfload]: Could not find stream information");
+        sfload_store_error(x, "[sfload]: Could not find stream information");
         return(NULL);
     }
     int audio_stream_index = -1;
@@ -63,27 +91,27 @@ void* sfload_read_audio_threaded(void *arg){ // read audio into array
         }
     }
     if(audio_stream_index == -1){
-        pd_error(x, "[sfload]: Could not find any audio stream in the file");
+        sfload_store_error(x, "[sfload]: Could not find any audio stream in the file");
         return(NULL);
     }
     x->x_stream_idx = audio_stream_index;
     AVCodecParameters *codec_parameters = x->x_ic->streams[audio_stream_index]->codecpar;
     const AVCodec *codec = avcodec_find_decoder(codec_parameters->codec_id);
     if(!codec){
-        pd_error(x, "[sfload]: Codec not found");
+        sfload_store_error(x, "[sfload]: Codec not found");
         return(NULL);
     }
     x->x_stream_ctx = avcodec_alloc_context3(codec);
     if(!x->x_stream_ctx){
-        pd_error(x, "[sfload]: Could not allocate audio codec context");
+        sfload_store_error(x, "[sfload]: Could not allocate audio codec context");
         return(NULL);
     }
     if(avcodec_parameters_to_context(x->x_stream_ctx, codec_parameters) < 0){
-        pd_error(x, "[sfload]: Could not copy codec parameters to context");
+        sfload_store_error(x, "[sfload]: Could not copy codec parameters to context");
         return(NULL);
     }
     if(avcodec_open2(x->x_stream_ctx, codec, NULL) < 0){
-        pd_error(x, "[sfload]: Could not open codec");
+        sfload_store_error(x, "[sfload]: Could not open codec");
         return(NULL);
     }
     AVChannelLayout layout;
@@ -92,12 +120,14 @@ void* sfload_read_audio_threaded(void *arg){ // read audio into array
     else
         av_channel_layout_default(&layout, x->x_stream_ctx->ch_layout.nb_channels);
     unsigned int nch = layout.nb_channels;
+    if(!sfload_check_channels(x, &layout))
+        return(NULL);
 
     SwrContext *swr = NULL;
     swr_alloc_set_opts2(&swr, &layout, AV_SAMPLE_FMT_FLTP, x->x_stream_ctx->sample_rate,
         &layout, x->x_stream_ctx->sample_fmt, x->x_stream_ctx->sample_rate, 0, NULL);
     if(!swr || swr_init(swr) < 0){
-        pd_error(x, "[sfload]: Could not initialize the resampling context");
+        sfload_store_error(x, "[sfload]: Could not initialize the resampling context");
         return(NULL);
     }
     t_sample **x_out = (t_sample **)av_mallocz(nch * sizeof(t_sample *));
@@ -117,13 +147,13 @@ void* sfload_read_audio_threaded(void *arg){ // read audio into array
                 if(ret == AVERROR(EAGAIN) || ret == AVERROR_EOF)
                     break;
                 if(ret < 0){
-                    pd_error(x, "[sfload]: Error receiving frame");
+                    sfload_store_error(x, "[sfload]: Error receiving frame");
                     break;
                 }
                 int samples_converted = swr_convert(swr, (uint8_t **)x_out, FRAMES,
                     (const uint8_t **)x->x_frm->extended_data, x->x_frm->nb_samples);
                 if(samples_converted < 0){
-                    pd_error(x, "[sfload]: Error converting samples");
+                    sfload_store_error(x, "[sfload]: Error converting samples");
                     av_frame_unref(x->x_frm);
                     continue;
                 }
@@ -171,64 +201,127 @@ void* sfload_read_audio_threaded(void *arg){ // read audio into array
     SETFLOAT(x->x_sfinfo + 2, nch);
     SETFLOAT(x->x_sfinfo + 3, av_get_bytes_per_sample(x->x_stream_ctx->sample_fmt) * 8);
     x->x_nchans = nch;
-    x->x_result_ready = output_index;
     x->x_nsamps = output_index;
     for(unsigned int ch = 0; ch < nch; ch++)
         av_free(x_out[ch]);
     av_free(x_out);
-    av_channel_layout_uninit(&x->x_layout);
+    av_channel_layout_uninit(&layout);
     avcodec_free_context(&x->x_stream_ctx);
     avformat_close_input(&x->x_ic);
     swr_free(&swr);
+    return(x);
+}
+
+static void sfload_free_words(t_sfload *x){
+    for(int ch = 0; ch < 64; ch++)
+        if(x->x_words[ch]){
+            freebytes(x->x_words[ch], (x->x_word_count + 1) * sizeof(t_word));
+            x->x_words[ch] = NULL;
+        }
+}
+
+static int sfload_array_size(const t_sfload *x, long *start){
+    double onset = x->x_onset * x->x_srkhz;
+    *start = onset < x->x_nsamps ? (long)onset : x->x_nsamps;
+    double n = x->x_arr_size > 0 ? (double)(x->x_arr_size * x->x_srkhz)
+        : (double)(x->x_nsamps - *start);
+    // Pd computes the byte count for array_resize with signed int arithmetic.
+    if(n >= INT_MAX / sizeof(t_word))
+        return(-1);
+    return((int)n);
+}
+
+static t_word *sfload_copy_samples(t_sfload *x, int ch, int n, long start, t_word *words){
+    long available = x->x_nsamps - start;
+    int readsize = available < n ? (int)available : n;
+    if(!words){
+        words = getbytes((n + 1) * sizeof(*words));
+        if(!words)
+            return(NULL);
+    }
+    else if(readsize < n)
+        memset(words + readsize, 0, (n - readsize) * sizeof(*words));
+    for(int i = 0; i < readsize; i++)
+        words[i].w_float = x->x_all_out[ch][start + i];
+    return(words);
+}
+
+static void *sfload_worker(void *arg){
+    t_sfload *x = arg;
+    x->x_worker_error[0] = 0;
+    int success = sfload_read_audio_threaded(x) != NULL;
+    if(success){
+        long start;
+        int n = x->x_word_count = sfload_array_size(x, &start);
+        // A negative size is reported by sfload_update_arrays on Pd's thread.
+        for(int ch = 0; n > 0 && ch < (int)x->x_nchans; ch++){
+            if(x->x_ch != -1 && ch != x->x_ch)
+                continue;
+            x->x_words[ch] = sfload_copy_samples(x, ch, n, start, NULL);
+            if(!x->x_words[ch]){
+                success = 0;
+                break;
+            }
+        }
+    }
+    x->x_result_ready = success ? 1 : -1;
     return(NULL);
 }
 
-void sfload_update_arrays(t_sfload* x){
-    float srkhz = sys_getsr() * 0.001;
-    long start = x->x_onset * srkhz; // start point in samples
-    long arraysize = x->x_arr_size;
-    long filesize = start < x->x_nsamps ? x->x_nsamps - start : 0;
-    long readsize;
-    if(arraysize > 0){ // arraysize is given
-        arraysize *= srkhz;
-        readsize = filesize < arraysize ? filesize : arraysize;
+static int sfload_update_arrays(t_sfload* x, int threaded){
+    long start = 0;
+    int arraysize = threaded ? x->x_word_count : sfload_array_size(x, &start);
+    if(arraysize < 0){
+        pd_error(x, "[sfload]: destination array is too large");
+        return(0);
     }
-    else // not given, set to filesize
-        readsize = arraysize = filesize;
-    for(int ch = 0; ch < x->x_nchans; ch++){
+    for(int ch = 0; ch < (int)x->x_nchans; ch++){
         if(x->x_ch != -1 && ch != x->x_ch) // given channel doesn't match, skip
             continue;
         char channel_name[MAXPDSTRING];
         snprintf(channel_name, MAXPDSTRING, "%i-%s", ch, x->x_arr_name->s_name);
         t_garray* garray = (t_garray*)pd_findbyclass(gensym(channel_name), garray_class);
-        if(garray){
-            garray_resize_long(garray, arraysize);
-            t_word* vec = ((t_word*)garray_vec(garray));
-            for(int i = 0; i < arraysize; i++){
-                if(i < readsize)
-                    vec[i].w_float = x->x_all_out[ch][i+start];
-                else
-                    vec[i].w_float = 0;
-            }
-            garray_redraw(garray);
-        }
-        else{
+        if(!garray){
             if(x->x_ch == -1 && ch > 0) // only load 1st channel
-                return;
+                break;
             garray = (t_garray*)pd_findbyclass(x->x_arr_name, garray_class);
-            if(garray){
-                garray_resize_long(garray, arraysize);
-                t_word* vec = ((t_word*)garray_vec(garray));
-                for(int i = 0; i < arraysize; i++){
-                    if(i < readsize)
-                        vec[i].w_float = x->x_all_out[ch][i+start];
-                    else
-                        vec[i].w_float = 0;
-                }
-                garray_redraw(garray);
-            }
         }
+        int oldsize;
+        t_word *old;
+        if(!garray || !garray_getfloatwords(garray, &oldsize, &old))
+            continue;
+        if(!arraysize)
+            garray_resize_long(garray, 1);
+        else if(!threaded && oldsize == arraysize)
+            sfload_copy_samples(x, ch, arraysize, start, old);
+        else{
+            t_word *words = threaded ? x->x_words[ch] : sfload_copy_samples(x, ch, arraysize, start, NULL);
+            if(!words)
+                return(0);
+            t_array *a = garray_getarray(garray);
+            // The spare word forces Pd to refit the graph, invalidate pointers
+            // and refresh DSP readers even on a same-length replacement.
+            a->a_vec = (char *)words;
+            a->a_n = arraysize + 1;
+            garray_resize_long(garray, arraysize);
+            if(a->a_n != arraysize){
+                // Even a shrinking realloc can fail. Restore the vector and
+                // refresh any DSP readers that saw the temporary storage.
+                a->a_vec = (char *)old;
+                a->a_n = oldsize;
+                canvas_update_dsp();
+                if(!threaded)
+                    freebytes(words, (arraysize + 1) * sizeof(*words));
+                pd_error(x, "[sfload]: could not resize destination array");
+                garray_redraw(garray);
+                return(0);
+            }
+            x->x_words[ch] = NULL;
+            freebytes(old, oldsize * sizeof(*old));
+        }
+        garray_redraw(garray);
     }
+    return(1);
 }
 
 void* sfload_read_audio(t_sfload *x){
@@ -280,9 +373,8 @@ void* sfload_read_audio(t_sfload *x){
     else
         av_channel_layout_default(&layout, x->x_stream_ctx->ch_layout.nb_channels);
     unsigned int nch = layout.nb_channels;
-    if(x->x_ch > 0 && x->x_ch > (nch - 1)){
-        pd_error(x, "[sfload]: channel (%d) is out of range (from 0 to %d)",
-            x->x_ch, nch - 1);
+    if(!sfload_check_channels(x, &layout)){
+        pd_error(x, "%s", x->x_worker_error);
         return(NULL);
     }
     SwrContext *swr = NULL;
@@ -367,18 +459,44 @@ void* sfload_read_audio(t_sfload *x){
     for(unsigned int ch = 0; ch < nch; ch++)
         av_free(x_out[ch]);
     av_free(x_out);
-    av_channel_layout_uninit(&x->x_layout);
+    av_channel_layout_uninit(&layout);
     avcodec_free_context(&x->x_stream_ctx);
     avformat_close_input(&x->x_ic);
     swr_free(&swr);
-    return(NULL);
+    return(x);
+}
+
+static int sfload_defer(t_sfload *x, t_symbol *s, int ac, t_atom *av){
+    freebytes(x->x_pending_av, x->x_pending_ac * sizeof(*av));
+    x->x_pending = NULL, x->x_pending_av = NULL, x->x_pending_ac = 0;
+    if(!x->x_thread_created)
+        return(0);
+    x->x_pending = s;
+    x->x_pending_av = copybytes(av, ac * sizeof(*av));
+    x->x_pending_ac = ac;
+    return(1);
 }
 
 void sfload_check_done(t_sfload* x){ // result clock
-    if(x->x_result_ready){
-        sfload_update_arrays(x);
+    int ready = x->x_result_ready;
+    if(ready){
+        pthread_join(x->x_process_thread, NULL);
+        if(x->x_worker_error[0])
+            pd_error(x, "%s", x->x_worker_error);
+        int success = ready > 0 && sfload_update_arrays(x, 1);
+        sfload_free_words(x);
         x->x_result_ready = 0;
-        outlet_list(x->x_info_outlet, &s_, 4, x->x_sfinfo);
+        x->x_thread_created = 0;
+        if(success)
+            outlet_list(x->x_info_outlet, &s_, 4, x->x_sfinfo);
+        t_symbol *s = x->x_pending;
+        if(s){
+            t_atom *av = x->x_pending_av;
+            int ac = x->x_pending_ac;
+            x->x_pending = NULL, x->x_pending_av = NULL, x->x_pending_ac = 0;
+            pd_typedmess(&x->x_obj.ob_pd, s, ac, av);
+            freebytes(av, ac * sizeof(*av));
+        }
     }
     else
         clock_delay(x->x_result_clock, 20);
@@ -420,6 +538,8 @@ static int sfload_find_file(t_sfload *x, t_symbol* file, char* dir_out){
 }
 
 void sfload_download(t_sfload* x, t_symbol* s, int ac, t_atom* av){
+    if(sfload_defer(x, s, ac, av))
+        return;
     if(x->x_arr_name == NULL){
         pd_error(x, "[sfload]: No array set");
         return;
@@ -457,22 +577,23 @@ void sfload_download(t_sfload* x, t_symbol* s, int ac, t_atom* av){
     }
     if(!sfload_find_url(x, path, x->x_path))
         return;
+    x->x_srkhz = sys_getsr() * 0.001;
     if(x->x_threaded){
-        if(pthread_create(&x->x_process_thread, NULL, sfload_read_audio_threaded, x) != 0){
+        if(pthread_create(&x->x_process_thread, NULL, sfload_worker, x) != 0){
             pd_error(x, "[sfload]: Error creating thread");
             return;
         }
         x->x_thread_created = 1;
         clock_delay(x->x_result_clock, 20);
     }
-    else{
-        sfload_read_audio(x);
-        sfload_update_arrays(x);
+    else if(sfload_read_audio(x) && sfload_update_arrays(x, 0)){
         outlet_list(x->x_info_outlet, &s_, 4, x->x_sfinfo);
     }
 }
 
 void sfload_load(t_sfload* x, t_symbol* s, int ac, t_atom* av){
+    if(sfload_defer(x, s, ac, av))
+        return;
     if(x->x_arr_name == NULL){
         pd_error(x, "[sfload]: No array set");
         return;
@@ -510,17 +631,16 @@ void sfload_load(t_sfload* x, t_symbol* s, int ac, t_atom* av){
     }
     if(!sfload_find_file(x, path, x->x_path))
         return;
+    x->x_srkhz = sys_getsr() * 0.001;
     if(x->x_threaded){
-        if(pthread_create(&x->x_process_thread, NULL, sfload_read_audio_threaded, x) != 0){
+        if(pthread_create(&x->x_process_thread, NULL, sfload_worker, x) != 0){
             pd_error(x, "[sfload]: Error creating thread");
             return;
         }
         x->x_thread_created = 1;
         clock_delay(x->x_result_clock, 20);
     }
-    else{
-        sfload_read_audio(x);
-        sfload_update_arrays(x);
+    else if(sfload_read_audio(x) && sfload_update_arrays(x, 0)){
         outlet_list(x->x_info_outlet, &s_, 4, x->x_sfinfo);
     }
 }
@@ -536,6 +656,8 @@ void sfload_set(t_sfload* x, t_symbol* s){
 static void sfload_free(t_sfload *x){
     clock_free(x->x_result_clock);
     if(x->x_thread_created) pthread_join(x->x_process_thread, NULL);
+    freebytes(x->x_pending_av, x->x_pending_ac * sizeof(t_atom));
+    sfload_free_words(x);
     av_packet_free(&x->x_pkt);
     av_frame_free(&x->x_frm);
     for(int ch = 0; ch < 64; ch++)
