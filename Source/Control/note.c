@@ -153,30 +153,55 @@ static void note_theme_off(t_note *x){
     }
 }
 
-static void note_initialize(t_note *x){
-//    post("initialize");
-    t_binbuf *bb = x->x_obj.te_binbuf;
-    int n_args = binbuf_getnatom(bb) - 1; // number of arguments
-    if(x->x_text_flag){ // let's get the text from the attribute
-        int n = x->x_text_n, ac = x->x_text_size;
-        t_atom* av = ALLOCA(t_atom, ac);
-        char buf[128];
-        for(int i = 0;  i < ac; i++){
-            atom_string(binbuf_getvec(bb) + n + 1 + i, buf, 128);
-            SETSYMBOL(av+i, gensym(buf));
+// Saved as: <14 args> " text " <new args>, with a " in the text written as " ".
+// Older saves have no quotes: everything after the 14 args is text.
+#define NOTE_TEXT_START 14
+
+static int note_isquote(const t_atom *a){
+    return(a->a_type == A_SYMBOL && !strcmp(a->a_w.w_symbol->s_name, "\""));
+}
+
+static int note_quoted_size(int ac, const t_atom *av){
+    if(ac && note_isquote(av)){
+        for(int i = 1; i < ac; i++){
+            if(note_isquote(av+i)){
+                if(i+1 < ac && note_isquote(av+i+1))
+                    i++;
+                else
+                    return(i+1); // includes both delimiters
+            }
         }
+    }
+    return(0);
+}
+
+static void note_initialize(t_note *x){
+    t_binbuf *bb = x->x_obj.te_binbuf;
+    int n_args = binbuf_getnatom(bb) - 1;
+    t_atom *args = binbuf_getvec(bb) + 1;
+    int quoted = 0;
+    if(!x->x_flag && n_args > NOTE_TEXT_START)
+        quoted = note_quoted_size(n_args - NOTE_TEXT_START, args + NOTE_TEXT_START);
+    if(quoted){
+        t_atom *text = args + NOTE_TEXT_START + 1;
         binbuf_clear(x->x_binbuf);
-        binbuf_restore(x->x_binbuf, ac, av);
-        FREEA(av, t_atom, ac);
+        int start = 0;
+        for(int i = 0; i < quoted-2; i++){
+            if(note_isquote(text+i)){
+                binbuf_add(x->x_binbuf, i+1-start, text+start);
+                start = ++i + 1; // skip the doubled literal quote
+            }
+        }
+        binbuf_add(x->x_binbuf, quoted-2-start, text+start);
     }
     else{
-        int n = 14;
-        if(n_args > n){
-            int ac = n_args - n;
-            t_atom* av = ALLOCA(t_atom, ac);
-            char buf[128];
-            for(int i = 0;  i < ac; i++){
-                atom_string(binbuf_getvec(bb) + n + 1 + i, buf, 128);
+        int start = x->x_text_flag ? x->x_text_n : NOTE_TEXT_START;
+        int ac = x->x_text_flag ? x->x_text_size : n_args - start;
+        if(ac > 0){
+            t_atom *av = ALLOCA(t_atom, ac);
+            char buf[MAXPDSTRING];
+            for(int i = 0; i < ac; i++){
+                atom_string(args + start + i, buf, sizeof(buf));
                 SETSYMBOL(av+i, gensym(buf));
             }
             binbuf_clear(x->x_binbuf);
@@ -711,7 +736,7 @@ static void note_save(t_gobj *z, t_binbuf *b){
         note_initialize(x);
     t_binbuf *bb = x->x_obj.te_binbuf;
     note_get_rcv(x);
-    binbuf_addv(b, "ssiisiissiiiiiiiiii",
+    binbuf_addv(b, "ssiisiissiiiiiiiiiis",
         gensym("#X"),
         gensym("obj"),
         (int)x->x_obj.te_xpix,
@@ -730,9 +755,22 @@ static void note_save(t_gobj *z, t_binbuf *b){
         (int)x->x_bg[1],
         (int)x->x_bg[2],
         !x->x_transparent, // saved as old bg flag (1=filled, 0=transparent) for backwards compat
-        x->x_textjust);
-    binbuf_addbinbuf(b, x->x_binbuf); // the actual note
-    binbuf_addv(b, ";");
+        x->x_textjust,
+        gensym("\""));
+    t_binbuf *text = binbuf_new();
+    t_atom *av = binbuf_getvec(x->x_binbuf);
+    int ac = binbuf_getnatom(x->x_binbuf), start = 0;
+    for(int i = 0; i < ac; i++){
+        if(note_isquote(av+i)){
+            binbuf_add(text, i+1-start, av+start);
+            start = i; // emit the quote again in the next span
+        }
+    }
+    if(start < ac)
+        binbuf_add(text, ac-start, av+start);
+    binbuf_addbinbuf(b, text);
+    binbuf_free(text);
+    binbuf_addv(b, "s;", gensym("\""));
 }
 
 static void note_key(t_note *x){
