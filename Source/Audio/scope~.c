@@ -1003,14 +1003,21 @@ static t_int *scope_perform(t_int *w){
     int nblock = (int)(w[2]);
     t_float *in1 = (t_float *)(w[3]);
     t_float *in2 = (t_float *)(w[4]);
-    if(!x->x_xymode || x->x_frozen){ // do nothing
+    if(!x->x_xymode){ // do nothing
         return(w+6);
     }
+    if(!glist_isvisible(x->x_glist) || !gobj_shouldvis((t_gobj *)x, x->x_glist)){
+        if(scope_isauto(x)){ // start a fresh analysis window when visible again
+            x->x_phase = x->x_bufphase = x->x_precount = 0;
+            x->x_currx = x->x_freq = 0;
+            x->x_decim = 1;
+        }
+        return(w+6);
+    }
+    if(x->x_frozen)
+        return(w+6);
     if(scope_isauto(x)){
         scope_auto_perform(x, x->x_xymode == 1 ? in1 : in2, nblock);
-        return(w+6);
-    }
-    if(!gobj_shouldvis((t_gobj *)x, x->x_glist) || !glist_isvisible(x->x_glist)){
         return(w+6);
     }
     int bufphase = x->x_bufphase;
