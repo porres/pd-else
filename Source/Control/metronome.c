@@ -8,6 +8,7 @@
 #define DEFNTICKS   960
 #define MAX_N       10
 #define MAX_SIZE    40
+#define MIN_UNIT    1e-4 // msec per tick
 
 typedef struct _metronome{
     t_object    x_obj;
@@ -76,6 +77,15 @@ static void string2atom(t_atom *ap, char* ch, int clen){
     freebytes(buf, sizeof(char)*(clen+1));
 }
     
+static void metronome_setunit(t_metronome *x){
+    t_float unit = x->x_tempo * x->x_tempo_div / x->x_n_ticks;
+    if(unit > 0 && unit < MIN_UNIT) // or logical time stops advancing
+        unit = MIN_UNIT;
+    else if(unit != unit) // NaN: Pd before 0.57-1 can't unset a clock set to a NaN time
+        unit = 0;
+    clock_setunit(x->x_clock, unit, 0);
+}
+
 static void metronome_div(t_metronome *x, t_atom *av){
     t_float f1, f2;
     if(av->a_type == A_SYMBOL){
@@ -83,18 +93,15 @@ static void metronome_div(t_metronome *x, t_atom *av){
         return;
     }
     else
-        f1 = (int)atom_getfloat(av++);
+        f1 = atom_getfloat(av++);
     if(av->a_type == A_SYMBOL){
         char *s = (char *)atom_getsymbol(av)->s_name;
         int len = strlen(s);
         t_atom d_av[2];
-        if(s[0] == '(' && s[len-1] == ')' && strstr(s, "/")){ // in parenthesis alright and a fraction
-            s[len-1] = '\0'; // removing the last ')'
-            s++;
-            char *d = strstr(s, "/");
-            string2atom(d_av, s, d-s);
-            s = d+1;
-            string2atom(d_av+1, s, strlen(s));
+        char *d = strstr(s, "/");
+        if(s[0] == '(' && s[len-1] == ')' && d){ // in parenthesis alright and a fraction
+            string2atom(d_av, s+1, d-(s+1)); // between '(' and '/'
+            string2atom(d_av+1, d+1, (s+len-1)-(d+1)); // between '/' and ')'
             if(d_av->a_type == A_FLOAT && (d_av+1)->a_type == A_FLOAT)
                 f2 = atom_getfloat(d_av) / atom_getfloat(d_av+1);
             else{
@@ -109,10 +116,11 @@ static void metronome_div(t_metronome *x, t_atom *av){
     }
     else
         f2 = atom_getfloat(av);
-    if(f1 <= 0 || f2 <= 0){
+    if(!(f1 >= 1 && f1 < 2147483648. && f2 > 0)){
         pd_error(x, "[metronome]: wrong time signature symbol");
         return;
     }
+    f1 = (int)f1;
     t_float div = f1 / f2;
     if(!x->x_group){
         if(f1 == 6)
@@ -125,11 +133,13 @@ static void metronome_div(t_metronome *x, t_atom *av){
             x->x_group = (int)f1;
     }
     x->x_n_subdiv = (int)(f1/((t_float)x->x_group));
+    if(x->x_n_subdiv < 1 || x->x_n_subdiv > x->x_n_ticks) // no subdivisions
+        x->x_n_subdiv = 1;
     x->x_n_tempo = x->x_group;
     x->x_tempo_div = (float)(div * x->x_beat_length/(t_float)x->x_group);
     if(x->x_running || !x->x_pause){
         output_actual_list(x);
-        clock_setunit(x->x_clock, x->x_tempo * x->x_tempo_div / x->x_n_ticks, 0);
+        metronome_setunit(x);
     }
 }
 
@@ -157,7 +167,10 @@ static void metronome_set_beat(t_metronome *x, t_atom *av){
 }
 
 static void metronome_beat(t_metronome *x, t_symbol *s, int argc, t_atom *argv){
-    argc = 0;
+    if(!argc){
+        pd_error(x, "[metronome]: beat needs an argument");
+        return;
+    }
     if(argv->a_type == A_FLOAT){
         t_float beat = atom_getfloat(argv);
         if(beat > 0)
@@ -176,6 +189,8 @@ static void metronome_beat(t_metronome *x, t_symbol *s, int argc, t_atom *argv){
             string2atom(av+0, ch, d-ch);
             ch = d+1;
             string2atom(av+1, ch, strlen(ch));
+            if(!(atom_getfloat(av) > 0 && atom_getfloat(av+1) > 0))
+                goto error;
             metronome_set_beat(x, av);
         }
         else{
@@ -230,14 +245,16 @@ static void metronome_tick(t_metronome *x){
             metronome_symbol(x, x->x_sig);
             x->x_sigchange = 0;
         }
-        if(x->x_s_name->s_thing){
+        if(x->x_s_name->s_thing){ // checked before every send: a receiver can unbind while it handles one
             t_atom at[2];
             SETFLOAT(at, x->x_tempo_div);
             typedmess(x->x_s_name->s_thing, gensym("beat"), 1, at);
             SETFLOAT(at, x->x_bpm);
             SETSYMBOL(at+1, gensym("permin"));
-            typedmess(x->x_s_name->s_thing, gensym("tempo"), 2, at);
-            pd_bang(x->x_s_name->s_thing);
+            if(x->x_s_name->s_thing)
+                typedmess(x->x_s_name->s_thing, gensym("tempo"), 2, at);
+            if(x->x_s_name->s_thing)
+                pd_bang(x->x_s_name->s_thing);
         }
     }
     else{
@@ -275,7 +292,7 @@ static void metronome_timesig(t_metronome *x, t_symbol *s, int ac, t_atom *av){
                 return;
             }
             else{
-                strcpy(x->x_sig_array[i], (atom_getsymbol(av))->s_name);
+                snprintf(x->x_sig_array[i], MAX_SIZE, "%s", atom_getsymbol(av)->s_name);
                 av++;
                 ac--;
             }
@@ -289,12 +306,16 @@ static void metronome_timesig(t_metronome *x, t_symbol *s, int ac, t_atom *av){
                     pd_error(x, "[metronome]: wrong time signature syntax");
                     return;
                 }
-                if(av->a_type == A_FLOAT){
+                if(!ac || av->a_type == A_FLOAT){
                     pd_error(x, "[metronome]: wrong time signature syntax");
                     return;
                 }
+                else if(i >= MAX_N){
+                    pd_error(x, "[metronome]: too many time signatures (max %d)", MAX_N);
+                    return;
+                }
                 else{
-                    strcpy(x->x_sig_array[i], (atom_getsymbol(av))->s_name);
+                    snprintf(x->x_sig_array[i], MAX_SIZE, "%s", atom_getsymbol(av)->s_name);
                     av++;
                     ac--;
                 }
@@ -319,11 +340,11 @@ static void metronome_timesig(t_metronome *x, t_symbol *s, int ac, t_atom *av){
                 return;
             }
             else{
-                t_int arg = (t_int)(atom_getfloat(av+1));
-                if(arg > 0)
-                    x->x_group = arg;
+                t_float arg = atom_getfloat(av+1);
+                if(arg >= 1 && arg < 2147483648.)
+                    x->x_group = (t_int)arg;
                 else{
-                    pd_error(x, "[metronome]: invalid group number [%d]", (int)arg);
+                    pd_error(x, "[metronome]: invalid group number [%g]", arg);
                     return;
                 }
             }
@@ -377,7 +398,7 @@ static void metronome_tempo(t_metronome *x, t_floatarg tempo){
                 }
             }
         }*/
-        clock_setunit(x->x_clock, x->x_tempo * x->x_tempo_div / x->x_n_ticks, 0);
+        metronome_setunit(x);
         if(x->x_running && !x->x_pause){
             metronome_tick(x);
             output_actual_list(x);
@@ -557,7 +578,8 @@ static void *metronome_new(t_symbol *s, int ac, t_atom *av){
     metronome_stop(x);
     return(x);
     errstate:
-        pd_error(x, "[metronome]: improper args");
+        pd_error(NULL, "[metronome]: improper args"); // not x: it's freed below
+        pd_free((t_pd *)x);
         return(NULL);
 }
 

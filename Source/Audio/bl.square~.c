@@ -171,8 +171,9 @@ void setup_bl0x2esquare_tilde(void){
 typedef struct _blsquare{
     t_object    x_obj;
     t_elliptic_blep *x_elliptic_blep;
-    t_float     *x_phase;
+    double      *x_phase;
     t_float     *x_last_phase_offset;
+    t_float     *x_last_width;
     int         x_nchans;
     t_int       x_n;
     t_int       x_sig1;
@@ -198,11 +199,8 @@ typedef struct _blsquare{
 static t_class *blsquare_class;
 
 double blsquare_wrap_phase(double phase){
-    while(phase >= 1)
-        phase -= 1.;
-    while(phase < 0)
-        phase += 1.;
-    return(phase);
+    phase -= floor(phase);
+    return(phase < 1 ? phase : 0); // 0 for inf and NaN
 }
 
 static t_int *blsquare_perform(t_int *w){
@@ -214,7 +212,7 @@ static t_int *blsquare_perform(t_int *w){
     t_float *out = (t_float *)(w[6]);
     t_elliptic_blep *blep = x->x_elliptic_blep; // Now an array
     t_int *dir = x->x_dir;
-    t_float *phase = x->x_phase;
+    double *phase = x->x_phase;
     for(int j = 0; j < x->x_nchans; j++){
         for(int i = 0, n = x->x_n; i < n; i++){
             double hz = x->x_sig1 ? in1[j*n + i] : x->x_freq_list[j];
@@ -231,49 +229,40 @@ static t_int *blsquare_perform(t_int *w){
                 t_float pulse_width = x->x_ch2 == 1 ? in2[i] : in2[j*n + i];
                 t_float trig = x->x_ch3 == 1 ? in3[i] : in3[j*n + i];
                 double phase_offset = x->x_ch4 == 1 ? in4[i] : in4[j*n + i];
-                double phase_dev = phase_offset - x->x_last_phase_offset[j];
-                x->x_last_phase_offset[j] = phase_offset;
-                double last_phase = phase[j];
                 double step = hz * x->x_sr_rec;
                 step = step > 0.5 ? 0.5 : step < -0.5 ? -0.5 : step;
-
-                if(dir[j] == 0) // initialize this just once
-                    dir[j] = 1;
-                if(trig > 0 && trig <= 1 && x->x_soft){
-                    dir[j] = dir[j] == 1 ? -1 : 1;
-                }
-                step *= dir[j];
-
                 double abs_step = fabs(step);
-                if(abs_step > 0){
-                    if(pulse_width < abs_step)
-                        pulse_width = abs_step;
-                    else if(pulse_width > 1.0 - abs_step)
-                        pulse_width = 1.0 - abs_step;
+                if(pulse_width < abs_step)
+                    pulse_width = abs_step;
+                else if(pulse_width > 1.0 - abs_step)
+                    pulse_width = 1.0 - abs_step;
+                if(dir[j] == 0){ // initialize this just once
+                    dir[j] = 1;
+                    phase[j] = blsquare_wrap_phase(phase_offset);
+                    x->x_last_phase_offset[j] = phase_offset;
+                    x->x_last_width[j] = pulse_width;
                 }
-
-                out[j*n + i] = (phase[j] <= pulse_width ? 1.0f : -1.0f) + elliptic_blep_get(&blep[j]);
-
-                phase[j] += (step + phase_dev);
+                if(trig > 0 && trig <= 1 && x->x_soft)
+                    dir[j] = dir[j] == 1 ? -1 : 1;
+                double delta = step * dir[j] + phase_offset - x->x_last_phase_offset[j];
+                x->x_last_phase_offset[j] = phase_offset;
+                double ph = blsquare_wrap_phase(phase[j] + delta);
                 elliptic_blep_step(&blep[j]);
-
+                float t = elliptic_blep_crossing(phase[j], delta, 0);
+                if(t >= 0)
+                    elliptic_blep_add(&blep[j], delta > 0 ? 2 : -2, 1, t);
+                double rel = delta - (pulse_width - x->x_last_width[j]);
+                t = elliptic_blep_crossing(phase[j] - x->x_last_width[j], rel, 0);
+                if(t >= 0)
+                    elliptic_blep_add(&blep[j], rel > 0 ? -2 : 2, 1, t);
+                x->x_last_width[j] = pulse_width;
                 if(trig > 0 && trig <= 1 && !x->x_soft){
-                    phase[j] = trig;
+                    double synced = blsquare_wrap_phase(trig);
+                    elliptic_blep_add(&blep[j], 2 * ((synced < pulse_width) - (ph < pulse_width)), 1, 0);
+                    ph = synced;
                 }
-
-                if(phase[j] >= 1 || phase[j] < 0) {
-                    t_float phase_step = blsquare_wrap_phase(x->x_phase[j] - last_phase);
-                    t_float amp_step = (blsquare_wrap_phase(phase[j]) <= pulse_width ? 1.0f : -1.0f) - (blsquare_wrap_phase(last_phase) <= pulse_width ? 1.0f : -1.0f);
-                    phase[j] = blsquare_wrap_phase(phase[j]);
-                    t_float samples_in_past = phase[j] / phase_step;
-                    elliptic_blep_add_in_past(&blep[j], amp_step, 1, samples_in_past);
-                }
-                else if (phase[j] >= pulse_width && phase[j] < pulse_width + step) {
-                    t_float phase_step = blsquare_wrap_phase(x->x_phase[j] - last_phase);
-                    t_float amp_step = (blsquare_wrap_phase(phase[j]) <= pulse_width ? 1.0f : -1.0f) - (blsquare_wrap_phase(last_phase) <= pulse_width ? 1.0f : -1.0f);
-                    t_float samples_in_past = (phase[j] - pulse_width) / phase_step;
-                    elliptic_blep_add_in_past(&blep[j], amp_step, 1, samples_in_past);
-                }
+                phase[j] = ph;
+                out[j*n + i] = (ph < pulse_width ? 1.0f : -1.0f) + elliptic_blep_get(&blep[j]);
             }
         }
     }
@@ -286,9 +275,11 @@ static void blsquare_dsp(t_blsquare *x, t_signal **sp){
     x->x_sig1 = else_magic_inlet_connection((t_object *)x, x->x_glist, 0, &s_signal);
     int chs = x->x_sig1 ? sp[0]->s_nchans : x->x_list_size;
     if(x->x_nchans != chs){
-        x->x_phase = (t_float *)resizebytes(x->x_phase,
-            x->x_nchans * sizeof(t_float), chs * sizeof(t_float));
+        x->x_phase = (double *)resizebytes(x->x_phase,
+            x->x_nchans * sizeof(double), chs * sizeof(double));
         x->x_last_phase_offset = (t_float *)resizebytes(x->x_last_phase_offset,
+            x->x_nchans * sizeof(t_float), chs * sizeof(t_float));
+        x->x_last_width = (t_float *)resizebytes(x->x_last_width,
             x->x_nchans * sizeof(t_float), chs * sizeof(t_float));
         x->x_dir = (t_int *)resizebytes(x->x_dir,
             x->x_nchans * sizeof(t_int), chs * sizeof(t_int));
@@ -298,10 +289,10 @@ static void blsquare_dsp(t_blsquare *x, t_signal **sp){
             x->x_phase[i] = 0;
             x->x_last_phase_offset[i] = 0;
             x->x_dir[i] = 0;
-            elliptic_blep_create(&x->x_elliptic_blep[i], 0, sp[0]->s_sr);
         }
         x->x_nchans = chs;
     }
+    elliptic_blep_create(x->x_elliptic_blep, x->x_nchans, sp[0]->s_sr);
     signal_setmultiout(&sp[4], x->x_nchans);
     if((x->x_ch2 > 1 && x->x_ch2 != x->x_nchans)
     || (x->x_ch3 > 1 && x->x_ch3 != x->x_nchans)
@@ -336,6 +327,8 @@ static void blsquare_list(t_blsquare *x, t_symbol *s, int ac, t_atom * av){
     x->x_ignore = s;
     if(ac == 0)
         return;
+    if(ac > MAXLEN)
+        ac = MAXLEN;
     if(x->x_list_size != ac){
         x->x_list_size = ac;
         canvas_update_dsp();
@@ -358,6 +351,7 @@ static void blsquare_free(t_blsquare *x) {
     outlet_free(x->x_outlet);
     freebytes(x->x_phase, x->x_nchans * sizeof(*x->x_phase));
     freebytes(x->x_last_phase_offset, x->x_nchans * sizeof(*x->x_last_phase_offset));
+    freebytes(x->x_last_width, x->x_nchans * sizeof(*x->x_last_width));
     freebytes(x->x_dir, x->x_nchans * sizeof(*x->x_dir));
     freebytes(x->x_elliptic_blep, x->x_nchans * sizeof(*x->x_elliptic_blep));
     free(x->x_freq_list);
@@ -369,8 +363,9 @@ static void *blsquare_new(t_symbol *s, int ac, t_atom *av){
     t_float width = 0.5f;
     x->x_midi = x->x_soft = 0;
     x->x_dir = (t_int *)getbytes(sizeof(*x->x_dir));
-    x->x_phase = (t_float *)getbytes(sizeof(*x->x_phase));
+    x->x_phase = (double *)getbytes(sizeof(*x->x_phase));
     x->x_last_phase_offset = (t_float *)getbytes(sizeof(*x->x_last_phase_offset));
+    x->x_last_width = (t_float *)getbytes(sizeof(*x->x_last_width));
     x->x_elliptic_blep = (t_elliptic_blep *)getbytes(sizeof(*x->x_elliptic_blep));
     x->x_freq_list = (float*)malloc(MAXLEN * sizeof(float));
     x->x_freq_list[0] = 0;
@@ -392,8 +387,9 @@ static void *blsquare_new(t_symbol *s, int ac, t_atom *av){
                 goto errstate;
             int n = 0;
             while(ac && av->a_type == A_FLOAT){
-                x->x_freq_list[n] = atom_getfloat(av);
-                ac--, av++, n++;
+                if(n < MAXLEN)
+                    x->x_freq_list[n++] = atom_getfloat(av);
+                ac--, av++;
             }
             x->x_list_size = n;
         }

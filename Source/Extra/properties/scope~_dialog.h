@@ -9,6 +9,7 @@ static const char *scope_dialog_tcl =
 // Arrays for the color section (knob-style)
 "array set ::dialog_scope::var_theme {} ;\n"
 "array set ::dialog_scope::var_transp {} ;\n"
+"array set ::dialog_scope::var_auto {} ;\n"
 "array set ::dialog_scope::var_colorradio {} ;\n"
 "array set ::dialog_scope::var_color_bg {} ;\n"
 "array set ::dialog_scope::var_color_grid {} ;\n"
@@ -230,6 +231,13 @@ static const char *scope_dialog_tcl =
 "    }\n"
 "}\n"
 
+// auto_check: live update on macOS
+"proc ::dialog_scope::scope_auto_check {id} {\n"
+"    if {$::windowingsystem eq \"aqua\"} {\n"
+"        ::dialog_scope::apply $id\n"
+"    }\n"
+"}\n"
+
 // preset_col: set selected color from preset hex (writes custom color + display)
 "proc ::dialog_scope::scope_preset_col {id presetcol} {\n"
 "    set vid [string trimleft $id .]\n"
@@ -392,6 +400,7 @@ static const char *scope_dialog_tcl =
 "$rcv_out \\\n"
 "$::dialog_scope::var_theme($vid) \\\n"
 "$::dialog_scope::var_transp($vid) \\\n"
+"$::dialog_scope::var_auto($vid) \\\n"
 "]\n"
 "} \n"
 
@@ -419,7 +428,7 @@ static const char *scope_dialog_tcl =
 "del_min \\\n"
 "lw_min lw_max \\\n"
 "bcol gcol fcol pd_bg pd_grid pd_fg \\\n"
-"theme transp} {\n"
+"theme transp auto} {\n"
 "set vid [string trimleft $mytoplevel .]\n"
 "set var_scope_width [concat scope_width_$vid]\n"
 "global $var_scope_width\n"
@@ -522,6 +531,7 @@ static const char *scope_dialog_tcl =
 // to custom colors otherwise. theme_check never touches var_color_*.
 "set ::dialog_scope::var_theme($vid) $theme\n"
 "set ::dialog_scope::var_transp($vid) $transp\n"
+"set ::dialog_scope::var_auto($vid) $auto\n"
 "set ::dialog_scope::var_colorradio($vid) 0\n"
 "set ::dialog_scope::var_color_bg($vid) $bcol\n"
 "set ::dialog_scope::var_color_grid($vid) $gcol\n"
@@ -597,6 +607,11 @@ static const char *scope_dialog_tcl =
 "pack $mytoplevel.buf.fr -side left -expand 1\n"
 "pack $mytoplevel.buf.fr.cal_lab $mytoplevel.buf.fr.cal_ent -side left\n"
 "pack $mytoplevel.buf.fr.dummy1 $mytoplevel.buf.fr.bufsize_lab $mytoplevel.buf.fr.bufsize_ent -side left\n"
+"label $mytoplevel.buf.fr.dummy2 -text \"\" -width 1\n"
+"label $mytoplevel.buf.fr.auto_lab -text [_ \"Auto Fit:\"]\n"
+"checkbutton $mytoplevel.buf.fr.auto_ent -variable ::dialog_scope::var_auto($vid) \\\n"
+"   -command \"::dialog_scope::scope_auto_check $mytoplevel\"\n"
+"pack $mytoplevel.buf.fr.dummy2 $mytoplevel.buf.fr.auto_lab $mytoplevel.buf.fr.auto_ent -side left\n"
 // range
 "labelframe $mytoplevel.range -borderwidth 1 -pady 8 -text [_ $range_header]\n"
 "pack $mytoplevel.range -side top -fill x -pady 5\n"

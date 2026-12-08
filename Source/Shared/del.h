@@ -59,7 +59,7 @@ static void del_update(t_delin *x){
         x->x_cspace.c_vec = newvec;
         x->x_cspace.c_n = nsamps;
         x->x_cspace.c_nchans = x->x_nchans;
-        if(x->x_cspace.c_phase >= nsamps + XTRASAMPS)
+        if(x->x_cspace.c_phase < XTRASAMPS || x->x_cspace.c_phase >= nsamps + XTRASAMPS)
             x->x_cspace.c_phase = XTRASAMPS;
     }
 }

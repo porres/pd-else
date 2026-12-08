@@ -27,10 +27,9 @@ typedef struct _collcommon{
     t_pd            c_pd;
     struct _coll   *c_refs;         // used in read-banging and dirty flag handling
     int             c_increation;
-    int             c_volatile;
-    int             c_selfmodified; // ????????
+    unsigned int    c_relinks;      // bumped when elements are added, removed or moved
+    int             c_busy;         // outputs in progress
     int             c_fileoninit;   // file loaded on initialization
-    int             c_entered;      // a counter, LATER rethink
     int             c_keepflag;     // common field (CHECKED in 'TEXT' files)
     t_symbol       *c_filename;     // CHECKED common for all, read and write
     t_canvas       *c_lastcanvas;
@@ -41,10 +40,21 @@ typedef struct _collcommon{
     int             c_headstate;
 }t_messcollcommon;
 
-typedef struct _coll_q{ // element in a linked list of stored messages waiting to be sent out
-    struct _coll_q *q_next;  // next in list
-    char           *q_s;     // the string
-}t_messcoll_q;
+typedef struct _colljob{ // a threaded 'read' or 'write' request
+    struct _colljob *j_next;
+    t_symbol        *j_fn;
+    t_binbuf        *j_bb;      // the data to write, 0 for a read
+    char            *j_text;    // what a read loaded
+    int              j_size;
+    int              j_done;
+    int              j_fail;
+    char             j_path[MAXPDSTRING];
+}t_colljob;
+
+typedef struct _collwatch{ // owner is cleared if a notification to another [messcoll] frees it
+    struct _coll *owner;
+    struct _collwatch *previous;
+}t_collwatch;
 
 typedef struct _coll{
     t_object            x_obj;
@@ -58,6 +68,7 @@ typedef struct _coll{
     t_outlet           *x_keyout;
     t_outlet           *x_info_out;
     t_symbol           *x_bindsym;
+    t_collwatch        *x_watch;
     int                 x_filearg;
     int                 x_is_opened;
     int                 x_threaded;
@@ -69,24 +80,35 @@ typedef struct _coll{
     pthread_t           unsafe_t;
     pthread_mutex_t     unsafe_mutex;
     pthread_cond_t      unsafe_cond;
-    t_symbol           *x_s;
     t_int               x_keep;
-    t_int               unsafe;
-    t_int               init;       // used to make sure that the secondary thread is ready to go
     t_int               threaded;   // used to decide whether this should be a threaded instance
-    t_messcoll_q       *x_q;        // a list of error messages to be processed
+    t_colljob          *x_jobs;     // requests in order, guarded by unsafe_mutex
+    int                 x_quit;
 }t_messcoll;
-
-typedef struct _msg{
-	int m_flag;
-	int m_line;
-}t_msg;
 
 static t_class *messcoll_class;
 static t_class *messcollcommon_class;
+static void collcommon_notify(t_messcollcommon *cc, t_symbol *s);
+
+static void coll_watch(t_messcoll *x, t_collwatch *watch){
+    watch->owner = x;
+    watch->previous = x->x_watch;
+    x->x_watch = watch;
+}
+
+static int coll_unwatch(t_collwatch *watch){
+    if(!watch->owner)
+        return 0;
+    watch->owner->x_watch = watch->previous;
+    return 1;
+}
+
+static int coll_inrange(t_float f){ // (int)f is undefined outside int, and for NaN
+    return(f >= -2147483648. && f < 2147483648.);
+}
 
 static int coll_checkint(t_pd *x, t_float f, int *valuep, t_symbol *mess){
-    if((*valuep = (int)f) == f)
+    if((*valuep = coll_inrange(f) ? (int)f : 0) == f)
         return(1);
     else{
         if(mess == &s_float)
@@ -97,70 +119,7 @@ static int coll_checkint(t_pd *x, t_float f, int *valuep, t_symbol *mess){
     }
 }
 
-static void coll_q_free(t_messcoll *x){
-    t_messcoll_q *q2;
-    while(x->x_q){
-		q2 = x->x_q->q_next;
-		t_freebytes(x->x_q->q_s, strlen(x->x_q->q_s) + 1);
-		t_freebytes(x->x_q, sizeof(*x->x_q));
-		x->x_q = q2;
-    }
-	x->x_q = NULL;
-}
-
-static void coll_q_post(t_messcoll_q *q){
-    t_messcoll_q *qtmp;
-    for(qtmp = q; qtmp; qtmp = qtmp->q_next)
-		post("%s", qtmp->q_s);
-}
-
-static void coll_q_enqueue(t_messcoll *x, const char *s){
-	t_messcoll_q *q, *q2 = NULL;
-	q = (t_messcoll_q *)(getbytes(sizeof(*q)));
-	q->q_next = NULL;
-	q->q_s = (char *)getbytes(strlen(s) + 1);
-	strcpy(q->q_s, s);
-	if(!x->x_q)
-		x->x_q = q;
-	else{
-		q2 = x->x_q;
-		while(q2->q_next)
-			q2 = q2->q_next;
-		q2->q_next = q;
-	}
-}
-
-static void coll_enqueue_threaded_msgs(t_messcoll *x, t_msg *m){
-	char s[MAXPDSTRING];
-	if(m->m_flag & 1)
-		coll_q_enqueue(x, s);
-	if(m->m_flag & 2){
-        sprintf(s, "[messcoll]: can't find file '%s'", x->x_s->s_name);
-        coll_q_enqueue(x, s);
-	}
-	if(m->m_flag & 4){
-		//sprintf(s, "[messcoll]: finished reading %d lines from text file '%s'", m->m_line, x->x_s->s_name);
-		//coll_q_enqueue(x, s);
-	}
-	if(m->m_flag & 8) {
-		sprintf(s, "[messcoll]: error in line %d of text file '%s'", m->m_line, x->x_s->s_name);
-		coll_q_enqueue(x, s);
-	}
-	if(m->m_flag & 16){
-		sprintf(s, "[messcoll]: can't find file '%s'", x->x_s->s_name);
-		coll_q_enqueue(x, s);
-	}
-	if(m->m_flag & 32) {
-		sprintf(s, "[messcoll]: error writing text file '%s'", x->x_s->s_name);
-		coll_q_enqueue(x, s);
-	}
-}
-
 static void coll_tick(t_messcoll *x){
-	if(x->x_q){
-		coll_q_post(x->x_q);
-		coll_q_free(x);
-	};
     if(x->x_filebang && x->x_initread){
         x->x_initread = 0;
         outlet_anything(x->x_info_out, gensym("doneread"), 0, NULL);
@@ -221,10 +180,10 @@ static void collcommon_dirty(t_messcollcommon *cc){
 }
 
 static void collcommon_modified(t_messcollcommon *cc, int relinked){
+    if(relinked) // also while c_increation: then a 'read' frees the elements
+        cc->c_relinks++;
     if(cc->c_increation)
         return;
-    if(relinked)
-        cc->c_volatile = 1;
     collcommon_dirty(cc);
 }
 
@@ -396,84 +355,67 @@ static int collcommon_fromatoms(t_messcollcommon *cc, int ac, t_atom *av){
     return(nlines);
 }
 
-static t_msg *collcommon_doread(t_messcollcommon *cc, t_symbol *fn, t_canvas *cv, int threaded){
-    t_binbuf *bb;
-	t_msg *m = (t_msg *)(getbytes(sizeof(*m)));
-	m->m_flag = 0;
-	m->m_line = 0;
-    if(!fn && !(fn = cc->c_filename))  // !fn: 'readagain'
-        return(m);
-    char buf[MAXPDSTRING];
+static int collcommon_findfile(t_canvas *cv, t_symbol *fn, char *buf){ // puts fn's full path in buf
     char *bufptr;
     int fd = canvas_open(cv, fn->s_name, "", buf, &bufptr, MAXPDSTRING, 1);
     if(fd > 0){
         buf[strlen(buf)]='/';
         sys_close(fd);
+        return(1);
     }
-    else{
-        post("[messcoll] file '%s' not found", fn->s_name);
-        return(m);
+    post("[messcoll] file '%s' not found", fn->s_name);
+    return(0);
+}
+
+static int collcommon_frombinbuf(t_messcollcommon *cc, t_binbuf *bb, t_symbol *fn, t_canvas *cv){
+    int nlines = collcommon_fromatoms(cc, binbuf_getnatom(bb), binbuf_getvec(bb));
+    if(nlines > 0){
+        cc->c_lastcanvas = cv;
+        cc->c_filename = fn;
     }
+    else if(nlines < 0)
+        post("[messcoll]: error in line %d of text file '%s'", 1 - nlines, fn->s_name);
+    else
+        post("[messcoll]: can't find file '%s'", fn->s_name);
+    if(cc->c_refs)
+        collcommon_modified(cc, 1);
+    if(nlines > 0) // last: a receiver can rename or delete users, or free cc
+        collcommon_notify(cc, gensym("doneread"));
+    return(nlines);
+}
+
+static int collcommon_doread(t_messcollcommon *cc, t_symbol *fn, t_canvas *cv){
+    t_binbuf *bb;
+    int nlines = 0;
+    if(!fn && !(fn = cc->c_filename))  // !fn: 'readagain'
+        return(0);
+    char buf[MAXPDSTRING];
+    if(!collcommon_findfile(cv, fn, buf))
+        return(0);
     if(!cc->c_refs){
 		// loading during object creation --
         //  avoid binbuf_read()'s complaints, LATER rethink */
 		FILE *fp;
 		char fname[MAXPDSTRING];
 		sys_bashfilename(buf, fname);
-		if(!(fp = fopen(fname, "r"))){
-			m->m_flag |= 0x01;
-			return(m);
-		};
+		if(!(fp = fopen(fname, "r")))
+			return(0);
 		fclose(fp);
     }
     bb = binbuf_new();
-    if(binbuf_read(bb, buf, "", 0)){
-		m->m_flag |= 0x02;
-		if(!threaded)
-			post("[messcoll]: can't find file '%s'", fn->s_name);
-	}
-    else if(!binbuf_read(bb, buf, "", 0)){
-        int nlines = collcommon_fromatoms(cc, binbuf_getnatom(bb), binbuf_getvec(bb));
-		if(nlines > 0){
-			t_messcoll *x;
-			// LATER consider making this more robust
-            // now taken care of by coll_read for obj specificity
-            // leaving here so i remember how to do this o/wise - DK
-            // threaded reads send this from coll_threaded_done()
-            if(!threaded){ // COLL_ALLBANG ???????
-                for(x = cc->c_refs; x; x = x->x_next)
-                    outlet_anything(x->x_info_out, gensym("doneread"), 0, NULL);
-            };
-			cc->c_lastcanvas = cv;
-			cc->c_filename = fn;
-			m->m_flag |= 0x04;
-			m->m_line = nlines;
-			/* if(!threaded)
-				post("[messcoll]: finished reading %d lines from text file '%s'",
-					nlines, fn->s_name); */
-		}
-		else if(nlines < 0){
-			m->m_flag |= 0x08;
-			m->m_line = 1 - nlines;
-			if(!threaded)
-			    post("[messcoll]: error in line %d of text file '%s'", 1 - nlines, fn->s_name);
-		}
-		else{
-			m->m_flag |= 0x16;
-			if(!threaded)
-				post("[messcoll]: can't find file '%s'", fn->s_name);
-		}
-		if(cc->c_refs)
-			collcommon_modified(cc, 1);
-	}
+    if(binbuf_read(bb, buf, "", 0))
+        post("[messcoll]: can't find file '%s'", fn->s_name);
+    else if(!binbuf_read(bb, buf, "", 0))
+        nlines = collcommon_frombinbuf(cc, bb, fn, cv);
     binbuf_free(bb);
-	return(m);
+	return(nlines);
 }
 
 static void collcommon_readhook(t_pd *z, t_symbol *fn, int ac, t_atom *av){
     (void)ac;
     (void)av;
-    collcommon_doread((t_messcollcommon *)z, fn, ((t_messcoll *)z)->x_canvas, 0);
+    t_messcollcommon *cc = (t_messcollcommon *)z;
+    collcommon_doread(cc, fn, cc->c_refs ? cc->c_refs->x_canvas : 0);
 }
 
 static void collcommon_tobinbuf(t_messcollcommon *cc, t_binbuf *bb){
@@ -497,14 +439,11 @@ static void collcommon_tobinbuf(t_messcollcommon *cc, t_binbuf *bb){
     }
 }
 
-static t_msg *collcommon_dowrite(t_messcollcommon *cc, t_symbol *fn, t_canvas *cv, int threaded){
+static void collcommon_dowrite(t_messcollcommon *cc, t_symbol *fn, t_canvas *cv){
     t_binbuf *bb;
-	t_msg *m = (t_msg *)(getbytes(sizeof(*m)));
-	m->m_flag = 0;
-	m->m_line = 0;
-    char buf[MAXPDSTRING];
     if(!fn && !(fn = cc->c_filename)) //!fn: 'writeagain'
-		return(0);
+		return;
+    char buf[MAXPDSTRING];
     if(cv || (cv = cc->c_lastcanvas))  // !cv: 'write' w/o arg, 'writeagain'
         canvas_makefilename(cv, fn->s_name, buf, MAXPDSTRING);
     else{
@@ -513,23 +452,19 @@ static t_msg *collcommon_dowrite(t_messcollcommon *cc, t_symbol *fn, t_canvas *c
     }
     bb = binbuf_new();
     collcommon_tobinbuf(cc, bb);
-    if(binbuf_write(bb, buf, "", 0)) {
-		m->m_flag |= 0x32;
-		if(!threaded)
-			post("[messcoll]: error writing text file '%s'", fn->s_name);
-	}
+    if(binbuf_write(bb, buf, "", 0))
+		post("[messcoll]: error writing text file '%s'", fn->s_name);
     else if(!binbuf_write(bb, buf, "", 0)){
         cc->c_lastcanvas = cv;
         cc->c_filename = fn;
     }
     binbuf_free(bb);
-	return(m);
 }
 
 static void collcommon_writehook(t_pd *z, t_symbol *fn, int ac, t_atom *av){
     (void)ac;
     (void)av;
-    collcommon_dowrite((t_messcollcommon *)z, fn, 0, 0);
+    collcommon_dowrite((t_messcollcommon *)z, fn, 0);
 }
 
 static void coll_keephook(t_pd *z, t_binbuf *bb, t_symbol *bindsym){
@@ -575,8 +510,7 @@ static void collcommon_editorhook(t_pd *z, t_symbol *s, int ac, t_atom *av){
         return;
     }
     collcommon_dirty(cc);
-    for(t_messcoll *x = cc->c_refs; x; x = x->x_next)
-        outlet_anything(x->x_info_out, gensym("updated"), 0, NULL);
+    collcommon_notify(cc, gensym("updated"));
 }
 
 static void collcommon_free(t_messcollcommon *cc){
@@ -587,19 +521,50 @@ static void collcommon_free(t_messcollcommon *cc){
     }
 }
 
+static void collcommon_destroy(t_messcollcommon *cc){
+    elsefile_free(cc->c_filehandle);
+    collcommon_free(cc);
+    pd_free(&cc->c_pd);
+}
+
+static void collcommon_release(t_messcollcommon *cc){ // ends an output's hold: frees cc if its last user left meanwhile
+    if(!--cc->c_busy && !cc->c_refs)
+        collcommon_destroy(cc);
+}
+
+static void collcommon_notify(t_messcollcommon *cc, t_symbol *s){ // to the users cc had
+    int n = 0, i;
+    t_messcoll *x, **users;
+    for(x = cc->c_refs; x; x = x->x_next)
+        n++;
+    if(!n)
+        return;
+    users = (t_messcoll **)getbytes(n * sizeof(*users));
+    for(i = 0, x = cc->c_refs; x; x = x->x_next)
+        users[i++] = x;
+    cc->c_busy++;
+    for(i = 0; i < n; i++){
+        for(x = cc->c_refs; x && x != users[i]; x = x->x_next);
+        if(x) // still a user
+            outlet_anything(x->x_info_out, s, 0, NULL);
+    }
+    collcommon_release(cc);
+    freebytes(users, n * sizeof(*users));
+}
+
 static void coll_unbind(t_messcoll *x, int flag){
     t_messcollcommon *cc = x->x_common;
     t_messcoll *prev, *next;
     if((prev = cc->c_refs) == x){
         if(!(cc->c_refs = x->x_next)){
-            elsefile_free(cc->c_filehandle);
-            collcommon_free(cc);
             if(x->x_name){
                 pd_unbind(&cc->c_pd, x->x_name);
                 if(flag)
                     post("[messcoll]: last \"%s\" named object deleted - data lost", x->x_name->s_name);
             }
-            pd_free(&cc->c_pd);
+            if(!cc->c_busy)
+                collcommon_destroy(cc);
+            cc = 0;
         }
     }
     else if(prev){
@@ -610,6 +575,11 @@ static void coll_unbind(t_messcoll *x, int flag){
             }
 	    prev = next;
         }
+    }
+    if(cc && cc->c_refs){ // x's canvas may be going away
+        if(cc->c_lastcanvas == x->x_canvas)
+            cc->c_lastcanvas = cc->c_refs->x_canvas;
+        elsefile_setcanvas(cc->c_filehandle, cc->c_refs->x_canvas);
     }
     x->x_common = 0;
     x->x_name = 0;
@@ -627,6 +597,7 @@ static void coll_dooutput(t_messcoll *x, int ac, t_atom *av){
     }
     else{
         int i = 0, start = 0;
+        av = memcpy(getbytes(ac * sizeof(*av)), av, ac * sizeof(*av)); // a receiver can store to this element and free its data
         while(i <= ac){
             if(i == ac || av[i].a_type == A_COMMA){
                 int n = i - start;
@@ -649,23 +620,17 @@ static void coll_dooutput(t_messcoll *x, int ac, t_atom *av){
             }
             i++;
         }
+        freebytes(av, ac * sizeof(*av));
     }
 }
 
 static void coll_keyoutput(t_messcoll *x, t_messcollelem *ep){
-    t_messcollcommon *cc = x->x_common;
-    if(!cc->c_entered++)
-        cc->c_selfmodified = 0;
-    cc->c_volatile = 0;
     if(ep->e_hasnumkey)
         outlet_float(x->x_keyout, ep->e_numkey);
     else if(ep->e_symkey)
         outlet_symbol(x->x_keyout, ep->e_symkey);
     else
         outlet_float(x->x_keyout, 0);
-    if(cc->c_volatile)
-        cc->c_selfmodified = 1;
-    cc->c_entered--;
 }
 
 static t_messcollelem *coll_findkey(t_messcoll *x, t_atom *key, t_symbol *mess){
@@ -722,7 +687,7 @@ static void coll_do_update(t_messcoll *x){
         t_binbuf *bb = binbuf_new();
         int natoms, newline;
         t_atom *ap;
-        char buf[MAXPDSTRING];
+        char buf[MAXPDSTRING + 2]; // a space before the atom, and atom_string() can write one past its size
         collcommon_tobinbuf(cc, bb);
         natoms = binbuf_getnatom(bb);
         ap = binbuf_getvec(bb);
@@ -761,7 +726,7 @@ static void coll_do_open(t_messcoll *x){
     if(x->x_is_opened)
         coll_show_window((unsigned long)cc->c_filehandle);
     else{
-        char buf[MAXPDSTRING];
+        char buf[MAXPDSTRING + 2]; // a space before the atom, and atom_string() can write one past its size
         char *name = (char *)(x->x_name ? x->x_name->s_name : "Untitled");
         elsefile_editor_open(cc->c_filehandle, name, "messcoll");
         t_binbuf *bb = binbuf_new();
@@ -790,7 +755,7 @@ static void coll_do_open(t_messcoll *x){
 }
 
 static void coll_is_opened(t_messcoll *x, t_floatarg f, t_floatarg open){
-    x->x_is_opened = (int)f;
+    x->x_is_opened = (f != 0);
     open ? coll_do_open(x) : coll_do_update(x);
 }
 
@@ -861,20 +826,25 @@ static void coll_next(t_messcoll *x){
     else if(!cc->c_head && !(cc->c_head = cc->c_first))
 		return;
     cc->c_headstate = COLL_HEADNEXT;
+    cc->c_busy++;
     coll_keyoutput(x, cc->c_head);
     if(cc->c_head)
         coll_dooutput(x, cc->c_head->e_size, cc->c_head->e_data);
-    else if(!cc->c_selfmodified)
-		bug("messcoll_next");  // LATER rethink
+    collcommon_release(cc);
 }
 
 static void coll_float(t_messcoll *x, t_float f){
     int numkey;
     if(coll_checkint((t_pd *)x, f, &numkey, &s_float)){
-        t_messcollelem *ep = collcommon_numkey(x->x_common, numkey);
+        t_messcollcommon *cc = x->x_common;
+        t_messcollelem *ep = collcommon_numkey(cc, numkey);
         if(ep){
+            unsigned int relinks = cc->c_relinks;
+            cc->c_busy++;
             coll_keyoutput(x, ep);
-            coll_dooutput(x, ep->e_size, ep->e_data);
+            if(cc->c_relinks == relinks || (ep = collcommon_numkey(cc, numkey)))
+                coll_dooutput(x, ep->e_size, ep->e_data);
+            collcommon_release(cc);
         }
         else{
             outlet_anything(x->x_info_out, gensym("noaddress"), 0, NULL);
@@ -884,10 +854,15 @@ static void coll_float(t_messcoll *x, t_float f){
 }
 
 static void coll_symbol(t_messcoll *x, t_symbol *s){
-    t_messcollelem *ep = collcommon_symkey(x->x_common, s);
+    t_messcollcommon *cc = x->x_common;
+    t_messcollelem *ep = collcommon_symkey(cc, s);
     if(ep){
+        unsigned int relinks = cc->c_relinks;
+        cc->c_busy++;
         coll_keyoutput(x, ep);
-        coll_dooutput(x, ep->e_size, ep->e_data);
+        if(cc->c_relinks == relinks || (ep = collcommon_symkey(cc, s)))
+            coll_dooutput(x, ep->e_size, ep->e_data);
+        collcommon_release(cc);
     }
     else{
         outlet_anything(x->x_info_out, gensym("noaddress"), 0, NULL);
@@ -988,11 +963,11 @@ static void coll_prev(t_messcoll *x){
     else if(!cc->c_head && !(cc->c_head = cc->c_first))
 		return;
     cc->c_headstate = COLL_HEADPREV;
+    cc->c_busy++;
     coll_keyoutput(x, cc->c_head);
     if(cc->c_head)
 		coll_dooutput(x, cc->c_head->e_size, cc->c_head->e_data);
-    else if(!cc->c_selfmodified)
-		bug("messcoll_prev");  // LATER rethink
+    collcommon_release(cc);
 }
 
 static void coll_start(t_messcoll *x){
@@ -1037,6 +1012,8 @@ static void coll_name(t_messcoll *x, t_symbol *name){
     if(name == &s_)
         post("[messcoll]: empty name to set to");
     t_messcollcommon *cc = (t_messcollcommon *)pd_findbyclass(name, messcollcommon_class);
+    if(cc == x->x_common) // unbinding could free it
+        return;
     if(cc){
         coll_unbind(x, 1);
         x->x_common = cc;
@@ -1056,171 +1033,202 @@ static void coll_keep(t_messcoll *x, t_float f){
     x->x_common->c_keepflag = f != 0;
 }
 
+static int coll_doread(t_messcoll *x, t_symbol *s, t_binbuf *bb){ // reads s, or applies a threaded read's bb; 0 if x was freed
+    t_collwatch watch;
+    coll_watch(x, &watch);
+    int nlines = bb ? collcommon_frombinbuf(x->x_common, bb, s, x->x_canvas) :
+        collcommon_doread(x->x_common, s, x->x_canvas);
+    if(!coll_unwatch(&watch))
+        return(0);
+    if(nlines){
+        x->x_filebang = 1;
+        clock_delay(x->x_clock, 0);
+    }
+    coll_update(x);
+    return(1);
+}
+
+static void coll_enqueue(t_messcoll *x, t_symbol *fn, const char *path, t_binbuf *bb){
+    t_colljob *j = (t_colljob *)getbytes(sizeof(*j)), **p;
+    j->j_fn = fn;
+    j->j_bb = bb;
+    strcpy(j->j_path, path);
+    pthread_mutex_lock(&x->unsafe_mutex);
+    for(p = &x->x_jobs; *p; p = &(*p)->j_next);
+    *p = j;
+    pthread_cond_signal(&x->unsafe_cond);
+    pthread_mutex_unlock(&x->unsafe_mutex);
+}
+
 static void coll_read(t_messcoll *x, t_symbol *s){
-	if(!x->unsafe){
-		t_messcollcommon *cc = x->x_common;
-		if(s && s != &s_){
-			x->x_s = s;
-			if(x->x_threaded){
-				x->unsafe = 1;
-				pthread_mutex_lock(&x->unsafe_mutex);
-				pthread_cond_signal(&x->unsafe_cond);
-				pthread_mutex_unlock(&x->unsafe_mutex);
-			}
-			else{
-				t_msg * msg = collcommon_doread(cc, s, x->x_canvas, 0);
-                if(msg->m_line > 0){
-                    x->x_filebang = 1;
-                    clock_delay(x->x_clock, 0);
-                };
-			}
-            coll_update(x);
-		}
-		else
-            elsefile_panel_click_open(cc->c_filehandle);
-	}
+    char path[MAXPDSTRING];
+    if(s == &s_)
+        elsefile_panel_click_open(x->x_common->c_filehandle);
+    else if(!x->x_threaded)
+        coll_doread(x, s, 0);
+    else if(collcommon_findfile(x->x_canvas, s, path))
+        coll_enqueue(x, s, path, 0);
 }
 
 static void coll_write(t_messcoll *x, t_symbol *s){
-	if(!x->unsafe){
-        t_messcollcommon *cc = x->x_common;
-		if(s && s != &s_){
-            x->x_s = s;
-            if(x->x_threaded == 1){
-                x->unsafe = 10;
-                pthread_mutex_lock(&x->unsafe_mutex);
-                pthread_cond_signal(&x->unsafe_cond);
-                pthread_mutex_unlock(&x->unsafe_mutex);
-            }
-            else
-                collcommon_dowrite(cc, s, x->x_canvas, 0);
-		}
-		else
-            elsefile_panel_save(cc->c_filehandle, 0, 0);  /* CHECKED no default name */
-	}
+    t_messcollcommon *cc = x->x_common;
+    const char *ext = strrchr(s->s_name, '.'); // binbuf_write() gensyms Max patches, so write those here
+    if(s == &s_)
+        elsefile_panel_save(cc->c_filehandle, 0, 0);  /* CHECKED no default name */
+    else if(!x->x_threaded || (ext && (!strcmp(ext, ".pat") || !strcmp(ext, ".mxt"))))
+        collcommon_dowrite(cc, s, x->x_canvas);
+    else{ // the worker can't touch cc, so it writes a copy
+        char path[MAXPDSTRING];
+        t_binbuf *bb = binbuf_new();
+        canvas_makefilename(x->x_canvas, s->s_name, path, MAXPDSTRING);
+        collcommon_tobinbuf(cc, bb);
+        coll_enqueue(x, s, path, bb);
+    }
 }
 
 static void coll_dump(t_messcoll *x){
     t_messcollcommon *cc = x->x_common;
     t_messcollelem *ep;
+    cc->c_busy++;
     for(ep = cc->c_first; ep; ep = ep->e_next){
+        unsigned int relinks = cc->c_relinks;
 		coll_keyoutput(x, ep);
-		if(cc->c_selfmodified)
+		if(cc->c_relinks != relinks)
 			break;
 		coll_dooutput(x, ep->e_size, ep->e_data);
-		/* FIXME dooutput() may invalidate ep as well as keyoutput()... */
+        if(cc->c_relinks != relinks){ // go on only while ep is listed: else it may be freed
+            t_messcollelem *p = cc->c_first;
+            while(p && p != ep)
+                p = p->e_next;
+            if(!p)
+                break;
+        }
     }
+    collcommon_release(cc);
 }
 
-static void coll_threaded_done(t_pd *obj, void *readdone){
+static void coll_freejob(t_colljob *j){
+    if(j->j_bb)
+        binbuf_free(j->j_bb);
+    freebytes(j->j_text, j->j_size);
+    freebytes(j, sizeof(*j));
+}
+
+static void coll_threaded_done(t_pd *obj, void *dummy){ // applies finished jobs in request order
+    (void)dummy;
     t_messcoll *x = (t_messcoll *)obj;
-    if(!x)
-        return;
-    if(readdone){
-        t_messcoll *ref;
-        for(ref = x->x_common->c_refs; ref; ref = ref->x_next)
-            outlet_anything(ref->x_info_out, gensym("doneread"), 0, NULL);
+    t_colljob *j;
+    while(x){
+        pthread_mutex_lock(&x->unsafe_mutex);
+        if((j = x->x_jobs) && j->j_done)
+            x->x_jobs = j->j_next;
+        else
+            j = 0;
+        pthread_mutex_unlock(&x->unsafe_mutex);
+        if(!j)
+            return;
+        if(j->j_fail)
+            post("[messcoll]: %s '%s'", j->j_bb ? "error writing text file" : "can't find file", j->j_fn->s_name);
+        else if(j->j_bb){
+            x->x_common->c_lastcanvas = x->x_canvas;
+            x->x_common->c_filename = j->j_fn;
+        }
+        else{
+            t_binbuf *bb = binbuf_new();
+            int bom = j->j_size >= 3 && !memcmp(j->j_text, "\xEF\xBB\xBF", 3) ? 3 : 0; // skip a UTF-8 BOM like binbuf_read() does
+            binbuf_text(bb, j->j_text + bom, j->j_size - bom);
+            if(!coll_doread(x, j->j_fn, bb))
+                x = 0;
+            binbuf_free(bb);
+        }
+        coll_freejob(j);
     }
-    coll_tick(x);
 }
 
-static void coll_child_done(t_messcoll *x, int readdone){
-#ifdef PDINSTANCE
-    pd_queue_mess(x->x_pdinstance, &x->x_obj.ob_pd, readdone ? (void *)1 : NULL, coll_threaded_done);
-#else
-    pd_queue_mess(pd_this, &x->x_obj.ob_pd, readdone ? (void *)1 : NULL, coll_threaded_done);
-#endif
+static void coll_fileio(t_colljob *j){ // worker thread: touches only j, reads stay raw text since parsing calls gensym()
+    FILE *f;
+    long n;
+    if(j->j_bb)
+        j->j_fail = binbuf_write(j->j_bb, j->j_path, "", 0);
+    else if(!(f = sys_fopen(j->j_path, "rb")))
+        j->j_fail = 1;
+    else{
+        if(fseek(f, 0, SEEK_END) || (n = ftell(f)) < 0 || fseek(f, 0, SEEK_SET))
+            j->j_fail = 1;
+        else{
+            j->j_text = getbytes(j->j_size = (int)n);
+            j->j_fail = fread(j->j_text, 1, n, f) != (size_t)n;
+        }
+        sys_fclose(f);
+    }
 }
 
 static void *coll_threaded_fileio(void *ptr){
-	t_messcoll *x = (t_messcoll *)ptr;
-	t_msg *m = NULL;
+    t_messcoll *x = (t_messcoll *)ptr;
+    t_colljob *j;
 #ifdef PDINSTANCE
     pd_setinstance(x->x_pdinstance);
 #endif
-	while(x->unsafe > -1){
-		pthread_mutex_lock(&x->unsafe_mutex);
-		if(x->unsafe == 0)
-			if(!x->init)
-                x->init = 1;
-        pthread_cond_wait(&x->unsafe_cond, &x->unsafe_mutex);
-		if(x->unsafe == 1) { //read
-			m = collcommon_doread(x->x_common, x->x_s, x->x_canvas, 1);
-			if(m->m_flag)
-				coll_enqueue_threaded_msgs(x, m);
-            if(m->m_line > 0){
-                x->x_filebang = 1;
-            };
-			coll_child_done(x, m->m_line > 0);
-		}
-		else if(x->unsafe == 2) { //read
-			m = collcommon_doread(x->x_common, 0, x->x_canvas, 1);
-			if(m->m_flag)
-				coll_enqueue_threaded_msgs(x, m);
-            if(m->m_line > 0){
-                x->x_filebang = 1;
-            };
-			coll_child_done(x, m->m_line > 0);
-		}
-		else if(x->unsafe == 10) { // write
-			m = collcommon_dowrite(x->x_common, x->x_s, x->x_canvas, 1);
-			if(m->m_flag)
-				coll_enqueue_threaded_msgs(x, m);
-			coll_child_done(x, 0);
-		}
-		else if(x->unsafe == 11) { // write
-			m = collcommon_dowrite(x->x_common, 0, 0, 1);
-			if(m->m_flag)
-				coll_enqueue_threaded_msgs(x, m);
-			coll_child_done(x, 0);
-		};
-		if(m != NULL){
-			t_freebytes(m, sizeof(*m));
-			m = NULL;
-		}
-		if(x->unsafe != -1)
-            x->unsafe = 0;
-		pthread_mutex_unlock(&x->unsafe_mutex);
-	}
-	pthread_exit(0);
+    pthread_mutex_lock(&x->unsafe_mutex);
+    while(1){
+        for(j = x->x_jobs; j && j->j_done; j = j->j_next);
+        if(j){
+            pthread_mutex_unlock(&x->unsafe_mutex);
+            coll_fileio(j);
+            pthread_mutex_lock(&x->unsafe_mutex);
+            j->j_done = 1;
+#ifdef PDINSTANCE
+            pd_queue_mess(x->x_pdinstance, &x->x_obj.ob_pd, NULL, coll_threaded_done);
+#else
+            pd_queue_mess(pd_this, &x->x_obj.ob_pd, NULL, coll_threaded_done);
+#endif
+        }
+        else if(x->x_quit)
+            break;
+        else
+            pthread_cond_wait(&x->unsafe_cond, &x->unsafe_mutex);
+    }
+    pthread_mutex_unlock(&x->unsafe_mutex);
+    return(0);
 }
 
 static void coll_dothread(t_messcoll *x, int create){
     if(create){
-        x->unsafe = 0;
-        x->init = 0;
-        pthread_mutex_init(&x->unsafe_mutex, NULL);
-        pthread_cond_init(&x->unsafe_cond, NULL);
+        x->x_quit = 0;
         pthread_create(&x->unsafe_t, NULL, coll_threaded_fileio, x);
-        while(!x->init)
-            sched_yield();
     }
-    else{
-        x->unsafe = -1;
+    else{ // the worker quits once it has done all queued requests
         pthread_mutex_lock(&x->unsafe_mutex);
-		pthread_cond_signal(&x->unsafe_cond);
-		pthread_mutex_unlock(&x->unsafe_mutex);
-		pthread_join(x->unsafe_t, NULL);
-		pd_queue_cancel(&x->x_obj.ob_pd);
-		pthread_mutex_destroy(&x->unsafe_mutex);
-		pthread_cond_destroy(&x->unsafe_cond);
-		if(x->x_q)
-			coll_q_free(x);
-        x->unsafe = 0;
-    };
+        x->x_quit = 1;
+        pthread_cond_signal(&x->unsafe_cond);
+        pthread_mutex_unlock(&x->unsafe_mutex);
+        pthread_join(x->unsafe_t, NULL);
+    }
 }
 
 static void coll_threaded(t_messcoll *x, t_float f){
     int th = f == 0 ? 0 : 1;
-    if(th != x->x_threaded)
-        coll_dothread(x, th);
-    x->x_threaded = th;
+    if(th == x->x_threaded)
+        return;
+    coll_dothread(x, x->x_threaded = th);
+    if(!th) // apply finished requests before later ones run synchronously
+        coll_threaded_done(&x->x_obj.ob_pd, NULL);
 }
 
 static void coll_free(t_messcoll *x){
+    t_colljob *j;
+    for(t_collwatch *w = x->x_watch; w; w = w->previous)
+        w->owner = NULL;
     coll_hide(x);
 	if(x->x_threaded == 1)
         coll_dothread(x, 0);
+    pd_queue_cancel(&x->x_obj.ob_pd);
+    while((j = x->x_jobs)){
+        x->x_jobs = j->j_next;
+        coll_freejob(j);
+    }
+    pthread_mutex_destroy(&x->unsafe_mutex);
+    pthread_cond_destroy(&x->unsafe_cond);
     pd_unbind(&x->x_obj.ob_pd, x->x_bindsym);
     clock_free(x->x_clock);
     elsefile_free(x->x_filehandle);
@@ -1265,19 +1273,8 @@ static void coll_init(t_messcoll *x, t_symbol *name){
 
 static void *coll_new(t_symbol *s, int ac, t_atom *av){
     (void)s;
-    t_messcoll *x = (t_messcoll *)pd_new(messcoll_class);
     t_symbol *name = NULL, *file = NULL;
-    x->x_canvas = canvas_getcurrent();
-    char buf[MAXPDSTRING];
-    buf[MAXPDSTRING-1] = 0;
-    x->x_filearg = 0;
-    sprintf(buf, "#%lx", (long)x);
-    pd_bind(&x->x_obj.ob_pd, x->x_bindsym = gensym(buf));
-    outlet_new((t_object *)x, &s_);
-    x->x_keyout = outlet_new((t_object *)x, &s_);
-    x->x_info_out = outlet_new((t_object *)x, &s_bang);
-    x->x_filehandle = elsefile_new((t_pd *)x, coll_keephook, 0, 0, 0);
-    int keep = 0, threaded = 0, arg = 0;
+    int keep = 0, threaded = 0, arg = 0, filearg = 0;
     if(av->a_type == A_SYMBOL){
         while(ac){
             t_symbol * cursym = atom_getsymbol(av);
@@ -1291,7 +1288,7 @@ static void *coll_new(t_symbol *s, int ac, t_atom *av){
             }
             else if(file == NULL && arg == 1){
                 file = cursym;
-                x->x_filearg = 1;
+                filearg = 1;
                 if(keep){
                     keep = 0;
                     post("[messcoll]: file arg is given, so keep flag is ignored");
@@ -1302,19 +1299,29 @@ static void *coll_new(t_symbol *s, int ac, t_atom *av){
             ac--, av++;
         }
     }
+    t_messcoll *x = (t_messcoll *)pd_new(messcoll_class);
+    x->x_canvas = canvas_getcurrent();
+    char buf[MAXPDSTRING];
+    buf[MAXPDSTRING-1] = 0;
+    x->x_filearg = filearg;
+    sprintf(buf, "#%lx", (long)x);
+    pd_bind(&x->x_obj.ob_pd, x->x_bindsym = gensym(buf));
+    outlet_new((t_object *)x, &s_);
+    x->x_keyout = outlet_new((t_object *)x, &s_);
+    x->x_info_out = outlet_new((t_object *)x, &s_bang);
+    x->x_filehandle = elsefile_new((t_pd *)x, coll_keephook, 0, 0, 0);
     x->x_is_opened = 0;
     x->x_filebang = 0;
-	x->unsafe = 0;
-	x->init = 0;
 #ifdef PDINSTANCE
     x->x_pdinstance = pd_this;
 #endif
     x->x_clock = clock_new(x, (t_method)coll_tick);
+    pthread_mutex_init(&x->unsafe_mutex, NULL);
+    pthread_cond_init(&x->unsafe_cond, NULL);
 	coll_threaded(x, threaded);
     coll_init(x, name);
     if(file != NULL){ // look for text file
-        t_msg *msg = collcommon_doread(x->x_common, file, x->x_canvas, 0);
-        if(msg->m_line > 0){
+        if(collcommon_doread(x->x_common, file, x->x_canvas)){
             x->x_common->c_fileoninit = 1;
             x->x_filebang = 1;
             x->x_initread = 1;
@@ -1325,7 +1332,7 @@ static void *coll_new(t_symbol *s, int ac, t_atom *av){
     inlet_new(&x->x_obj, &x->x_obj.ob_pd, gensym("symbol"), gensym("name"));
     return(x);
 	errstate:
-		pd_error(x, "[messcoll]: improper args");
+		pd_error(NULL, "[messcoll]: improper args");
 		return(NULL);
 }
 

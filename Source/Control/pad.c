@@ -241,7 +241,7 @@ static void pad_getrect(t_gobj *z, t_glist *glist, int *xp1, int *yp1, int *xp2,
 
 static void pad_save(t_gobj *z, t_binbuf *b){
   t_pad *x = (t_pad *)z;
-  binbuf_addv(b, "ssiisii iii ii", gensym("#X"),gensym("obj"),
+  binbuf_addv(b, "ssiisiiiiiii", gensym("#X"),gensym("obj"),
     (int)x->x_obj.te_xpix, (int)x->x_obj.te_ypix,
     atom_getsymbol(binbuf_getvec(x->x_obj.te_binbuf)),
     x->x_w, x->x_h,
@@ -278,8 +278,9 @@ int shift, int alt, int dbl, int doit){
     if(doit){
         SETFLOAT(at, (float)doit);
         outlet_anything(x->x_obj.ob_outlet, gensym("click"), 1, at);
-        glist_grab(x->x_glist, &x->x_obj.te_g,
-            (t_glistmotionfn)pad_motion, 0, (float)xpix, (float)ypix);
+        if(glist_getcanvas(x->x_glist)->gl_editor) // the outlet may have closed the window
+            glist_grab(x->x_glist, &x->x_obj.te_g,
+                (t_glistmotionfn)pad_motion, 0, (float)xpix, (float)ypix);
     }
     else{
         SETFLOAT(at, (float)x->x_x);

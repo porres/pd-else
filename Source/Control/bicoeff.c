@@ -14,6 +14,7 @@
 #define BICOEFF_SELBDWIDTH 2
 #define HANDLE_SIZE        12
 #define BICOEFF_MINWIDTH   200
+#define BICOEFF_MAXWIDTH   32767
 #define BICOEFF_MINHEIGHT  100
 
 typedef struct _handle{
@@ -854,7 +855,7 @@ static void bicoeff_transparent(t_bicoeff *x, t_floatarg f){
 }
 
 static void bicoeff_dim(t_bicoeff *x, t_floatarg f1, t_floatarg f2){
-    int width = f1 < BICOEFF_MINWIDTH ? BICOEFF_MINWIDTH : (int)f1;
+    int width = f1 < BICOEFF_MINWIDTH ? BICOEFF_MINWIDTH : f1 > BICOEFF_MAXWIDTH ? BICOEFF_MAXWIDTH : (int)f1;
     int height = f2 < BICOEFF_MINHEIGHT ? BICOEFF_MINHEIGHT : (int)f2;
     if(x->x_width != width || x->x_height != height){
         x->x_width = width;
@@ -1015,7 +1016,7 @@ static void bicoeff_apply(t_bicoeff *x, t_symbol *s, int ac, t_atom *av){
     int theme = atom_getintarg(8, ac, av);
     int transp = atom_getintarg(9, ac, av);
 
-    int width = w < BICOEFF_MINWIDTH ? BICOEFF_MINWIDTH : w;
+    int width = w < BICOEFF_MINWIDTH ? BICOEFF_MINWIDTH : w > BICOEFF_MAXWIDTH ? BICOEFF_MAXWIDTH : w;
     int height = h < BICOEFF_MINHEIGHT ? BICOEFF_MINHEIGHT : h;
     int dimchanged = (width != x->x_width || height != x->x_height);
     int typechanged = (type != x->x_type);
@@ -1292,7 +1293,7 @@ static void *bicoeff_new(t_symbol *s, int ac, t_atom* av){
         }
         else goto errstate;
     }
-    x->x_width = width < BICOEFF_MINWIDTH ? BICOEFF_MINWIDTH : width;
+    x->x_width = width < BICOEFF_MINWIDTH ? BICOEFF_MINWIDTH : width > BICOEFF_MAXWIDTH ? BICOEFF_MAXWIDTH : width;
     x->x_height = height < BICOEFF_MINHEIGHT ? BICOEFF_MINHEIGHT : height;
     if(x->x_savestate){
         x->x_type = type;

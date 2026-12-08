@@ -550,8 +550,10 @@ struct _fluid_preset_zone_t
 };
 
 typedef struct _fluid_pending_zone_t {
-  fluid_list_t* gen;
-  fluid_list_t* mod;
+  SFGen* gen;
+  SFMod* mod;
+  int gen_count;
+  int mod_count;
   fluid_inst_t* inst;
   char sample_name[21];
 } fluid_pending_zone_t;

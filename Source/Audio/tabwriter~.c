@@ -76,16 +76,20 @@ static void tabwriter_rebuffer(t_tabwriter *x, int nch){
     buffer_setminsize(x->x_buffer, 2);
 }
 
+static void tabwriter_setnch(t_tabwriter *x, int nch){
+    x->x_ins = resizebytes(x->x_ins, x->x_numchans * sizeof(*x->x_ins), nch * sizeof(*x->x_ins));
+    x->x_numchans = nch;
+    if(x->x_buffer && x->x_buffer->c_numchans != nch)
+        tabwriter_rebuffer(x, nch);
+    canvas_update_dsp();
+}
+
 static void tabwriter_set(t_tabwriter *x, t_symbol *s){
     int bch;
     x->x_arrname = s;
     if(x->x_buffer == NULL){
-        int nch = x->x_numchans;
-        if(!tabwriter_getch(s, &bch))
-            nch = bch;
-        x->x_buffer = buffer_init((t_class *)x, s, nch, 0);
+        x->x_buffer = buffer_init((t_class *)x, s, x->x_numchans, 0);
         buffer_setminsize(x->x_buffer, 2);
-        x->x_numchans = nch;
     }
     else if(x->x_mc && !x->x_ch_explicit && !tabwriter_getch(s, &bch) && bch != x->x_buffer->c_numchans)
         tabwriter_rebuffer(x, bch); // channel count changed, rebuild buffer with new naming
@@ -99,10 +103,8 @@ static void tabwriter_set(t_tabwriter *x, t_symbol *s){
     pd_bind(&x->x_obj.ob_pd, x->x_bindname = gensym(buf));
     if(x->x_mc && !x->x_ch_explicit){ // re-check <arrayname>-vch binding
         int nch;
-        if(!tabwriter_getch(s, &nch) && nch != x->x_numchans){
-            x->x_numchans = nch;
-            canvas_update_dsp();
-        }
+        if(!tabwriter_getch(s, &nch) && nch != x->x_numchans)
+            tabwriter_setnch(x, nch);
     }
 }
 
@@ -147,15 +149,9 @@ static void tabwriter_sr(t_tabwriter *x, t_floatarg f){
 
 static void tabwriter_ch(t_tabwriter *x, t_floatarg f){
     if(x->x_mc){
-        int nch = f < 1 ? 1 : (int)f;
-        if(nch > BUFFER_MAXCHANS)
-            nch = BUFFER_MAXCHANS;
-        if(nch != x->x_numchans){
-            x->x_numchans = nch;
-            if(x->x_buffer && x->x_buffer->c_numchans != nch)
-                tabwriter_rebuffer(x, nch);
-            canvas_update_dsp();
-        }
+        int nch = !(f >= 1) ? 1 : f > BUFFER_MAXCHANS ? BUFFER_MAXCHANS : (int)f;
+        if(nch != x->x_numchans)
+            tabwriter_setnch(x, nch);
     }
 }
 

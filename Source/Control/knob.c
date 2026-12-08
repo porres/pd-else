@@ -25,6 +25,7 @@
 #define HALF_PI (M_PI / 2)
 #define MAX_NUMBOX_LEN  32
 #define MIN_SIZE        16
+#define MAX_TICKS       4096
 #define HANDLE_SIZE     12
 #define KNOB_SELBDWIDTH 2
 #define NAN_V           0x7FFFFFFFul
@@ -770,7 +771,8 @@ static void knob_draw_ticks(t_knob *x){
     pdgui_vmess(0, "crs", cv, "delete", x->x_tag_ticks);
     if(!x->x_steps || !x->x_ticks)
         return;
-    int divs = x->x_steps;
+    int steps = x->x_steps > MAX_TICKS ? MAX_TICKS : x->x_steps;
+    int divs = steps;
     if((divs > 1) && ((x->x_angle_range + 360) % 360 != 0)) // ????
         divs = divs - 1;
     float delta_w = x->x_angle_range / (float)divs;
@@ -801,8 +803,8 @@ static void knob_draw_ticks(t_knob *x){
             "-fill", fg,
             "-tags", 3, tags_ticks);
     }
-    else for(int t = 1; t <= x->x_steps; t++){
-        int thicker = (t == 1 || t == x->x_steps);
+    else for(int t = 1; t <= steps; t++){
+        int thicker = (t == 1 || t == steps);
         int width = (x->x_size / 40);
         if(width < 1)
             width = 1;
@@ -1427,6 +1429,7 @@ static void knob_range(t_knob *x, t_floatarg f1, t_floatarg f2){
         x->x_load = knob_clipfloat(x, x->x_load);
     }
     x->x_arcstart = knob_clipfloat(x, x->x_arcstart);
+    x->x_default = knob_clipfloat(x, x->x_default);
     if(x->x_lower == x->x_upper)
         x->x_fval = x->x_load = x->x_arcstart = x->x_lower;
     if(x->x_log){
@@ -2055,7 +2058,8 @@ static void knob_active(t_knob *x, t_floatarg f){
     knob_activecheck(x);
     if(x->x_clicked){
         knob_bang(x);
-        glist_grab(x->x_glist, &x->x_obj.te_g, 0, knob_key, 0, 0);
+        if(glist_getcanvas(x->x_glist)->gl_editor)
+            glist_grab(x->x_glist, &x->x_obj.te_g, 0, knob_key, 0, 0);
     }
     else
         x->x_typing = 0;
@@ -2148,7 +2152,8 @@ static int knob_click(t_gobj *z, struct _glist *glist, int xpix, int ypix, int s
             ym = ypix;
         }
         knob_bang(x);
-        glist_grab(glist, &x->x_obj.te_g, (t_glistmotionfn)(knob_motion), knob_key, xpix, ypix);
+        if(glist_getcanvas(glist)->gl_editor) // the outlet may have closed the window
+            glist_grab(glist, &x->x_obj.te_g, (t_glistmotionfn)(knob_motion), knob_key, xpix, ypix);
         return(1);
     }
     return(1);
