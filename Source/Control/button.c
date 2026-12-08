@@ -484,7 +484,7 @@ void button_mouse_leave(t_button *x){
 }
 
 void button_snd_config(t_button *x){
-    char namebuf[512];
+    char namebuf[MAXPDSTRING];
     snprintf(namebuf, sizeof(namebuf), "%s-hover", x->x_snd->s_name);
     x->x_snd_hover = gensym(namebuf);
 }
