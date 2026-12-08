@@ -45,6 +45,11 @@ typedef struct _coll_q{ // element in a linked list of stored messages waiting t
     char           *q_s;     // the string
 }t_messcoll_q;
 
+typedef struct _collwatch{ // owner is cleared if a notification to another [messcoll] frees it
+    struct _coll *owner;
+    struct _collwatch *previous;
+}t_collwatch;
+
 typedef struct _coll{
     t_object            x_obj;
 #ifdef PDINSTANCE
@@ -57,6 +62,7 @@ typedef struct _coll{
     t_outlet           *x_keyout;
     t_outlet           *x_info_out;
     t_symbol           *x_bindsym;
+    t_collwatch        *x_watch;
     int                 x_filearg;
     int                 x_is_opened;
     int                 x_threaded;
@@ -84,6 +90,19 @@ typedef struct _msg{
 static t_class *messcoll_class;
 static t_class *messcollcommon_class;
 static void collcommon_notify(t_messcollcommon *cc, t_symbol *s);
+
+static void coll_watch(t_messcoll *x, t_collwatch *watch){
+    watch->owner = x;
+    watch->previous = x->x_watch;
+    x->x_watch = watch;
+}
+
+static int coll_unwatch(t_collwatch *watch){
+    if(!watch->owner)
+        return 0;
+    watch->owner->x_watch = watch->previous;
+    return 1;
+}
 
 static int coll_inrange(t_float f){ // (int)f is undefined outside int, and for NaN
     return(f >= -2147483648. && f < 2147483648.);
@@ -1109,7 +1128,13 @@ static void coll_read(t_messcoll *x, t_symbol *s){
 				pthread_mutex_unlock(&x->unsafe_mutex);
 			}
 			else{
-				t_msg * msg = collcommon_doread(cc, s, x->x_canvas, 0);
+                t_collwatch watch;
+                coll_watch(x, &watch);
+                t_msg *msg = collcommon_doread(cc, s, x->x_canvas, 0);
+                if(!coll_unwatch(&watch)){
+                    freebytes(msg, sizeof(*msg));
+                    return;
+                }
                 if(msg->m_line > 0){
                     x->x_filebang = 1;
                     clock_delay(x->x_clock, 0);
@@ -1167,8 +1192,13 @@ static void coll_threaded_done(t_pd *obj, void *readdone){
     t_messcoll *x = (t_messcoll *)obj;
     if(!x)
         return;
-    if(readdone)
+    if(readdone){
+        t_collwatch watch;
+        coll_watch(x, &watch);
         collcommon_notify(x->x_common, gensym("doneread"));
+        if(!coll_unwatch(&watch))
+            return;
+    }
     coll_tick(x);
 }
 
@@ -1266,6 +1296,8 @@ static void coll_threaded(t_messcoll *x, t_float f){
 }
 
 static void coll_free(t_messcoll *x){
+    for(t_collwatch *w = x->x_watch; w; w = w->previous)
+        w->owner = NULL;
     coll_hide(x);
 	if(x->x_threaded == 1)
         coll_dothread(x, 0);
