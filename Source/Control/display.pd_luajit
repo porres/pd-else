@@ -5,21 +5,7 @@ local display = pd.Class:new():register("display")
 -- [display] shows every message it receives, so it must not answer to any
 -- message itself: the settings below are creation flags and properties only.
 
--- Width per character at the reference font size (Pd's default, 12).
--- The box is scaled from these when a custom font size is set.
-local CHAR_W        = 7
 local REF_FONT_SIZE = 12
-local REF_HEIGHT    = 19
-
-local function char_w(fs)
-    if fs <= 0 then return CHAR_W end
-    return math.max(1, math.floor(CHAR_W * fs / REF_FONT_SIZE + 0.5))
-end
-
-local function box_h(fs)
-    if fs <= 0 then return REF_HEIGHT end
-    return math.max(1, math.floor(REF_HEIGHT * fs / REF_FONT_SIZE + 0.5))
-end
 
 -- Text is UTF-8, so count and cut it by characters, not bytes: a character
 -- starts at every byte that isn't a continuation byte (128-191).
@@ -144,6 +130,7 @@ function display:initialize(sel, atoms)
 
     self.fontsize = math.max(0, math.min(128, math.floor(self.fontsize or 0)))
 
+    self:canvas():watch(self, pd.Canvas.font_size, "on_resize")
     self:update_size()
     return true
 end
@@ -157,14 +144,25 @@ function display:on_resize()
     self:repaint()
 end
 
+function display:font_size()
+    return self.fontsize > 0 and self.fontsize or self:canvas():font_size()
+end
+
+-- horizontal and vertical padding around the text
+function display:padding()
+    local pad = math.max(1, math.floor(4 * self:font_size() / REF_FONT_SIZE + 0.5))
+    return pad, math.floor(pad / 2)
+end
+
+function display:char_w()
+    return (pd.text_bounds(self:font_size(), "0"))
+end
+
 function display:update_size()
-    local cw = char_w(self.fontsize)
-    local h  = box_h(self.fontsize)
-    if self.fixed_chars > 0 then
-        self:set_size(self.fixed_chars * cw + 8, h)
-    else
-        self:set_size(math.max(1, ulen(self.message)) * cw + 8, h)
-    end
+    local padx, pady = self:padding()
+    local tw, th = pd.text_bounds(self:font_size(), self.message)
+    if self.fixed_chars > 0 then tw = self.fixed_chars * self:char_w() end
+    self:set_size(math.max(math.ceil(tw), self:char_w()) + 2 * padx, math.ceil(th) + 2 * pady)
 end
 
 local function fmt(a)
@@ -207,7 +205,7 @@ function display:draw_pending()
     self.pending = nil
 
     if self.fixed_chars > 0 then
-        local max_chars = math.floor((select(1, self:get_size()) - 8) / char_w(self.fontsize))
+        local max_chars = math.floor((select(1, self:get_size()) - 2 * self:padding()) / self:char_w())
         if ulen(msg) > max_chars then msg = usub(msg, max_chars - 1) .. "…" end
     end
 
@@ -255,13 +253,6 @@ function display:paint(g)
 
     g:set_color(fg[1], fg[2], fg[3])
 
-    local pad = self.fontsize > 0
-        and math.max(1, math.floor(4 * self.fontsize / REF_FONT_SIZE + 0.5))
-        or 4
-
-    if self.fontsize > 0 then
-        g:draw_text(self.message, pad, pad, w, self.fontsize)
-    else
-        g:draw_text(self.message, pad, pad, w)
-    end
+    local padx, pady = self:padding()
+    g:draw_text(self.message, padx, pady, w, self:font_size())
 end
