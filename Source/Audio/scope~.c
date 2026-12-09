@@ -21,8 +21,9 @@
 #define SCOPE_MAXLINEWIDTH  4
 #define SCOPE_SELBDWIDTH    2
 #define HANDLE_SIZE         12
-#define SCOPE_GUICHUNK      128 // performance-related hacks, LATER investigate
 #define SCOPE_AUTOSIZE      512 // analysis window of the auto mode
+#define SCOPE_HEADROOM      1.4 // auto Y room for the range labels
+#define SCOPE_LEVELS        5   // auto mode windows of 1, 4, 16, 64 and 256 samples per point
 
 typedef struct _edit_proxy{
     t_object        p_obj;
@@ -55,7 +56,9 @@ typedef struct _scope{
     int             x_period;
     int             x_bufphase, x_precount, x_phase;
     int             x_xymode, x_frozen, x_retrigger;
-    int             x_auto, x_decim;
+    int             x_autox, x_autoy, x_autowait;
+    float           x_xmult, x_ymult;
+    double          x_xmid, x_xspan, x_ymid, x_yspan;
     int             x_edit;
     int             x_theme;
     int             x_transparent;
@@ -71,6 +74,8 @@ typedef struct _scope{
     t_pd           *x_handle;
     char            x_tag_all[32], x_tag_bg[32], x_tag_fg[32], x_tag_gr[32], x_tag_freq[32];
     char            x_tag_inlets[32], x_tag_in1[32], x_tag_in2[32];
+    unsigned        x_count;
+    float           x_level[SCOPE_LEVELS][SCOPE_AUTOSIZE];
 }t_scope;
 
 typedef struct _handle{
@@ -142,24 +147,37 @@ static t_symbol *scope_get_gg(t_scope *x){
     return(x->x_gg);
 }
 
-static int scope_isauto(t_scope *x){ // X-Y mode ignores auto
-    return(x->x_auto && (x->x_xymode == 1 || x->x_xymode == 2));
+static int scope_isauto(t_scope *x){ // X-Y mode fits the range instead
+    return(x->x_autox && (x->x_xymode == 1 || x->x_xymode == 2));
 }
 
 // ----------------- DRAW ----------------------------------------------------------------
-static void scope_draw_freq(t_scope *x, t_canvas *cv, int x1, int y2){
+static int scope_decimals(double v){ // two significant digits
+    int d = v == 0 ? 0 : 1 - (int)floor(log10(fabs(v)));
+    return(d < 0 ? 0 : d > 6 ? 6 : d);
+}
+
+static void scope_draw_labels(t_scope *x, t_canvas *cv, int x1, int y1, int x2, int y2){
     pdgui_vmess(0, "crs", cv, "delete", x->x_tag_freq);
-    if(!scope_isauto(x) || x->x_freq <= 0)
-        return;
-    char text[32];
-    snprintf(text, sizeof(text), "%.*f Hz", x->x_freq < 1000 ? 1 : 0, x->x_freq);
+    char text[3][32] = {"", "", ""}, *anchor[3] = {"sw", "ne", "se"};
+    int pos[3][2] = {{x1 + 4, y2 - 2}, {x2 - 4, y1 + 2}, {x2 - 4, y2 - 2}};
+    if(scope_isauto(x) && x->x_freq > 0)
+        snprintf(text[0], 32, "%.*f Hz", x->x_freq < 1000 ? 1 : 0, x->x_freq);
+    if(x->x_autoy && (x->x_xymode == 1 || x->x_xymode == 3)){
+        double half = x->x_yspan / (2 * x->x_ymult * SCOPE_HEADROOM); // the trace's own range
+        double top = x->x_ymid + half, bottom = x->x_ymid - half;
+        snprintf(text[1], 32, "%.*f", scope_decimals(top), top);
+        snprintf(text[2], 32, "%.*f", scope_decimals(bottom), bottom);
+    }
     t_atom font[2];
     SETSYMBOL(font, gensym(sys_font));
     SETFLOAT(font+1, -10);
     char *tags[] = {x->x_tag_freq, x->x_tag_all};
-    pdgui_vmess(0, "crr ii rs rs rA rs rS", cv, "create", "text", x1 + 4, y2 - 2,
-        "-text", text, "-anchor", "sw", "-font", 2, font,
-        "-fill", scope_get_fg(x)->s_name, "-tags", 2, tags);
+    for(int i = 0; i < 3; i++)
+        if(text[i][0])
+            pdgui_vmess(0, "crr ii rs rs rA rs rS", cv, "create", "text", pos[i][0], pos[i][1],
+                "-text", text[i], "-anchor", anchor[i], "-font", 2, font,
+                "-fill", scope_get_fg(x)->s_name, "-tags", 2, tags);
 }
 
 static void scope_draw_handle(t_scope *x, int state){
@@ -205,60 +223,55 @@ static void scope_draw_handle(t_scope *x, int state){
     }
 }
 
-static void scope_drawfg(t_scope *x, t_canvas *cv, int x1, int y1, int x2, int y2){
-    float dx, dy, xx = 0, yy = 0, oldx, oldy, sc, xsc, ysc;
-    float *xbp = x->x_xbuflast, *ybp = x->x_ybuflast;
-    int bufsize = x->x_lastbufsize;
-    if(x->x_xymode == 1){
-        dx = (float)(x2 - x1) / (float)bufsize;
-        oldx = x1;
-        sc = ((float)x->x_height - 2.) / (float)(x->x_max - x->x_min);
+// A fitted axis is centred on the trace. It widens at once and narrows over about a second
+static void scope_fit_axis(t_scope *x, const float *v, int fit, double mult, double k, double *mid, double *span){
+    double lo = x->x_min, hi = x->x_max, vlo = INFINITY, vhi = -INFINITY;
+    for(int i = 0; fit && i < x->x_lastbufsize; i++)
+        if(isfinite(v[i]))
+            vlo = fmin(vlo, v[i]), vhi = fmax(vhi, v[i]);
+    if(vlo <= vhi){ // a constant keeps the manual span
+        double c = (vlo + vhi) / 2, h = (vhi > vlo ? vhi - vlo : hi - lo) * mult / 2;
+        double plo = *mid - *span / 2, phi = *mid + *span / 2;
+        lo = c - h < plo ? c - h : plo + (c - h - plo) * k;
+        hi = c + h > phi ? c + h : phi + (c + h - phi) * k;
     }
-    else if(x->x_xymode == 2){
-        dy = (float)(y2 - y1) / (float)bufsize;
-        oldy = y1;
-        sc = ((float)x->x_width - 2.) / (float)(x->x_max - x->x_min);
-    }
-    else if(x->x_xymode == 3){
-        xsc = ((float)x->x_width - 2.) / (float)(x->x_max - x->x_min);
-        ysc = ((float)x->x_height - 2.) / (float)(x->x_max - x->x_min);
-    }
-    char chunk[32 * SCOPE_MAXBUFSIZE], *chunkp = chunk;
-    chunk[0] = 0;
-    for(int i = 0; i < bufsize; i++){
-        if(x->x_xymode == 1){
-            xx = oldx;
-            yy = (y2 - 1) - sc * (*xbp++ - x->x_min);
-            if(yy > y2)
-                yy = y2;
-            else if(yy < y1)
-                yy = y1;
-            oldx += dx;
+    *mid = (lo + hi) / 2, *span = hi - lo;
+}
+
+// 'seconds' since the last update, INFINITY to fit at once
+static void scope_update_ranges(t_scope *x, double seconds){
+    double k = 1 - exp(-seconds / 0.4);
+    scope_fit_axis(x, x->x_xbuflast, x->x_autox && x->x_xymode == 3, x->x_xmult, k, &x->x_xmid, &x->x_xspan);
+    const float *amplitude = x->x_xymode == 1 ? x->x_xbuflast : x->x_ybuflast;
+    scope_fit_axis(x, amplitude, x->x_autoy, x->x_ymult * SCOPE_HEADROOM, k, &x->x_ymid, &x->x_yspan);
+}
+
+static void scope_trace_coords(t_scope *x, char *chunk, int x1, int y1, int x2, int y2){
+    char *next = chunk;
+    *next = 0;
+    int size = x->x_lastbufsize;
+    for(int i = 0; i < size; i++){
+        double t = (double)i / size;
+        double px, py;
+        if(x->x_xymode == 3){
+            px = x1 + (0.5 + (x->x_xbuflast[i] - x->x_xmid) / x->x_xspan) * (x->x_width - 2);
+            py = y2 - (0.5 + (x->x_ybuflast[i] - x->x_ymid) / x->x_yspan) * (x->x_height - 2);
         }
         else if(x->x_xymode == 2){
-            yy = oldy;
-            xx = (x2 - 1) - sc * (*ybp++ - x->x_min);
-            if(xx > x2)
-                xx = x2;
-            else if(xx < x1)
-                xx = x1;
-            oldy += dy;
+            px = x2 - 1 - (0.5 + (x->x_ybuflast[i] - x->x_ymid) / x->x_yspan) * (x->x_width - 2);
+            py = y1 + t * (y2 - y1);
         }
-        else if(x->x_xymode == 3){
-            xx = x1 + xsc * (*xbp++ - x->x_min);
-            yy = y2 - ysc * (*ybp++ - x->x_min);
-            if(xx > x2)
-                xx = x2;
-            else if(xx < x1)
-                xx = x1;
-            if(yy > y2)
-                yy = y2;
-            else if(yy < y1)
-                yy = y1;
+        else{
+            px = x1 + t * (x2 - x1);
+            py = y2 - 1 - (0.5 + (x->x_xbuflast[i] - x->x_ymid) / x->x_yspan) * (x->x_height - 2);
         }
-        sprintf(chunkp, "%d %d ", (int)xx, (int)yy);
-        chunkp += strlen(chunkp);
+        next += sprintf(next, "%d %d ", (int)fmax(x1, fmin(x2, px)), (int)fmax(y1, fmin(y2, py)));
     }
+}
+
+static void scope_drawfg(t_scope *x, t_canvas *cv, int x1, int y1, int x2, int y2){
+    char chunk[32 * SCOPE_MAXBUFSIZE];
+    scope_trace_coords(x, chunk, x1, y1, x2, y2);
     char *tags[] = {x->x_tag_fg, x->x_tag_all};
     pdgui_vmess(0, "crr r rs ri rS", cv, "create", "line", chunk,
         "-fill", scope_get_fg(x)->s_name, "-width", x->x_linewidth, "-tags", 2, tags);
@@ -326,106 +339,17 @@ static void scope_draw(t_scope *x, t_canvas *cv){
     scope_draw_grid(x, cv, x1, y1, x2, y2);
     if(x->x_xymode)
         scope_drawfg(x, cv, x1, y1, x2, y2);
-    scope_draw_freq(x, cv, x1, y2);
+    scope_draw_labels(x, cv, x1, y1, x2, y2);
     scope_draw_inlets(x);
 }
 
 static void scope_redraw(t_scope *x, t_canvas *cv){
-    char chunk[32 * SCOPE_MAXBUFSIZE];  // LATER estimate
-    char *chunkp = chunk;
-    int bufsize, nleft = bufsize = x->x_lastbufsize, x1, y1, x2, y2, xymode = x->x_xymode;
+    char chunk[32 * SCOPE_MAXBUFSIZE];
+    int x1, y1, x2, y2;
     scope_getrect((t_gobj *)x, x->x_glist, &x1, &y1, &x2, &y2);
-    float dx, dy, xx, yy, oldx, oldy, sc, xsc, ysc;
-    float *xbp = x->x_xbuflast, *ybp = x->x_ybuflast;
-    if(xymode == 1){
-        dx = (float)(x2 - x1) / (float)bufsize;
-        oldx = x1;
-        sc = ((float)x->x_height - 2.) / (float)(x->x_max - x->x_min);
-    }
-    else if(xymode == 2){
-        dy = (float)(y2 - y1) / (float)bufsize;
-        oldy = y1;
-        sc = ((float)x->x_width - 2.) / (float)(x->x_max - x->x_min);
-    }
-    else if(xymode == 3){
-        xsc = ((float)x->x_width - 2.) / (float)(x->x_max - x->x_min);
-        ysc = ((float)x->x_height - 2.) / (float)(x->x_max - x->x_min);
-    }
-    chunk[0] = 0; // all points are collected and sent in a single message
-    while(nleft > SCOPE_GUICHUNK){
-        int i = SCOPE_GUICHUNK;
-        while(i--){
-            if(xymode == 1){
-                xx = oldx;
-                yy = (y2 - 1) - sc * (*xbp++ - x->x_min);
-                if(yy > y2)
-                    yy = y2;
-                else if(yy < y1)
-                    yy = y1;
-                oldx += dx;
-            }
-            else if(xymode == 2){
-                yy = oldy;
-                xx = (x2 - 1) - sc * (*ybp++ - x->x_min);
-                if(xx > x2)
-                    xx = x2;
-                else if(xx < x1)
-                    xx = x1;
-                oldy += dy;
-            }
-            else if(xymode == 3){
-                xx = x1 + xsc * (*xbp++ - x->x_min);
-                yy = y2 - ysc * (*ybp++ - x->x_min);
-                if(xx > x2)
-                    xx = x2;
-                else if(xx < x1)
-                    xx = x1;
-                if(yy > y2)
-                    yy = y2;
-                else if(yy < y1)
-                    yy = y1;
-            }
-            sprintf(chunkp, "%d %d ", (int)xx, (int)yy);
-            chunkp += strlen(chunkp);
-        }
-        nleft -= SCOPE_GUICHUNK;
-    }
-    while(nleft--){
-        if(xymode == 1){
-            xx = oldx;
-            yy = (y2 - 1) - sc * (*xbp++ - x->x_min);
-            if(yy > y2)
-                yy = y2;
-            else if(yy < y1)
-                yy = y1;
-            oldx += dx;
-        }
-        else if(xymode == 2){
-            yy = oldy;
-            xx = (x2 - 1) - sc * (*ybp++ - x->x_min);
-            if(xx > x2)
-                xx = x2;
-            else if(xx < x1)
-                xx = x1;
-            oldy += dy;
-        }
-        else if(xymode == 3){
-            xx = x1 + xsc * (*xbp++ - x->x_min);
-            yy = y2 - ysc * (*ybp++ - x->x_min);
-            if(xx > x2)
-                xx = x2;
-            else if(xx < x1)
-                xx = x1;
-            if(yy > y2)
-                yy = y2;
-            else if(yy < y1)
-                yy = y1;
-        }
-        sprintf(chunkp, "%d %d ", (int)xx, (int)yy);
-        chunkp += strlen(chunkp);
-    }
+    scope_trace_coords(x, chunk, x1, y1, x2, y2);
     pdgui_vmess(0, "crs r", cv, "coords", x->x_tag_fg, chunk);
-    scope_draw_freq(x, cv, x1, y2);
+    scope_draw_labels(x, cv, x1, y1, x2, y2);
 }
 
 //------------------ WIDGET -----------------------------------------------------------------
@@ -580,6 +504,12 @@ static void scope_list(t_scope *x, t_symbol *s, int ac, t_atom *av){
     }
 }
 
+static void scope_refit(t_scope *x){
+    scope_update_ranges(x, INFINITY);
+    if(x->x_xymode && glist_isvisible(x->x_glist) && gobj_shouldvis((t_gobj *)x, x->x_glist))
+        scope_redraw(x, glist_getcanvas(x->x_glist));
+}
+
 static void scope_range(t_scope *x, t_floatarg f1, t_floatarg f2){
     float min = f1, max = f2;
     if(min == max)
@@ -588,8 +518,10 @@ static void scope_range(t_scope *x, t_floatarg f1, t_floatarg f2){
         max = f1;
         min = f2;
     }
-    if(x->x_min != min || x->x_max != max)
+    if(x->x_min != min || x->x_max != max){
         x->x_min = min, x->x_max = max;
+        scope_refit(x);
+    }
 }
 
 static void scope_delay(t_scope *x, t_floatarg f){
@@ -612,16 +544,41 @@ static void scope_triglevel(t_scope *x, t_floatarg f){
         x->x_triglevel = f;
 }
 
-static void scope_auto(t_scope *x, t_floatarg f){
-    int on = (int)(f != 0);
-    if(x->x_auto == on)
-        return;
-    x->x_auto = on;
+static void scope_reset_auto(t_scope *x){
+    memset(x->x_level, 0, sizeof(x->x_level));
+    x->x_count = x->x_autowait = 0;
     x->x_phase = x->x_bufphase = x->x_precount = 0;
     x->x_currx = x->x_freq = 0;
-    x->x_decim = 1;
-    if(glist_isvisible(x->x_glist) && gobj_shouldvis((t_gobj *)x, x->x_glist))
-        pdgui_vmess(0, "crs", glist_getcanvas(x->x_glist), "delete", x->x_tag_freq);
+}
+
+static void scope_autox(t_scope *x, t_floatarg f){
+    int on = (int)(f != 0);
+    if(x->x_autox == on)
+        return;
+    x->x_autox = on;
+    scope_reset_auto(x);
+    scope_refit(x);
+}
+
+static void scope_autoy(t_scope *x, t_floatarg f){
+    if(x->x_autoy != (f != 0)){
+        x->x_autoy = (f != 0);
+        scope_refit(x);
+    }
+}
+
+static void scope_xmult(t_scope *x, t_floatarg f){
+    if(isfinite(f) && f > 0 && x->x_xmult != f){
+        x->x_xmult = f;
+        scope_refit(x);
+    }
+}
+
+static void scope_ymult(t_scope *x, t_floatarg f){
+    if(isfinite(f) && f > 0 && x->x_ymult != f){
+        x->x_ymult = f;
+        scope_refit(x);
+    }
 }
 
 static void scope_linewidth(t_scope *x, t_floatarg f){
@@ -918,7 +875,7 @@ static float scope_findperiod(float *buf){
     float period = 0, refined = 0;
     for(int i = 0; i < npeaks; i++){
         int p = peaks[i];
-        if(nsdf[p] < 0.9 * highest)
+        if(nsdf[p] < 0.85 * highest)
             continue;
         float a = nsdf[p - 1], b = nsdf[p], c = nsdf[p + 1], d = a - 2 * b + c;
         float lag = p + (d < 0 ? 0.5 * (a - c) / d : 0); // top of a parabola
@@ -931,69 +888,88 @@ static float scope_findperiod(float *buf){
     return(refined);
 }
 
-// Shows two periods of the window (one if two don't fit), from a rising zero crossing of the fundamental
-static void scope_auto_frame(t_scope *x, float *buf){
-    int n = SCOPE_AUTOSIZE, size = x->x_bufsize, decim, maxdecim = x->x_ksr * 1000 / n;
-    float mean = 0, power = 0, start = 0, span = n - 1;
-    for(int i = 0; i < n; i++)
-        mean += buf[i];
-    mean /= n;
-    for(int i = 0; i < n; i++){
-        buf[i] -= mean;
+// Latest SCOPE_AUTOSIZE points of a level without their mean. Returns their power
+static float scope_level(t_scope *x, int k, float *buf, float *mean){
+    unsigned pos = (x->x_count >> 2 * k) + 1;
+    float power = 0;
+    *mean = 0;
+    for(int i = 0; i < SCOPE_AUTOSIZE; i++)
+        *mean += buf[i] = x->x_level[k][(pos + i) % SCOPE_AUTOSIZE];
+    *mean /= SCOPE_AUTOSIZE;
+    for(int i = 0; i < SCOPE_AUTOSIZE; i++){
+        buf[i] -= *mean;
         power += buf[i] * buf[i];
     }
-    int silent = power < n * 1e-8;
-    float period = silent ? 0 : scope_findperiod(buf);
-    if(period > 0){
-        float re = 0, im = 0, w = 2 * M_PI / period;
-        for(int i = 0, len = period * (int)(n / period); i < len; i++){
-            re += buf[i] * cosf(w * i);
-            im += buf[i] * sinf(w * i);
-        }
-        start = -atan2f(re, im) / w;
-        if(start < 0)
-            start += period;
-        span = 3 * period < n - 1 ? 2 * period : period;
-        x->x_freq = x->x_ksr * 1000 / (period * x->x_decim);
-        decim = period * x->x_decim / 64; // aim for 64 to 128 points per period
+    return(power);
+}
+
+// Shows two periods (times xmult) up to the latest rising zero crossing of the fundamental
+static void scope_auto_frame(t_scope *x){
+    int n = SCOPE_AUTOSIZE, size = x->x_bufsize, k;
+    float buf[SCOPE_AUTOSIZE], power[SCOPE_LEVELS], mean, period = 0, cycles = 2 * x->x_xmult;
+    for(k = 0; k < SCOPE_LEVELS; k++)
+        power[k] = scope_level(x, k, buf, &mean);
+    // The finest level with a period, skipping windows too short to hold most of the signal
+    for(k = 0; k < SCOPE_LEVELS && power[0] >= n * 1e-8; k++){
+        if(k < SCOPE_LEVELS - 1 && power[k] < 0.25 * power[k + 1])
+            continue;
+        scope_level(x, k, buf, &mean);
+        if((period = scope_findperiod(buf)) > 0)
+            break;
     }
-    else{ // try lower frequencies, start over after the lowest or in silence
-        x->x_freq = 0;
-        decim = silent || x->x_decim >= maxdecim ? 1 : x->x_decim * 8;
+    if(period <= 0){ // the normal capture takes over
+        if(x->x_freq > 0)
+            x->x_freq = 0, clock_delay(x->x_clock, 0);
+        return;
     }
-    x->x_decim = decim < 1 ? 1 : decim > maxdecim ? maxdecim : decim; // windows of up to a second
+    // A coarser level that keeps the power (no content near its Nyquist) may resolve a longer period
+    while(k < SCOPE_LEVELS - 1 && power[k + 1] >= 0.9 * power[k]){
+        scope_level(x, k + 1, buf, &mean);
+        float coarse = scope_findperiod(buf);
+        if(coarse < 16 || coarse * 4 < 1.5 * period)
+            break;
+        period = coarse, k++;
+    }
+    x->x_freq = x->x_ksr * 1000 / (period * (1 << 2 * k));
+    while((cycles + 1) * period > n - 1 && k < SCOPE_LEVELS - 1) // coarser until the sweep fits
+        period /= 4, k++;
+    scope_level(x, k, buf, &mean);
+    float re = 0, im = 0, w = 2 * M_PI / period;
+    for(int i = 0, len = period * (int)(n / period); i < len; i++){
+        re += buf[i] * cosf(w * i);
+        im += buf[i] * sinf(w * i);
+    }
+    float span = fminf(cycles * period, n - 1), start = -atan2f(re, im) / w;
+    start = fmaxf(0, start + period * floorf((n - 1 - span - start) / period));
     float *out = x->x_xymode == 1 ? x->x_xbuflast : x->x_ybuflast;
     for(int i = 0; i < size; i++){
-        float pos = start + span * i / size;
+        float pos = start + span * i / (size - 1);
         int j = pos < n - 2 ? (int)pos : n - 2;
         out[i] = buf[j] + (buf[j + 1] - buf[j]) * (pos - j) + mean;
     }
     x->x_lastbufsize = size;
+    scope_update_ranges(x, x->x_autowait / (x->x_ksr * 1000));
     clock_delay(x->x_clock, 0);
 }
 
-// Fills the analysis window with averages of 'x_decim' samples
+// Each level keeps averages of 4 points of the one below, analysed up to 25 times per second
 static void scope_auto_perform(t_scope *x, t_float *in, int n){
-    if(x->x_precount > 0){ // wait out the rate, then start a new window
-        if(x->x_precount >= n){
-            x->x_precount -= n;
-            return;
-        }
-        in += x->x_precount, n -= x->x_precount;
-        x->x_precount = x->x_bufphase = x->x_phase = 0;
-        x->x_currx = 0;
-    }
-    float *buf = x->x_xymode == 1 ? x->x_xbuffer : x->x_ybuffer;
+    int wait = (x->x_delay > 40 ? x->x_delay : 40) * x->x_ksr;
     while(n--){
-        t_float f = *in++;
-        x->x_currx += f == f ? f : 0;
-        if(++x->x_phase >= x->x_decim){
-            buf[x->x_bufphase] = x->x_currx / x->x_phase;
-            x->x_currx = x->x_phase = 0;
-            if(++x->x_bufphase >= SCOPE_AUTOSIZE){
-                x->x_bufphase = 0;
-                scope_auto_frame(x, buf);
-            }
+        float f = isfinite(*in) ? *in : 0;
+        in++;
+        unsigned c = ++x->x_count;
+        for(int k = 0; k < SCOPE_LEVELS; k++, c >>= 2){
+            float *level = x->x_level[k];
+            level[c % SCOPE_AUTOSIZE] = f;
+            if(c % 4)
+                break;
+            f = (level[c % SCOPE_AUTOSIZE] + level[(c - 1) % SCOPE_AUTOSIZE]
+                + level[(c - 2) % SCOPE_AUTOSIZE] + level[(c - 3) % SCOPE_AUTOSIZE]) / 4;
+        }
+        if(++x->x_autowait >= wait){
+            scope_auto_frame(x);
+            x->x_autowait = 0;
         }
     }
 }
@@ -1007,18 +983,20 @@ static t_int *scope_perform(t_int *w){
         return(w+6);
     }
     if(!glist_isvisible(x->x_glist) || !gobj_shouldvis((t_gobj *)x, x->x_glist)){
-        if(scope_isauto(x)){ // start a fresh analysis window when visible again
-            x->x_phase = x->x_bufphase = x->x_precount = 0;
-            x->x_currx = x->x_freq = 0;
-            x->x_decim = 1;
-        }
+        if(x->x_count) // start fresh when visible again
+            scope_reset_auto(x);
         return(w+6);
     }
     if(x->x_frozen)
         return(w+6);
     if(scope_isauto(x)){
+        float previous = x->x_freq;
         scope_auto_perform(x, x->x_xymode == 1 ? in1 : in2, nblock);
-        return(w+6);
+        if(x->x_freq > 0)
+            return(w+6);
+        if(previous > 0)
+            x->x_phase = x->x_bufphase = x->x_precount = x->x_retrigger = 0;
+        // no pitch: the normal capture below takes over
     }
     int bufphase = x->x_bufphase;
     int bufsize = x->x_bufsize;
@@ -1149,6 +1127,7 @@ static t_int *scope_perform(t_int *w){
                         x->x_lastbufsize = bufsize;
                         memcpy(x->x_xbuflast, x->x_xbuffer, bufsize * sizeof(*x->x_xbuffer));
                         memcpy(x->x_ybuflast, x->x_ybuffer, bufsize * sizeof(*x->x_ybuffer));
+                        scope_update_ranges(x, bufsize * x->x_period / (x->x_ksr * 1000));
                         x->x_retrigger = (x->x_trigmode != 0);
                         x->x_trigx = x->x_triglevel;
                         clock_delay(x->x_clock, 0);
@@ -1177,7 +1156,8 @@ static void scope_dsp(t_scope *x, t_signal **sp){
         x->x_xymode = xymode;
         memset(x->x_xbuflast, 0, sizeof(x->x_xbuflast));
         memset(x->x_ybuflast, 0, sizeof(x->x_ybuflast));
-        x->x_freq = 0, x->x_decim = 1;
+        scope_reset_auto(x);
+        scope_update_ranges(x, INFINITY);
         if(glist_isvisible(x->x_glist) && gobj_shouldvis((t_gobj *)x, x->x_glist)){
             t_canvas *cv = glist_getcanvas(x->x_glist);
             int x1, y1, x2, y2;
@@ -1185,7 +1165,7 @@ static void scope_dsp(t_scope *x, t_signal **sp){
             pdgui_vmess(0, "crs", cv, "delete", x->x_tag_fg);
             if(x->x_xymode)
                 scope_drawfg(x, cv, x1, y1, x2, y2);
-            scope_draw_freq(x, cv, x1, y2);
+            scope_draw_labels(x, cv, x1, y1, x2, y2);
         }
         x->x_precount = x->x_phase = x->x_bufphase = 0;
     }
@@ -1195,10 +1175,8 @@ static void scope_dsp(t_scope *x, t_signal **sp){
 static void scope_tick(t_scope *x){
     if(glist_isvisible(x->x_glist)  && gobj_shouldvis((t_gobj *)x, x->x_glist) && x->x_xymode)
         scope_redraw(x, glist_getcanvas(x->x_glist));
-    x->x_precount = (int)(x->x_delay * x->x_ksr);
-    int hold = (int)(40 * x->x_ksr) - SCOPE_AUTOSIZE * x->x_decim; // auto shows up to 25 frames per second
-    if(scope_isauto(x) && x->x_precount < hold)
-        x->x_precount = hold;
+    if(!scope_isauto(x) || !x->x_freq)
+        x->x_precount = (int)(x->x_delay * x->x_ksr);
 }
 
 static void scope_get_rcv(t_scope* x){
@@ -1221,7 +1199,7 @@ static void scope_get_rcv(t_scope* x){
                 }
             }
             else{ // we got no flags, let's search for argument
-                int arg_n = 22; // receive argument number
+                int arg_n = n_args > 12 && binbuf_getvec(bb)[12].a_type == A_SYMBOL ? 16 : 22; // symbol or RGB colours
                 if(n_args >= arg_n){ // we have it, get it
                     atom_string(binbuf_getvec(bb) + arg_n, buf, 128);
                     x->x_rcv_raw = gensym(buf);
@@ -1237,11 +1215,11 @@ static void scope_save(t_gobj *z, t_binbuf *b){
     t_scope *x = (t_scope *)z;
     t_text *t = (t_text *)x;
     scope_get_rcv(x);
-    binbuf_addv(b, "ssiisiiiiiffiiifsssisiiii;", gensym("#X"), gensym("obj"), (int)t->te_xpix,
+    binbuf_addv(b, "ssiisiiiiiffiiifsssisiiiiiff;", gensym("#X"), gensym("obj"), (int)t->te_xpix,
         (int)t->te_ypix, atom_getsymbol(binbuf_getvec(t->te_binbuf)), x->x_width,
         x->x_height, x->x_period, 3, x->x_bufsize, x->x_min, x->x_max, x->x_delay,
         0, x->x_trigmode, x->x_triglevel, x->x_fg, x->x_bg, x->x_gg, 0, x->x_rcv_raw,
-        x->x_theme, x->x_transparent, x->x_linewidth, x->x_auto);
+        x->x_theme, x->x_transparent, x->x_linewidth, x->x_autox, x->x_autoy, x->x_xmult, x->x_ymult);
 }
 
 static void scope_properties(t_gobj *z, t_glist *owner){
@@ -1255,7 +1233,7 @@ static void scope_properties(t_gobj *z, t_glist *owner){
     char pd_fg[32];
     snprintf(pd_fg, sizeof(pd_fg), "#%06X", THISGUI->i_gopcolor);
     pdgui_stub_vnew(&x->x_obj.ob_pd, "::dialog_scope::pdtk_scope_dialog", x,
-        "iiii ff ii s i f iiiiiiiii ssssss iii",
+        "iiii ff ii s i f iiiiiiiii ssssss iiiiff",
         x->x_width, x->x_height,                      // iiii
         x->x_period, x->x_bufsize,                    // ff
         x->x_min, x->x_max,                           // ii
@@ -1270,7 +1248,7 @@ static void scope_properties(t_gobj *z, t_glist *owner){
         SCOPE_MINLINEWIDTH, SCOPE_MAXLINEWIDTH,       // ssssss
         x->x_bg->s_name, x->x_gg->s_name, x->x_fg->s_name,
         pd_bg, pd_grid, pd_fg,                        // iii
-        x->x_theme, x->x_transparent, x->x_auto);
+        x->x_theme, x->x_transparent, x->x_autox, x->x_autoy, x->x_xmult, x->x_ymult);
 }
 
 static int scope_getcolorarg(int index, int ac, t_atom *av){
@@ -1284,7 +1262,7 @@ static int scope_getcolorarg(int index, int ac, t_atom *av){
 
 static void scope_ok(t_scope *x, t_symbol *s, int ac, t_atom *av){
     (void)s;
-    t_atom undo[17];
+    t_atom undo[20];
     SETFLOAT(undo+0, x->x_width);
     SETFLOAT(undo+1, x->x_height);
     SETFLOAT(undo+2, x->x_period);
@@ -1301,8 +1279,11 @@ static void scope_ok(t_scope *x, t_symbol *s, int ac, t_atom *av){
     SETSYMBOL(undo+13, x->x_receive);
     SETFLOAT(undo+14, x->x_theme);
     SETFLOAT(undo+15, x->x_transparent);
-    SETFLOAT(undo+16, x->x_auto);
-    pd_undo_set_objectstate(x->x_glist, (t_pd*)x, gensym("dialog"), 17, undo, ac, av);
+    SETFLOAT(undo+16, x->x_autox);
+    SETFLOAT(undo+17, x->x_autoy);
+    SETFLOAT(undo+18, x->x_xmult);
+    SETFLOAT(undo+19, x->x_ymult);
+    pd_undo_set_objectstate(x->x_glist, (t_pd*)x, gensym("dialog"), 20, undo, ac, av);
     int width = atom_getintarg(0, ac, av);
     int height = atom_getintarg(1, ac, av);
     int period = atom_getintarg(2, ac, av);
@@ -1319,7 +1300,6 @@ static void scope_ok(t_scope *x, t_symbol *s, int ac, t_atom *av){
     t_symbol *rcv = atom_getsymbolarg(13, ac, av);
     int theme = atom_getintarg(14, ac, av);
     int transparent = atom_getintarg(15, ac, av);
-    int autofit = atom_getintarg(16, ac, av);
     scope_period(x, period);
     scope_bufsize(x, bufsize);
     scope_range(x, minval, maxval);
@@ -1337,7 +1317,10 @@ static void scope_ok(t_scope *x, t_symbol *s, int ac, t_atom *av){
     scope_fgcolor(x, NULL, 1, c_at);
     scope_theme(x, theme);
     scope_transparent(x, transparent);
-    scope_auto(x, autofit);
+    scope_autox(x, atom_getfloatarg(16, ac, av));
+    if(ac > 17) scope_autoy(x, atom_getfloatarg(17, ac, av));
+    if(ac > 18) scope_xmult(x, atom_getfloatarg(18, ac, av));
+    if(ac > 19) scope_ymult(x, atom_getfloatarg(19, ac, av));
     t_atom dim[2];
     SETFLOAT(dim+0, width);
     SETFLOAT(dim+1, height);
@@ -1403,8 +1386,10 @@ static void *scope_new(t_symbol *s, int ac, t_atom *av){
     t_symbol *rcv = x->x_receive = x->x_rcv_raw = &s_;
     x->x_bufsize = x->x_xymode = x->x_frozen = x->x_precount = sh->h_dragon = 0;
     x->x_flag = x->x_r_flag = x->x_rcv_set = x->x_select = 0;
-    x->x_theme = x->x_transparent = x->x_auto = 0;
-    x->x_linewidth = x->x_decim = 1;
+    x->x_theme = x->x_transparent = 0;
+    x->x_autox = x->x_autoy = 1; // new objects only, saved ones store their own
+    x->x_xmult = x->x_ymult = 1;
+    x->x_linewidth = 1;
     x->x_phase = x->x_bufphase = x->x_precount = 0;
     // def values
     float width = 200, height = 100, period = 8, bufsize = x->x_lastbufsize = 64;
@@ -1412,8 +1397,9 @@ static void *scope_new(t_symbol *s, int ac, t_atom *av){
     t_symbol *bg_sym = gensym("#bebebe");
     t_symbol *fg_sym = gensym("#1e1e1e");
     t_symbol *gg_sym = gensym("#a0a0a0");
-    if(ac){
-        if(av->a_type == A_FLOAT){ // 1st Width
+    while(ac){
+        if(!x->x_flag && av->a_type == A_FLOAT){ // 1st Width
+            x->x_autox = x->x_autoy = 0;
             width = av->a_w.w_float < SCOPE_MINSIZE ? SCOPE_MINSIZE : av->a_w.w_float;
             ac--; av++;
             if(ac && av->a_type == A_FLOAT){ // 2nd Height
@@ -1503,7 +1489,10 @@ static void *scope_new(t_symbol *s, int ac, t_atom *av){
                                                                         x->x_linewidth = lw < SCOPE_MINLINEWIDTH ? SCOPE_MINLINEWIDTH : lw > SCOPE_MAXLINEWIDTH ? SCOPE_MAXLINEWIDTH : lw;
                                                                         ac--, av++;
                                                                         if(ac && av->a_type == A_FLOAT){ // 26th auto
-                                                                            x->x_auto = av->a_w.w_float != 0;
+                                                                            x->x_autox = av->a_w.w_float != 0;
+                                                                            x->x_autoy = atom_getfloatarg(1, ac, av) != 0;
+                                                                            scope_xmult(x, atom_getfloatarg(2, ac, av));
+                                                                            scope_ymult(x, atom_getfloatarg(3, ac, av));
                                                                             ac--, av++;
                                                                         }
                                                                     }
@@ -1521,6 +1510,7 @@ static void *scope_new(t_symbol *s, int ac, t_atom *av){
                     }
                 }
             }
+            break;
         }
         else if(av->a_type == A_SYMBOL){
             t_symbol *sym = atom_getsymbolarg(0, ac, av);
@@ -1602,8 +1592,20 @@ static void *scope_new(t_symbol *s, int ac, t_atom *av){
             }
             else if(sym == gensym("-auto")){
                 x->x_flag = 1;
-                x->x_auto = 1;
                 ac--, av++;
+            }
+            else if(sym == gensym("-noauto")){
+                x->x_flag = 1;
+                x->x_autox = x->x_autoy = 0;
+                ac--, av++;
+            }
+            else if((sym == gensym("-xmult") || sym == gensym("-ymult")) && ac >= 2 && av[1].a_type == A_FLOAT){
+                x->x_flag = 1;
+                if(sym == gensym("-xmult"))
+                    scope_xmult(x, atom_getfloat(av+1));
+                else
+                    scope_ymult(x, atom_getfloat(av+1));
+                ac-=2, av+=2;
             }
             else if(sym == gensym("-linewidth") && ac >= 2){
                 x->x_flag = 1;
@@ -1616,7 +1618,6 @@ static void *scope_new(t_symbol *s, int ac, t_atom *av){
         }
         else
             goto errstate;
-
     }
     x->x_bg = bg_sym;
     x->x_fg = fg_sym;
@@ -1642,6 +1643,7 @@ static void *scope_new(t_symbol *s, int ac, t_atom *av){
     x->x_trigmode = trigger < 0 ? 0 : trigger > 2 ? 2 : (int)trigger;
     if(x->x_trigmode == 0) // no trigger
         x->x_retrigger = 0;
+    scope_update_ranges(x, INFINITY);
     x->x_clock = clock_new(x, (t_method)scope_tick);
     return(x);
 errstate:
@@ -1663,7 +1665,11 @@ void scope_tilde_setup(void){
     class_addmethod(scope_class, (t_method)scope_delay, gensym("rate"), A_FLOAT, 0);
     class_addmethod(scope_class, (t_method)scope_trigger, gensym("trigger"), A_FLOAT, 0);
     class_addmethod(scope_class, (t_method)scope_triglevel, gensym("triglevel"), A_FLOAT, 0);
-    class_addmethod(scope_class, (t_method)scope_auto, gensym("auto"), A_FLOAT, 0);
+    class_addmethod(scope_class, (t_method)scope_autox, gensym("auto"), A_FLOAT, 0);
+    class_addmethod(scope_class, (t_method)scope_autox, gensym("autox"), A_FLOAT, 0);
+    class_addmethod(scope_class, (t_method)scope_autoy, gensym("autoy"), A_FLOAT, 0);
+    class_addmethod(scope_class, (t_method)scope_xmult, gensym("xmult"), A_FLOAT, 0);
+    class_addmethod(scope_class, (t_method)scope_ymult, gensym("ymult"), A_FLOAT, 0);
     class_addmethod(scope_class, (t_method)scope_linewidth, gensym("linewidth"), A_FLOAT, 0);
     class_addmethod(scope_class, (t_method)scope_setfgcolor, gensym("fgcolor"), A_GIMME, 0);
     class_addmethod(scope_class, (t_method)scope_setbgcolor, gensym("bgcolor"), A_GIMME, 0);
