@@ -8,7 +8,7 @@
 #X msg 202 133 set 512 50 290;
 #X obj 202 101 loadbang;
 #X obj 202 313 fdn.rev~ -time 4;
-#X obj 218 229 tempo 60 100 -on;
+#X obj 218 229 tempo -on 60 100;
 #X obj 218 284 impseq~;
 #X obj 440 270 setdsp~ 1;
 #X obj 237 366 dac~;

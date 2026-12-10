@@ -131,7 +131,7 @@
 #X obj 103 162 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X obj 103 194 else/ramp~;
 #X text 174 403 matches delay in samples;
-#X obj 103 136 else/tempo 10000 -ms -on;
+#X obj 103 136 else/tempo -ms -on 10000;
 #N canvas 707 219 468 219 out 0;
 #X obj 129 147 outlet~;
 #X obj 94 28 inlet~;
