@@ -65,7 +65,7 @@
 #X msg 634 266 0 -1;
 #X msg 501 266 1 0;
 #X msg 541 266 0 1;
-#X obj 588 298 circle 200 -1 1 -1 1 1 230 230 230 230 230 230 1 1 0 1 1 0 0.43 -0.16 empty empty empty empty 1;
+#X obj 588 298 else/circle 200 -1 1 -1 1 1 230 230 230 230 230 230 1 1 0 1 1 0 0.43 -0.16 empty empty empty empty 1;
 #X text 48 28 A sinusoidal pure tone is defined by: Frequency \, Amplitude and Initial Phase. A pure tone of frequency "x" can be decomposed in a Sine and a Cosine function of the same frequency! This means that summing a Sine and Cosine of the same frequency results in a pure tone of the same frequency but with diffetent Amplitude & Initial Phase \, depending on the amplitudes of Cosine ("a") and Sine ("b")., f 55;
 #N canvas 0 22 450 300 (subpatch) 0;
 #X array Sine 515 float 1;

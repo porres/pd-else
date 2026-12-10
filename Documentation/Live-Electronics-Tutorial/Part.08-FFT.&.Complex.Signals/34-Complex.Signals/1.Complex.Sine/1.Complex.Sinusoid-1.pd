@@ -62,7 +62,7 @@
 #X text 255 627 Open this subpatch for a gif animation of the complex sinusoid, f 22;
 #X text 28 39 A complex signal has a real and imaginary part. The output of a FTT is a complex signal \, but in the frequency domain. Now we're talking about a complex signal in the time domain \, which is totally different., f 43;
 #X text 380 151 The [circle] GUI represents the complex sine in a cartesian plane \, with the real part in the horizontal axis and the imaginary part in the vertical axis. By adding a third dimension of time we have a helicoidal projection of this complex sinusoid., f 54;
-#X obj 76 361 circle 127 -1 1 -1 1 2 224 223 220 224 223 220 102 110 111 1 0 0 0 0 empty empty 1;
+#X obj 76 361 else/circle 127 -1 1 -1 1 2 224 223 220 224 223 220 102 110 111 1 0 0 0 0 empty empty 1;
 #X connect 0 0 7 1;
 #X connect 0 0 5 0;
 #X connect 2 0 3 0;

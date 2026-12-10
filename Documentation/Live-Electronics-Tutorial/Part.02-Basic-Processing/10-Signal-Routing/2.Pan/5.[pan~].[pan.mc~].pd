@@ -133,7 +133,7 @@
 #X text 571 110 There's also a cartesian mode and you can use the [circle] object to control it. More details in the help file of the object., f 38;
 #X text 41 25 The [pan~] object has an arbitrary number of outputs (minimum of 2 \, which is the default). One big difference from the previous ones is that \, by default \, the panning position is circular (and from 0 to 1 \, which means it goes back to 0 when reaching 1)., f 64;
 #X text 41 89 The speakers are supposedly disposed in a circular setting with equidistant angles \, so the position can then be considered an azimuth angle input. There's an 'open' mode though \, where reacing 1 goes to the last speaker. Check its help file for more. Note that [pan2~] is like a simplified version of this more complex and versatile object!, f 64;
-#X obj 705 217 circle 127 -1 1 -1 1 2 224 223 220 224 223 220 102 110 111 1 0 0 0 0 empty empty 1;
+#X obj 705 217 else/circle 127 -1 1 -1 1 2 224 223 220 224 223 220 102 110 111 1 0 0 0 0 empty empty 1;
 #X connect 0 0 3 0;
 #X connect 3 0 2 0;
 #X connect 3 1 2 1;
