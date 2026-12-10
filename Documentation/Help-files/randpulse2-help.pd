@@ -63,7 +63,7 @@
 #X obj 175 131 hsl 128 15 1 5 0 0 empty empty empty -2 -8 0 10 #dcdcdc
 #000000 #000000 0 1;
 #X obj 172 194 else/randpulse2 1 1;
-#X obj 172 228 else/display;
+#X obj 172 228 else/display -fontsize 12
 #X text 46 22 By default \, gate values in [randopulse2] are "1" \,
 but you can set it to random mode with the second argument (non zero
 value) \, where it gives you random positive and negative values (in
@@ -78,7 +78,7 @@ this.;
 #X text 60 87 [randpulse2] is a random pulse train oscillator (which
 alternates between 0 and 1 at random intervals according to a "density"
 parameter \, which controls the average frequency.;
-#X obj 199 194 else/display;
+#X obj 199 194 else/display -fontsize 12
 #X obj 199 165 else/randpulse2 1;
 #X obj 6 318 cnv 3 550 3 empty empty flags 8 12 0 13 #dcdcdc #000000
 0;

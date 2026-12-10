@@ -21,7 +21,7 @@
 #X obj 4 519 cnv 15 552 21 empty empty empty 20 12 0 14 #e0e0e0 #202020 0;
 #X obj 116 403 cnv 17 3 17 empty empty 0 5 9 0 16 #dcdcdc #9c9c9c 0;
 #X obj 158 172 bng 19 250 50 0 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000;
-#X obj 210 282 else/display;
+#X obj 210 282 else/display -fontsize 12
 #X text 186 340 bang;
 #X msg 234 182 goto 2;
 #X msg 190 124 list a b c d e;
@@ -49,7 +49,7 @@
 #X msg 210 154 1 2 3 4 5;
 #X obj 210 245 else/list.seq 1 2 3 4 5, f 13;
 #X obj 410 194 bng 16 250 50 0 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000;
-#X obj 410 261 else/display;
+#X obj 410 261 else/display -fontsize 12
 #X obj 410 222 else/list.seq -loop a 2 c 4, f 13;
 #X text 369 143 You can initialize loop with the '-loop' flag, f 11;
 #X connect 17 0 44 0;

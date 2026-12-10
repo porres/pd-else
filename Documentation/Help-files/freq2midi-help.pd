@@ -47,7 +47,7 @@
 #X obj 167 282 cnv 17 3 17 empty empty 1 5 9 0 16 #dcdcdc #9c9c9c 0
 ;
 #X text 195 284 float;
-#X obj 205 214 else/display;
+#X obj 205 214 else/display -fontsize 12
 #X text 145 350 1) float - set A4 value (default 440);
 #X text 231 284 - set a new value for A4;
 #X text 201 261 list;

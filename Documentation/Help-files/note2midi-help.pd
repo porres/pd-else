@@ -22,7 +22,7 @@
 #X coords 0 1 100 -1 302 42 1 0 0;
 #X restore 3 3 graph;
 #X text 159 358 float;
-#X obj 224 285 else/display;
+#X obj 224 285 else/display -fontsize 12
 #X symbolatom 254 164 10 0 0 0 - - - 0;
 #X obj 127 40 cnv 4 4 4 empty empty name 0 28 2 18 #e0e0e0 #000000 0;
 #X obj 176 40 cnv 4 4 4 empty empty to 0 28 2 18 #e0e0e0 #000000 0;
@@ -38,22 +38,22 @@
 #X text 80 79 More importantly \, these musical symbols are supported by Pd's default font \, so you should be able to see them if nothing is wrong in your system/setup/installation., f 63;
 #X msg 90 145 symbol #;
 #X obj 90 179 list fromsymbol;
-#X obj 90 204 else/display;
+#X obj 90 204 else/display -fontsize 12
 #X obj 90 237 list tosymbol;
 #X symbolatom 90 261 10 0 0 0 - - - 0;
 #X obj 228 178 list fromsymbol;
-#X obj 228 203 else/display;
+#X obj 228 203 else/display -fontsize 12
 #X obj 228 236 list tosymbol;
 #X symbolatom 228 260 10 0 0 0 - - - 0;
 #X msg 228 144 symbol ♯;
 #X text 290 144 <= unicode U+266F;
 #X text 320 207 <= UTF-8 encoding;
 #X obj 90 335 list fromsymbol;
-#X obj 90 360 else/display;
+#X obj 90 360 else/display -fontsize 12
 #X obj 90 393 list tosymbol;
 #X symbolatom 90 417 10 0 0 0 - - - 0;
 #X obj 228 334 list fromsymbol;
-#X obj 228 359 else/display;
+#X obj 228 359 else/display -fontsize 12
 #X obj 228 392 list tosymbol;
 #X symbolatom 228 416 10 0 0 0 - - - 0;
 #X text 320 363 <= UTF-8 encoding;
@@ -83,7 +83,7 @@
 #X text 158 389 -list: sets to list mode;
 #N canvas 823 306 382 293 list-mode 0;
 #X msg 127 103 list Ab 4;
-#X obj 92 220 else/display;
+#X obj 92 220 else/display -fontsize 12
 #X msg 144 130 list Gb 3 A# 4 C# 5 G 3;
 #X msg 159 156 C 8 B 7 A 7;
 #X msg 92 103 C 0;
@@ -102,19 +102,19 @@
 #X msg 224 164 Cb4;
 #X text 26 87 [note2midi] converts note names (such as 'C4') to MIDI pitch values. All enharmonic names are included (even unusual ones like Cb and double sharps/flats). There's also support for quarter tones (syntax is '+' for quarter tone sharp and '-' for quarter tone flat). It takes symbols \, lists or anythings that end with an octave number \, in a way that C4 represents middle C (MIDI pitch = 60). Octave range is from '0' to '8'., f 85;
 #N canvas 647 119 474 557 double-accidentals 0;
-#X obj 265 215 else/display;
+#X obj 265 215 else/display -fontsize 12
 #X msg 265 101 Cx 5;
 #X msg 301 101 D 5;
 #X msg 316 140 C 5;
 #X msg 353 140 Dbb 5;
 #X text 49 24 Unfortunately Pd's default font doesn't have the appropriate unicode symbols for double sharps and double flats \, which are rarely used anyway. So \, in this object's notation \, you can use "x" for double sharps and "bb" for double flats., f 63;
-#X obj 95 215 else/display;
+#X obj 95 215 else/display -fontsize 12
 #X msg 95 101 Cx5;
 #X msg 131 101 D5;
 #X msg 146 140 C5;
 #X msg 183 140 Dbb5;
 #X text 49 272 Microtones unicode symbols aren't supported either by Pd's default font. The [note2midi] object has support for quarter tones and the syntax is '+' for quarter tone sharp and '-' for quarter tone flat. The quarter tone accident character must be the last one in the note name symbol and it can and be combined with the sharp and flat symbols., f 63;
-#X obj 179 495 else/display;
+#X obj 179 495 else/display -fontsize 12
 #X msg 179 381 C+4;
 #X msg 215 381 D-4;
 #X msg 224 416 C#+4;

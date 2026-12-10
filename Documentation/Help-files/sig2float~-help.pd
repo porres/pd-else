@@ -138,7 +138,7 @@
 #X text 238 301 - turns on (non-0) or off (0), f 40;
 #X text 238 316 - turns on, f 40;
 #X text 238 331 - turns off, f 40;
-#X obj 254 209 else/display;
+#X obj 254 209 else/display -fontsize 12
 #X text 238 346 - sets sample offset within block, f 40;
 #X text 143 346 offset <float>;
 #X obj 3 433 cnv 3 550 3 empty empty flags 8 12 0 13 #dcdcdc #000000 0;
@@ -151,7 +151,7 @@
 #N canvas 751 309 450 321 sync 0;
 #X obj 287 187 nbx 5 14 0 2000 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;
 #X obj 170 150 noise~;
-#X obj 170 242 else/display;
+#X obj 170 242 else/display -fontsize 12
 #X text 351 186 ms;
 #X obj 191 180 bng 15 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X obj 170 214 else/sig2float~ 1000;
@@ -166,7 +166,7 @@
 #X connect 7 0 6 0;
 #X restore 491 197 pd sync;
 #X obj 80 149 noise~;
-#X obj 80 211 else/display;
+#X obj 80 211 else/display -fontsize 12
 #X obj 80 183 else/s2f~ 500;
 #X text 170 183 alias;
 #X text 173 256 signal(s);

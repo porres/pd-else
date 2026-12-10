@@ -1,7 +1,7 @@
 #N canvas 492 23 564 603 10;
 #X obj 93 153 keyboard 17 80 2 3 0 0 empty empty;
 #X floatatom 93 271 5 0 0 0 - - - 0;
-#X obj 93 337 else/display;
+#X obj 93 337 else/display -fontsize 12
 #X obj 93 247 stripnote;
 #X obj 3 3 cnv 15 301 42 empty empty retune 20 20 2 37 #e0e0e0 #000000 0;
 #X obj 306 4 cnv 15 250 40 empty empty empty 12 13 0 18 #7c7c7c #e0e4dc 0;

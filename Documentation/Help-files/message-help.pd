@@ -40,7 +40,7 @@
 0;
 #X text 256 329 - the message;
 #X text 176 388 clicking on the outputs the message;
-#X obj 235 217 else/display;
+#X obj 235 217 else/display -fontsize 12
 #X text 182 190 click =>;
 #X obj 235 164 bng 15 250 50 0 empty empty empty 17 7 0 10 #dcdcdc
 #000000 #000000;
@@ -58,7 +58,7 @@ message in different ones inside the same box.;
 #X obj 110 238 else/message \; \$0-a 1 \, 2 \, 3;
 #X obj 125 409 print Message;
 #X obj 125 379 else/message, f 13;
-#X obj 247 401 else/display;
+#X obj 247 401 else/display -fontsize 12
 #X msg 200 346 1 \\\, 2 \\\, 3;
 #X obj 95 345 bng 15 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000
 #000000;

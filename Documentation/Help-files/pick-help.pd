@@ -34,7 +34,7 @@
 #X msg 315 155 -2;
 #X msg 347 155 2;
 #X obj 240 205 else/pick -2, f 13;
-#X obj 240 234 else/display;
+#X obj 240 234 else/display -fontsize 12
 #X text 176 330 anything;
 #X text 233 330 - the element from the input message;
 #X text 159 365 1) float - element number (default 0 \, none);

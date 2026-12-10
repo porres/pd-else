@@ -33,9 +33,9 @@
 #X text 174 402 sets number of outlets (default 1 \, max 4096), f 46;
 #X text 105 402 1) float -;
 #X obj 225 217 else/robin 3;
-#X obj 225 274 else/display;
-#X obj 259 244 else/display;
-#X obj 319 215 else/display;
+#X obj 225 274 else/display -fontsize 12
+#X obj 259 244 else/display -fontsize 12
+#X obj 319 215 else/display -fontsize 12
 #X floatatom 242 166 5 0 0 0 - - - 0;
 #X msg 252 189 hi;
 #X obj 197 149 bng 19 250 50 0 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000;

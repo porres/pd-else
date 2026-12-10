@@ -38,7 +38,7 @@
 #X coords 0 1 100 -1 302 42 1 0 0;
 #X restore 3 3 graph;
 #X text 38 193 see also:;
-#X obj 241 229 else/display;
+#X obj 241 229 else/display -fontsize 12
 #X symbolatom 241 178 10 0 0 0 - - - 0;
 #X text 195 332 list;
 #X text 232 332 - list with separated elements from a symbol;
@@ -51,17 +51,17 @@ element from the others. The default separator is a "space"., f 63
 #X obj 241 202 else/separate;
 #X text 136 149 symbols with ==> escaped spaces, f 16;
 #N canvas 845 97 448 569 examples 0;
-#X obj 185 189 else/display;
+#X obj 185 189 else/display -fontsize 12
 #X obj 185 158 else/separate /;
-#X obj 185 251 else/display;
+#X obj 185 251 else/display -fontsize 12
 #X text 134 69 Get a file name:;
 #X text 106 257 filename =>;
 #X obj 109 97 openpanel;
 #X obj 109 71 bng 15 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000
 #000000;
 #X obj 185 226 else/pick -1;
-#X obj 122 448 else/display;
-#X obj 122 511 else/display;
+#X obj 122 448 else/display -fontsize 12
+#X obj 122 511 else/display -fontsize 12
 #X text 43 517 filename =>;
 #X obj 122 486 else/pick -1;
 #X obj 122 412 else/separate \\\\;
@@ -92,7 +92,7 @@ another backslash., f 43;
 #X msg 147 47 symbol 19/11/8/12;
 #X msg 159 71 symbol 1/2/3/4;
 #X obj 203 128 loadbang;
-#X obj 203 365 else/display;
+#X obj 203 365 else/display -fontsize 12
 #X msg 225 248 symbol a\ b\ c\ d;
 #X symbolatom 225 276 20 0 0 0 - - - 0;
 #X text 449 168 <= space as;

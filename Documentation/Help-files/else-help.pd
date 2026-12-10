@@ -30,7 +30,7 @@
 #X text 117 345 version;
 #X text 135 408 list;
 #X msg 188 127 version;
-#X obj 174 279 else/display;
+#X obj 174 279 else/display -fontsize 12
 #X text 170 328 - prints library information on the terminal;
 #X text 170 345 - outputs version information as a list;
 #X obj 95 448 cnv 17 3 17 empty empty 1 5 9 0 16 #dcdcdc #9c9c9c 0;

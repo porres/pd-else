@@ -51,7 +51,7 @@
 #X text 232 373 density (number of grains), f 15;
 #X obj 224 335 r \$0-set-env;
 #X obj 505 230 else/function 200 100 empty empty 0 1 220 220 220 50 50 50 0 0 0 0 0 0.05 1 0.95 0;
-#X obj 505 346 else/display;
+#X obj 505 346 else/display -fontsize 12
 #X obj 505 418 else/insert env;
 #X msg 447 385 sin;
 #X obj 505 195 else/initmess 0 0.05 1 0.95 0;

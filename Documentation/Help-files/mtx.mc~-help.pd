@@ -46,7 +46,7 @@
 #X text 179 184 1;
 #X text 193 184 2;
 #X text 208 184 3;
-#X obj 161 203 else/display;
+#X obj 161 203 else/display -fontsize 12
 #X obj 161 153 else/mtx.ctl 4 2 15 0 0 0 0 0 0 0 0 0 0 0 0;
 #X msg 233 103 clear;
 #X msg 81 218 ramp \$1;

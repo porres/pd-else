@@ -36,9 +36,9 @@
 #X text 196 404 -;
 #X text 208 405 elements number size per outlet (default 1);
 #X text 138 404 2) float;
-#X obj 203 203 else/display;
-#X obj 252 203 else/display;
-#X obj 302 203 else/display;
+#X obj 203 203 else/display -fontsize 12
+#X obj 252 203 else/display -fontsize 12
+#X obj 302 203 else/display -fontsize 12
 #X msg 302 148 1;
 #X msg 334 148 2;
 #X obj 203 178 else/unmerge 2 2, f 17;

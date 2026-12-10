@@ -42,7 +42,7 @@
 0;
 #X text 256 299 - the message;
 #X text 161 378 clicking on the outputs the message;
-#X obj 238 217 else/display;
+#X obj 238 217 else/display -fontsize 12
 #X text 185 190 click =>;
 #X obj 238 162 bng 15 250 50 0 empty empty empty 17 7 0 10 #dcdcdc
 #000000 #000000;

@@ -45,7 +45,7 @@
 #X text 61 86 Use [ratio2cents] to convert intervals described as rational numbers (expressed as float point decimal values) to intervals in cents. The conversion formula is: cents = log2(rational) * 1200, f 72;
 #X text 251 224 sets next value to be converted, f 11;
 #X obj 370 241 else/ratio2cents;
-#X obj 370 272 else/display;
+#X obj 370 272 else/display -fontsize 12
 #X obj 370 204 else/initmess 0.25 1.5 4;
 #X connect 5 0 9 0;
 #X connect 6 0 30 0;

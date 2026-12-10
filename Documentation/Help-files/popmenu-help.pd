@@ -52,7 +52,7 @@
 #X text 158 304 clear;
 #X text 199 304 - clear elements of the popup menu, f 58;
 #X text 104 559 label <symbol>;
-#X obj 301 201 else/display 4;
+#X obj 301 201 else/display 4 100 0 0 0 224 224 224 74 79 81 64 64 64 12 0;
 #X obj 301 64 bng 18 250 50 0 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000;
 #X msg 331 64 clear \, add a b c d e;
 #X obj 342 91 hradio 16 1 0 6 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000 0;
@@ -121,7 +121,7 @@
 #X text 281 72 left;
 #X text 282 88 right;
 #X text 282 102 over;
-#X obj 258 261 display;
+#X obj 258 261 display 0 100 0 0 0 224 224 224 74 79 81 64 64 64 12 0;
 #X obj 346 59 vradio 16 1 0 3 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000 0;
 #X msg 346 118 mode \$1;
 #X text 368 91 index and item;
@@ -158,7 +158,7 @@
 #X msg 143 248 receive \\\$0-popmenu-set;
 #X obj 217 357 r \$0-popmenu;
 #X text 37 20 When in edit mode \, [popmenu] shows its inlet/outlet. The inlet will always be hidden if you have a receive symbol \, same with the outlet if you have a send symbol. You can set a send symbol to send messages to a matching [receive] object. A receive symbol makes [send] objects communicate to it., f 58;
-#X obj 217 388 display;
+#X obj 217 388 display 0 100 0 0 0 224 224 224 74 79 81 64 64 64 12 0;
 #X obj 66 441 s \$0-popmenu-set;
 #X obj 66 329 vradio 16 1 0 6 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000 0;
 #X text 37 94 If you set send/receive names to "empty" then the symbols are cleared and inlet/outlet are shown again (same if you give an actual empty symbol). Note you need to escape dollar signs with backslashes to set send receive names via messages or flags., f 58;
@@ -181,7 +181,7 @@
 #X floatatom 592 275 7 0 0 0 - - - 0;
 #X text 427 377 This is particularly useful if you have a 'param' name \, in which case you cannot send values to a [value] object with the same 'send' name \, for instance., f 42;
 #X text 427 428 HINT: use [var] with [savestate] objects to save the current state of GUIs., f 42;
-#X obj 436 293 else/popmenu 40 26 12 #dfdfdf black \  empty empty empty empty 1 0 -1 0 0 1 1 0 0 0 0 1 2 3 4 5 6;
+#X obj 436 293 else/popmenu 40 26 12 #dfdfdf black \  empty empty empty \$0-x 1 0 -1 0 0 1 1 0 0 0 0 1 2 3 4 5 6;
 #X text 420 85 Use "var' to set a variable and send values to variables in [value] or [var] objects. Note that this is only possible in the default output mode (for index). Also note that you also can do that if you have a send name that matches a variable name \, but with the 'var' symbol you bypass sending to a [receive] object and just set the variable directly. Like send/receive \, you need to escape dollar signs in messages., f 47;
 #X connect 0 0 4 0;
 #X connect 1 0 4 0;

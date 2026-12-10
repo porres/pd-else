@@ -75,11 +75,11 @@ won't be able to route a symbol message., f 52;
 #N canvas 899 67 514 395 [args] 0;
 #X obj 131 93 bng 15 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000
 #000000;
-#X obj 131 167 else/display;
+#X obj 131 167 else/display -fontsize 12
 #X text 87 169 args;
 #X obj 131 248 route -freq -amp;
-#X obj 177 278 else/display;
-#X obj 131 313 else/display;
+#X obj 177 278 else/display -fontsize 12
+#X obj 131 313 else/display -fontsize 12
 #X obj 131 214 else/break -;
 #X text 154 92 <= get arguments;
 #X obj 131 121 else/args-example -freq 100 200 -amp 1 0.5;

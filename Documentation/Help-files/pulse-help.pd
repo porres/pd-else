@@ -62,7 +62,7 @@
 #X text 230 495 - pulse width (default 0);
 #X text 313 154 <= resets phase.;
 #X msg 276 155 0;
-#X obj 195 249 else/display;
+#X obj 195 249 else/display -fontsize 12
 #X text 59 93 This is much like the [pulse~] oscillator but operates
 in a control rate (with a default resolution of 1 ms) and the output
 is like a toggle switch.;
@@ -74,7 +74,7 @@ is like a toggle switch.;
 #X text 209 440 - rate period in ms (default 1 \, min 0.1);
 #X obj 195 196 else/pulse 1;
 #N canvas 414 239 721 374 rate 0;
-#X obj 204 159 else/display;
+#X obj 204 159 else/display -fontsize 12
 #X obj 204 127 else/sr~ -ms;
 #X text 36 36 [pulse] is an actual oscillator with a running phase
 \, which runs at a given rate. A signal oscillator runs at the sample

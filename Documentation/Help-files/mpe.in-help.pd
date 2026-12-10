@@ -38,12 +38,12 @@
 #X msg 129 210 225 \, 101 \, 108;
 #X text 219 210 bend;
 #X obj 101 308 route list noteon noteoff pressure slide bend;
-#X obj 101 429 else/display;
-#X obj 145 399 else/display;
-#X obj 190 366 else/display;
-#X obj 234 335 else/display;
-#X obj 279 403 else/display;
-#X obj 323 357 else/display;
+#X obj 101 429 else/display -fontsize 12
+#X obj 145 399 else/display -fontsize 12
+#X obj 190 366 else/display -fontsize 12
+#X obj 234 335 else/display -fontsize 12
+#X obj 279 403 else/display -fontsize 12
+#X obj 323 357 else/display -fontsize 12
 #X obj 101 281 route 0;
 #X text 156 281 route voice 0;
 #X text 137 102 noteon;
@@ -68,7 +68,7 @@
 #X restore 450 173 pd details;
 #X msg 215 142 180 \, 74 \, 127;
 #X text 299 142 raw MIDI data;
-#X obj 215 202 else/display;
+#X obj 215 202 else/display -fontsize 12
 #X text 199 335 - voice number \, data type and data;
 #N canvas 653 199 427 384 external 0;
 #X text 61 31 [mpe.in] automatically listens to whatever is connected as a MIDI device in Pd. So it's like it has a built in [midiin] object feeding it. Hence \, if you have a MPE aware device connected to Pd \, you don't need to worry about anything and just get the data from it. This is considered to be an "internal" source., f 55;
@@ -84,7 +84,7 @@
 #X connect 6 0 5 0;
 #X restore 450 213 pd external;
 #X text 48 87 [mpe.in] sends "cooked" MPE data from external "raw" MIDI data or an internally connected device. It outputs most common MIDI messages prepended with a voice number indexed from 0 (which depends on MIDI channel in this case)., f 69;
-#X obj 297 168 else/display;
+#X obj 297 168 else/display -fontsize 12
 #X text 317 171 port number;
 #X obj 100 358 cnv 17 3 17 empty empty 1 5 9 0 16 #dcdcdc #9c9c9c 0;
 #X text 157 359 float;
@@ -100,8 +100,8 @@
 #X msg 223 106 3;
 #X msg 192 106 1;
 #X floatatom 192 136 5 0 0 0 - - - 0;
-#X obj 192 187 else/display;
-#X obj 129 227 else/display;
+#X obj 192 187 else/display -fontsize 12
+#X obj 129 227 else/display -fontsize 12
 #X text 39 28 The right outlet outputs port number. The argument sets the port number to listen to \, as well as the right inlet. By default \, the value is '0' \, which means "omni" \, that is \, listen to all ports., f 57;
 #X connect 0 0 6 0;
 #X connect 0 1 5 0;

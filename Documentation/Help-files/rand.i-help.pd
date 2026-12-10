@@ -42,13 +42,13 @@
 #X obj 464 26 cnv 10 10 10 empty empty ELSE 0 6 2 13 #7c7c7c #e0e4dc 0;
 #X obj 502 26 cnv 10 10 10 empty empty library 0 6 2 13 #7c7c7c #e0e4dc 0;
 #X obj 217 192 else/rand.i 50 100, f 21;
-#X obj 217 219 else/display;
+#X obj 217 219 else/display -fontsize 12
 #N canvas 529 124 603 329 seed 0;
 #X text 26 21 Pseudo random number generators aren't true random number generators. Instead \, an algorithm is used to provide a sequence of numbers that seems random. The same sequence can be reproduced if you set a "seed" value \, which can be any integer number., f 52;
 #X text 370 24 You can set a seed with the '-seed' flag. If you don't supply it \, each object gets its own seed internal seed. If you send a 'seed' message without float \, the object also gets a unique seed value., f 27;
 #X msg 456 194 seed;
-#X obj 33 258 else/display;
-#X obj 233 258 else/display;
+#X obj 33 258 else/display -fontsize 12
+#X obj 233 258 else/display -fontsize 12
 #X obj 471 221 bng 19 250 50 0 empty empty empty 17 7 0 10 #dfdfdf #000000 #000000;
 #X obj 33 187 r \$0-rand.i;
 #X obj 233 187 r \$0-rand.i;
@@ -74,7 +74,7 @@
 #X text 166 464 1) float - minimum (default 0);
 #X text 166 481 2) float - maximum (default 1);
 #N canvas 632 153 410 256 list 0;
-#X obj 131 198 else/display;
+#X obj 131 198 else/display -fontsize 12
 #X obj 131 87 bng 19 250 50 0 empty empty empty 17 7 0 10 #dfdfdf #000000 #000000;
 #X msg 143 124 n 2;
 #X msg 99 124 n 1;

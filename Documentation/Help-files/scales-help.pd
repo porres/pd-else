@@ -64,7 +64,7 @@
 #X msg 56 141 pitch \$1;
 #X obj 56 114 tgl 19 0 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000 0 1;
 #X msg 99 193 scale 2 1 2 2 2 2 1;
-#X obj 102 407 else/display;
+#X obj 102 407 else/display -fontsize 12
 #X obj 99 169 loadbang;
 #X text 64 30 You can set the output mode to 'pitch' and have the output as pitch in MIDI instead. This is done with the '-pitch' flag or the 'pitch' message., f 45;
 #X text 84 115 <- nonzero sets to pitch mode;

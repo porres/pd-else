@@ -40,7 +40,7 @@
 #X coords 0 1 100 -1 252 42 1 0 0;
 #X restore 305 2 graph;
 #X obj 237 128 else/initmess 0 500 1 500 0;
-#X obj 208 269 else/display;
+#X obj 208 269 else/display -fontsize 12
 #X obj 209 127 bng 17 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X text 231 571 - nonzero sets to init mode, f 45;
 #X obj 209 159 else/function 200 100 empty empty 0 1 220 220 220 50 50 50 0 0 0 0 0 500 1 500 0;
@@ -105,7 +105,7 @@
 #X restore 471 174 pd envgen~;
 #N canvas 686 94 544 569 float/i 0;
 #X obj 217 312 else/function 200 100 empty empty 0 1 220 220 220 50 50 50 0 0 0 0 0 100 1 100 0.6 350 0.6 250 0;
-#X obj 217 432 else/display;
+#X obj 217 432 else/display -fontsize 12
 #X obj 172 194 else/initmess 0 100 1 100 0.6 350 0.6 250 0;
 #X obj 220 221 hsl 128 15 0 1 0 0 empty empty empty -2 -8 0 10 #dcdcdc #000000 #000000 0 1;
 #X floatatom 217 245 0 0 0 0 - - - 0;
@@ -142,11 +142,11 @@
 #X connect 18 0 17 1;
 #X restore 471 214 pd float/i;
 #N canvas 793 126 573 449 send 0;
-#X obj 345 269 else/display;
+#X obj 345 269 else/display -fontsize 12
 #X obj 99 196 else/function 200 100 \$0-function-out \$0-function-in 0 1 220 220 220 50 50 50 1 0 0 0 0.53 400 1 255 0 345 0.58;
 #X obj 343 169 bng 15 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X obj 68 146 bng 15 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
-#X obj 99 322 else/display;
+#X obj 99 322 else/display -fontsize 12
 #X msg 116 160 send empty \, receive empty;
 #X obj 99 126 else/initmess send \\\$0-function-out \, receive \\\$0-function-in;
 #X obj 343 191 s \$0-function-in;
@@ -163,14 +163,14 @@
 #N canvas 537 72 869 812 basic 0;
 #X text 87 81 ADSR (attack \, decay \, sustain \, release);
 #X obj 87 188 else/function 200 100 empty empty 0 1 220 220 220 50 50 50 0 0 0 0 0 100 1 100 0.6 350 0.6 250 0;
-#X obj 87 308 else/display;
+#X obj 87 308 else/display -fontsize 12
 #X obj 87 107 else/initmess 0 100 1 100 0.6 350 0.6 250 0;
 #X obj 61 108 bng 15 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X text 42 8 An odd list of at least 3 floats sets the envelope function. The syntax is the same as the [function~] object (point1 \, period \, point2 \, period \, point3 \, etc.) - an output is then generated with the list values for [envgen~] or [function~]. A bang forces an output of the stored line function.;
 #X msg 115 143 set 0 1000 1;
 #X text 201 138 set message only sets (doesn't output), f 22;
 #X obj 533 182 else/function 200 100 empty empty 0 1 220 220 220 50 50 50 0 0 0 0 0 100 1 100 0.6 350 0.6 250 0;
-#X obj 533 298 else/display;
+#X obj 533 298 else/display -fontsize 12
 #X obj 533 71 else/initmess 0 100 1 100 0.6 350 0.6 250 0, f 22;
 #X obj 507 75 bng 15 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X text 635 114 set message only sets (doesn't output), f 21;
@@ -188,7 +188,7 @@
 #X msg 372 500 -1 100 1 100 0 \, min -2 \, max 2;
 #X text 135 641 You can also set different minimum/maximum points min/max messages or flags \, but the values are clipped to the given minimum and maximum points of the lines so the points are never outside the graph bound., f 27;
 #X text 129 485 The [function] serves as an all purpose line generator interface. This means you can have line segments in any range. By default \, the range is from 0 to 1 \, but if a list input is given with points outside that range \, the minimum and maximum points are updated accordingly so the line segments fit into the GUI display., f 28;
-#X obj 372 759 else/display;
+#X obj 372 759 else/display -fontsize 12
 #X msg 386 526 min -1.5 \, max 1.5;
 #X text 568 604 default;
 #X msg 392 552 duration 1000 \, bang;
@@ -261,7 +261,7 @@
 #X text 231 586 - nonzero sets to loadbang mode, f 45;
 #N canvas 710 87 525 430 savestate/lb 0;
 #X obj 234 250 else/function 200 100 empty empty 0 1 220 220 220 50 50 50 1 0 0 0 0 100 1 100 0.6 350 0.6 250 0;
-#X obj 234 370 else/display;
+#X obj 234 370 else/display -fontsize 12
 #X msg 234 125 0 100 1 100 0.6 350 0.6 250 0;
 #X msg 259 184 savestate \$1;
 #X obj 259 154 tgl 21 0 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000 0 1;

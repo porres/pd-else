@@ -31,10 +31,10 @@
 #X msg 105 153 pgm 17 5;
 #X text 191 189 Channel aftertouch (valuer and channel), f 20;
 #X obj 89 365 else/midi.in;
-#X obj 89 400 else/display;
+#X obj 89 400 else/display -fontsize 12
 #X msg 134 270 bend 0.7 13;
 #X text 212 270 Pitch bend (value and channel);
-#X obj 185 361 else/display;
+#X obj 185 361 else/display -fontsize 12
 #X text 258 224 Polyphonic aftertouch (key \, value and channel), f 26;
 #X msg 124 230 polytouch 69 127 12;
 #X msg 117 195 touch 60 7;

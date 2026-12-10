@@ -153,7 +153,7 @@
 #X obj 234 79 osc~ 440;
 #X obj 307 68 bng 17 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #N canvas 547 139 765 566 gate-sustain 0;
-#X obj 78 249 else/display;
+#X obj 78 249 else/display -fontsize 12
 #X obj 178 387 *~;
 #X obj 78 283 mtof;
 #X obj 92 316 else/bl.vsaw~;

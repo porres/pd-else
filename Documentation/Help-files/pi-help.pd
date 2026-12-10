@@ -33,16 +33,16 @@
 #X text 201 335 - the value of pi;
 #N canvas 746 157 456 421 expr 0;
 #X obj 105 289 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
-#X obj 105 352 else/display;
-#X obj 103 233 else/display;
+#X obj 105 352 else/display -fontsize 12
+#X obj 103 233 else/display -fontsize 12
 #X obj 103 204 value pi;
 #X obj 84 112 else/pi pi;
-#X obj 232 352 else/display;
+#X obj 232 352 else/display -fontsize 12
 #X obj 232 320 expr 1 / halfpi_\$0;
 #X obj 216 113 else/pi 0.5 halfpi_\$0;
 #X obj 105 320 expr 2*pi;
 #X text 38 22 [pi] can take a [value] name as the second argument or as the first argument (since the first float argument is optional). You can then retrieve this value in another [value] or [var] object or inside an expressionin [expr], f 58;
-#X obj 233 235 else/display;
+#X obj 233 235 else/display -fontsize 12
 #X obj 233 206 else/var halfpi_\$0;
 #X obj 232 289 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X obj 103 173 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
@@ -58,7 +58,7 @@
 #X restore 431 255 pd expr and value;
 #X obj 229 228 else/pi 2;
 #X text 201 301 - calculate or output the last calculated value;
-#X obj 229 256 else/display;
+#X obj 229 256 else/display -fontsize 12
 #X text 62 131 [pi] outputs the result when loading a patch and also when receiving a bang. Since it's an abstraction with [loadbang] \, it load output comes before other [loadbang] objects in the patch.;
 #X text 167 370 1) float (optional) - multiplier (default 1);
 #X text 80 229 click (same as bang) -->;

@@ -42,8 +42,8 @@
 #X text 232 128 <= metro;
 #X text 170 305 resets by sending note-offs and erasing events' memory;
 #X text 31 240 (voice number \, event number \, pitch \, velocity \, duration), f 28;
-#X obj 212 245 else/display;
-#X obj 299 214 else/display;
+#X obj 212 245 else/display -fontsize 12
+#X obj 299 214 else/display -fontsize 12
 #X text 327 219 number of active voices;
 #X text 170 288 midi pitch, f 54;
 #X text 121 354 list;

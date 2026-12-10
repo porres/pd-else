@@ -160,7 +160,7 @@
 #X obj 280 431 tgl 19 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000 0 1;
 #X obj 280 458 else/tempo 120;
 #X text 302 426 run it to see the cursor column, f 17;
-#X obj 192 609 else/display;
+#X obj 192 609 else/display -fontsize 12
 #X obj 280 406 loadbang;
 #X msg 139 191 transparent \$1;
 #X obj 139 161 tgl 21 0 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000 0 1;

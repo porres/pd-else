@@ -29,7 +29,7 @@
 #X obj 180 42 cnv 4 4 4 empty empty chains 0 28 2 18 #e0e0e0 #000000 0;
 #X obj 117 42 cnv 4 4 4 empty empty markov 0 28 2 18 #e0e0e0 #000000 0;
 #X obj 91 501 cnv 17 3 17 empty empty 2 5 9 0 16 #dcdcdc #9c9c9c 0;
-#X obj 199 303 else/display;
+#X obj 199 303 else/display -fontsize 12
 #X msg 230 230 60 \, 60 \, 62 \, 60 \, 65 \, 64;
 #X text 299 255 set order;
 #X text 182 341 bang;
@@ -159,14 +159,14 @@
 #X text 134 456 seed <float>;
 #N canvas 179 118 719 396 seed/savestate 0;
 #X obj 334 76 bng 18 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
-#X obj 366 182 else/display;
+#X obj 366 182 else/display -fontsize 12
 #X msg 445 101 clear \, 60 \, 60 \, 62 \, 60 \, 65 \, 64 \, create;
 #X obj 366 157 else/markov -seed 12345 1 1;
 #A saved memory 60 ||| \; 62 ||| \; 65 ||| \; 64 ||| \;;
 #A saved order 1;
 #A saved markov 3 0 \; 0 0 1 2 \; 1 0 \; 2 3 \;;
 #A saved indices 0 0 1 0 2 3;
-#X obj 334 328 else/display;
+#X obj 334 328 else/display -fontsize 12
 #X msg 413 246 clear \, 60 \, 60 \, 62 \, 60 \, 65 \, 64 \, create;
 #X obj 334 303 else/markov -seed 12345 1 1;
 #A saved memory 60 ||| \; 62 ||| \; 65 ||| \; 64 ||| \;;

@@ -86,8 +86,8 @@
 #X connect 22 0 23 1;
 #X connect 23 0 12 0;
 #X restore 478 220 pd example;
-#X obj 194 225 else/display;
-#X obj 281 224 else/display;
+#X obj 194 225 else/display -fontsize 12
+#X obj 281 224 else/display -fontsize 12
 #X text 36 218 see also:;
 #X obj 38 240 else/voices;
 #X obj 142 138 notein;
@@ -113,8 +113,8 @@
 #X obj 110 353 osc~;
 #X obj 136 265 else/mono;
 #X obj 161 352 else/adsr~ 100 50 0.5 200;
-#X obj 110 294 else/display;
-#X obj 161 293 else/display;
+#X obj 110 294 else/display -fontsize 12
+#X obj 161 293 else/display -fontsize 12
 #X obj 146 412 else/plate.rev~ 50 0.9 0.75 0.5 0, f 18;
 #X obj 153 456 else/out~;
 #X obj 136 106 else/keyboard 25 80 1 4 1 0 empty empty;

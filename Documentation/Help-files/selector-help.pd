@@ -35,7 +35,7 @@
 #X restore 3 3 graph;
 #X text 61 90 [selector] outputs data from the selected inlet according to the float into the rightmost inlet.;
 #X obj 219 40 cnv 4 4 4 empty empty inlet 0 28 2 18 #e0e0e0 #000000 0;
-#X obj 167 232 else/display;
+#X obj 167 232 else/display -fontsize 12
 #X text 211 332 - message from the selected inlet;
 #X text 226 276 any message to be selected, f 28;
 #X text 226 300 sets which inlet is selected;

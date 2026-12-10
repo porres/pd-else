@@ -37,9 +37,9 @@
 #X text 143 470 click <float>;
 #N canvas 802 57 416 795 color 0;
 #X obj 184 521 else/pad 127 127;
-#X obj 184 696 else/display;
+#X obj 184 696 else/display -fontsize 12
 #X obj 184 669 route list click, f 22;
-#X obj 248 696 else/display;
+#X obj 248 696 else/display -fontsize 12
 #X text 267 699 <= click;
 #X text 78 700 coords (x \, y) =>;
 #X obj 269 222 vsl 15 128 0 255 0 0 empty empty empty 0 -9 0 10 #0800fc #fcfcfc #000000 0 1;
@@ -89,9 +89,9 @@
 #X connect 27 0 0 0;
 #X connect 29 0 0 0;
 #X restore 490 307 pd color;
-#X obj 261 305 else/display;
+#X obj 261 305 else/display -fontsize 12
 #X obj 261 278 route list click, f 22;
-#X obj 325 305 else/display;
+#X obj 325 305 else/display -fontsize 12
 #X text 344 308 <= click;
 #X text 155 309 coords (x \, y) =>;
 #X text 65 89 [pad] is a GUI object that reports mouse coordinates over its area and click status. If you click and drag \, you can get values outside the GUI area., f 68;

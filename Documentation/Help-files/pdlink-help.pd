@@ -18,7 +18,7 @@
 #N canvas 0 22 450 278 (subpatch) 0;
 #X coords 0 1 100 -1 302 42 1 0 0;
 #X restore 5 4 graph;
-#X obj 363 219 else/display;
+#X obj 363 219 else/display -fontsize 12
 #X obj 115 335 cnv 17 3 17 empty empty 0 5 9 0 16 #dcdcdc #9c9c9c 0;
 #X text 174 420 1) symbol -;
 #X text 178 284 anything;
@@ -48,7 +48,7 @@
 #X text 36 318 - Add the "-debug" flag to see if it creates a connection, f 59;
 #X text 36 390 - Restart your devices (really \, it helps sometimes!), f 59;
 #X text 38 24 The '-local' flag only connect over localhost \, which means only Pd applications on the same computer. By default \, it connects to any Pd application that it can find in your network.;
-#X obj 233 174 else/display;
+#X obj 233 174 else/display -fontsize 12
 #X floatatom 80 130 5 0 0 0 - - - 0;
 #X text 55 228 For troubleshotting \, if [pdlink] is not sending or receiving messages \, here's some things you can try:, f 53;
 #X text 36 335 - Make sure you don't have multiple active network adapters as [pdlink] may pick the wrong one;

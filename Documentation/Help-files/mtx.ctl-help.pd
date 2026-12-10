@@ -52,7 +52,7 @@
 #X text 52 106 output 1;
 #X text 70 75 input:;
 #X text 293 207 1;
-#X obj 108 132 else/display;
+#X obj 108 132 else/display -fontsize 12
 #X obj 192 171 else/mtx~ 4 2 100;
 #X text 48 27 [mtx.ctl] is very convenient for controlling [mtx~];
 #X obj 108 89 else/mtx.ctl 4 2 15;
@@ -90,14 +90,14 @@
 #X text 129 635 -size <float>: cell size in pixels (default 20), f 59;
 #X msg 195 173 export;
 #X msg 101 148 import 0 0 0 0 1 0 0 0 0;
-#X obj 244 288 else/display;
+#X obj 244 288 else/display -fontsize 12
 #X text 244 591 - column \, row and status or export message;
 #X text 129 664 -theme: use Pd's colors, f 59;
 #N canvas 822 125 440 606 colors 0;
 #X obj 186 458 cnv 16 80 80 empty empty empty 20 12 0 10 #e0e0e0 #404040 0;
 #X msg 185 244 bgcolor 245 245 250;
 #X msg 209 291 gridcolor 160 160 160;
-#X obj 196 555 else/display;
+#X obj 196 555 else/display -fontsize 12
 #X msg 143 217 transparent \$1;
 #X obj 143 187 tgl 21 0 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000 0 1;
 #X msg 77 217 theme \$1;

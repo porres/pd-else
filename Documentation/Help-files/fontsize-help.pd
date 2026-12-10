@@ -24,8 +24,8 @@
 #X obj 121 41 cnv 4 4 4 empty empty size 0 28 2 18 #e0e0e0 #000000 0;
 #X text 476 175 example:;
 #N canvas 935 108 480 385 depth 0;
-#X obj 141 180 else/display;
-#X obj 264 180 else/display;
+#X obj 141 180 else/display -fontsize 12
+#X obj 264 180 else/display -fontsize 12
 #X text 60 87 See the example below with an abstraction., f 47;
 #X text 59 38 The depth level is convenient for abstractions \, so you can get the font size of a parent patch. By default \, the depth level is 0 \, which means this main patch and its subpatches.;
 #X obj 141 140 else/fontsize-example;
@@ -34,7 +34,7 @@
 #X connect 4 0 0 0;
 #X connect 4 1 1 0;
 #X restore 477 198 pd depth;
-#X obj 226 199 else/display;
+#X obj 226 199 else/display -fontsize 12
 #X text 253 279 font size;
 #X text 161 203 font size;
 #X obj 226 168 else/fontsize;

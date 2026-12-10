@@ -82,7 +82,7 @@
 #X obj 193 81 loadbang;
 #X text 86 35 Use [text] to store many sequence presets.;
 #X obj 61 246 else/sequencer~;
-#X obj 193 212 else/display;
+#X obj 193 212 else/display -fontsize 12
 #X obj 61 157 else/tempo~ -on 60;
 #X obj 61 274 else/numbox~ 6 12 100 #c0c0c4 #440008 0 0 10 0;
 #X obj 243 128 text define -k \$0-seq-presets;

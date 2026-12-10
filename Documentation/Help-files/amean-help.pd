@@ -29,7 +29,7 @@
 #X obj 127 39 cnv 4 4 4 empty empty with 0 28 2 18 #e0e0e0 #000000 0;
 #X obj 167 39 cnv 4 4 4 empty empty arithmetic 0 28 2 18 #e0e0e0 #000000 0;
 #X obj 247 39 cnv 4 4 4 empty empty means 0 28 2 18 #e0e0e0 #000000 0;
-#X obj 190 265 else/display;
+#X obj 190 265 else/display -fontsize 12
 #X text 147 428 list - list with geometric means;
 #X text 212 181 start;
 #X text 260 181 end;

@@ -60,16 +60,16 @@
 #X msg 213 160 khz;
 #X msg 223 182 ms;
 #X msg 256 183 sec;
-#X obj 213 239 else/display;
+#X obj 213 239 else/display -fontsize 12
 #X obj 213 213 else/nyquist~ -khz;
 #X text 29 209 see also:;
 #X obj 38 231 else/sr~;
 #X text 331 212 <-- click is the same as bang, f 13;
 #N canvas 870 166 467 418 value 0;
 #X obj 171 288 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
-#X obj 171 351 else/display;
-#X obj 102 233 else/display;
-#X obj 262 235 else/display;
+#X obj 171 351 else/display -fontsize 12
+#X obj 102 233 else/display -fontsize 12
+#X obj 262 235 else/display -fontsize 12
 #X obj 102 173 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X obj 262 173 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X text 59 34 [sr~] can take a [value] name as an argument. You can then retrieve this value in another [value] or [var] object or inside an expressionin [expr];

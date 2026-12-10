@@ -140,7 +140,7 @@
 #X text 197 348 - sets index (from 1) and outputs it;
 #X text 197 377 - sets a new sequence \, only 'set' sets an empty sequence;
 #N canvas 947 183 444 280 combine 0;
-#X obj 63 127 else/display;
+#X obj 63 127 else/display -fontsize 12
 #X obj 63 63 bng 18 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X obj 63 166 else/combine;
 #X text 151 165 <== you can use [combine] to join elements sent at the same time. This may also add a symbol/list selector., f 42;
@@ -154,15 +154,15 @@
 #X connect 6 0 1 0;
 #X restore 476 229 pd combine;
 #N canvas 857 136 509 406 text 0;
-#X obj 60 227 else/display;
+#X obj 60 227 else/display -fontsize 12
 #X obj 60 129 bng 18 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X obj 197 121 vradio 15 1 0 2 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0;
 #X obj 60 161 else/sequencer;
 #X obj 197 95 loadbang;
 #X text 102 38 Use [text] to store many sequence presets.;
-#X obj 197 185 else/display;
+#X obj 197 185 else/display -fontsize 12
 #X obj 60 292 route float;
-#X obj 123 343 else/display;
+#X obj 123 343 else/display -fontsize 12
 #X text 224 311 convert to MIDI pitch if you have a sequence with note names., f 33;
 #X obj 275 249 else/presets;
 #A saved -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \;;
@@ -195,7 +195,7 @@
 #X text 163 473 bang;
 #X text 197 473 - when there is a rest;
 #N canvas 787 138 579 283 example 0;
-#X obj 153 209 else/display;
+#X obj 153 209 else/display -fontsize 12
 #X obj 153 236 print sequence;
 #X obj 96 88 bng 18 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X obj 96 186 route bang;
@@ -231,7 +231,7 @@
 #X connect 17 0 16 0;
 #X connect 20 0 16 0;
 #X restore 476 189 pd example;
-#X obj 150 260 else/display;
+#X obj 150 260 else/display -fontsize 12
 #X obj 417 260 bng 18 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X obj 239 260 bng 18 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X text 207 262 rest;

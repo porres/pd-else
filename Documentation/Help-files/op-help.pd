@@ -28,7 +28,7 @@
 #X text 157 296 <symbol> -;
 #X obj 214 203 else/op * 3;
 #X msg 214 131 1 2 3;
-#X obj 214 231 else/display;
+#X obj 214 231 else/display -fontsize 12
 #X text 146 350 float/list - operator result;
 #N canvas 862 297 393 346 comparative 0;
 #X text 41 56 greater than;
@@ -46,12 +46,12 @@
 #X obj 59 251 else/op <= 5;
 #X obj 170 251 else/op == 5;
 #X obj 261 251 else/op != 5;
-#X obj 49 145 else/display;
-#X obj 151 145 else/display;
-#X obj 244 145 else/display;
-#X obj 59 284 else/display;
-#X obj 170 284 else/display;
-#X obj 261 284 else/display;
+#X obj 49 145 else/display -fontsize 12
+#X obj 151 145 else/display -fontsize 12
+#X obj 244 145 else/display -fontsize 12
+#X obj 59 284 else/display -fontsize 12
+#X obj 170 284 else/display -fontsize 12
+#X obj 261 284 else/display -fontsize 12
 #X msg 49 86 1 5 10;
 #X msg 151 86 1 5 10;
 #X msg 244 86 1 5 10;
@@ -72,10 +72,10 @@
 #X connect 26 0 14 0;
 #X restore 459 156 pd comparative;
 #N canvas 931 82 304 516 arithmetic 0;
-#X obj 49 145 else/display;
-#X obj 161 145 else/display;
-#X obj 51 287 else/display;
-#X obj 163 287 else/display;
+#X obj 49 145 else/display -fontsize 12
+#X obj 161 145 else/display -fontsize 12
+#X obj 51 287 else/display -fontsize 12
+#X obj 163 287 else/display -fontsize 12
 #X msg 49 86 1 5 10;
 #X msg 161 86 1 5 10;
 #X msg 51 228 1 5 10;
@@ -89,8 +89,8 @@
 #X text 163 61 Multiply;
 #X text 160 200 Divide;
 #X text 51 201 Subtract;
-#X obj 61 457 else/display;
-#X obj 173 457 else/display;
+#X obj 61 457 else/display -fontsize 12
+#X obj 173 457 else/display -fontsize 12
 #X msg 61 398 1 5 10;
 #X msg 173 398 1 5 10;
 #X text 170 370 Divide;
@@ -112,12 +112,12 @@
 #X connect 24 0 18 0;
 #X restore 459 137 pd arithmetic;
 #N canvas 932 242 434 391 bitwise 0;
-#X obj 49 145 else/display;
-#X obj 151 145 else/display;
-#X obj 37 298 else/display;
-#X obj 139 298 else/display;
-#X obj 278 147 else/display;
-#X obj 275 301 else/display;
+#X obj 49 145 else/display -fontsize 12
+#X obj 151 145 else/display -fontsize 12
+#X obj 37 298 else/display -fontsize 12
+#X obj 139 298 else/display -fontsize 12
+#X obj 278 147 else/display -fontsize 12
+#X obj 275 301 else/display -fontsize 12
 #X msg 49 86 1 5 10;
 #X msg 151 86 1 5 10;
 #X msg 37 239 1 5 10;
@@ -214,10 +214,10 @@
 #X restore 269 140 pd set;
 #X floatatom 277 170 5 0 0 0 - - - 0;
 #N canvas 745 164 586 342 others 0;
-#X obj 68 147 else/display;
-#X obj 69 279 else/display;
-#X obj 191 281 else/display;
-#X obj 195 149 else/display;
+#X obj 68 147 else/display -fontsize 12
+#X obj 69 279 else/display -fontsize 12
+#X obj 191 281 else/display -fontsize 12
+#X obj 195 149 else/display -fontsize 12
 #X msg 68 88 1 5 10;
 #X msg 69 220 1 5 10;
 #X msg 191 222 1 5 10;
@@ -231,7 +231,7 @@
 #X text 71 190 power;
 #X text 201 196 log, f 4;
 #X obj 195 114 else/op max 5;
-#X obj 385 257 else/display;
+#X obj 385 257 else/display -fontsize 12
 #X obj 385 224 else/op % 1.1;
 #X msg 385 199 1 2 8;
 #X text 386 173 modulo;
@@ -253,7 +253,7 @@
 #X obj 206 193 else/iterate;
 #X obj 206 224 abs;
 #X obj 180 264 else/group;
-#X obj 180 295 else/display;
+#X obj 180 295 else/display -fontsize 12
 #X msg 179 125 -1 -2 -3 4 5 6;
 #X obj 179 156 t b l;
 #X text 34 32 For any other operations on lists that are not present in [op] and other objects from the ELSE library \, just do something like this below \, where you can use any object. You can also use [expr] for more complex operations and even conversion formulas (with more than two variables \, etc.), f 64;
@@ -283,12 +283,12 @@
 #X text 159 55 logical or;
 #X obj 66 107 else/op && 1;
 #X obj 167 107 else/op || 1;
-#X obj 66 140 else/display;
-#X obj 167 140 else/display;
+#X obj 66 140 else/display -fontsize 12
+#X obj 167 140 else/display -fontsize 12
 #X msg 66 81 1 1 1;
 #X msg 167 79 0 0 0;
 #X text 147 20 LOGIC OPERATORS;
-#X obj 287 140 else/display;
+#X obj 287 140 else/display -fontsize 12
 #X text 279 55 logical not;
 #X obj 287 107 else/op !;
 #X msg 287 79 0 1 0;
@@ -304,7 +304,7 @@
 #X text 181 318 list - secondary operator value (ignored for bitnot);
 #N canvas 624 161 499 312 lists 0;
 #X obj 136 132 nbx 3 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;
-#X obj 185 231 else/display;
+#X obj 185 231 else/display -fontsize 12
 #X msg 272 145 2 3 4;
 #X obj 289 175 nbx 3 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;
 #X msg 259 119 1 2 3 4 5 6;

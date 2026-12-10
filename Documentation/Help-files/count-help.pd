@@ -23,7 +23,7 @@
 #X obj 502 28 cnv 10 10 10 empty empty library 0 6 2 13 #7c7c7c #e0e4dc 0;
 #X obj 44 42 cnv 4 4 4 empty empty counter 0 28 2 18 #e0e0e0 #000000 0;
 #X obj 228 125 bng 17 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
-#X obj 228 178 else/display;
+#X obj 228 178 else/display -fontsize 12
 #X text 167 380 list;
 #X text 157 410 float;
 #X text 165 217 bang;
@@ -51,15 +51,15 @@
 #N canvas 354 167 672 411 arguments 0;
 #X obj 246 287 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X obj 251 100 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
-#X obj 251 164 else/display;
-#X obj 174 164 else/display;
-#X obj 246 360 else/display;
-#X obj 126 361 else/display;
+#X obj 251 164 else/display -fontsize 12
+#X obj 174 164 else/display -fontsize 12
+#X obj 246 360 else/display -fontsize 12
+#X obj 126 361 else/display -fontsize 12
 #X msg 126 287 reset;
 #X text 14 16 By default \, the direction is upwards \, the minimum and reset (or starting)) value is 0 and the maximum is 16.777.216 (2^24) - the largest integer possible in Pd. A bang outputs the current count value \, starting from the reset value (0 in the examples below). Only one argument sets the maximum value \, so it counts from 0 to that value and loops back to the minimum value., f 61;
 #X msg 174 101 reset;
 #X text 23 199 Two arguments set the minimum and maximum value in any order (the smaller of the 2 is always the minimum \, and the greater is the maximum). But if the first argument is greater than the second \, then the count order is set to downwards and it starts with the maximum value. The first of two arguments also sets the reset/starting point.;
-#X obj 456 333 else/display;
+#X obj 456 333 else/display -fontsize 12
 #X msg 456 270 reset;
 #X obj 429 269 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X msg 567 220 4;

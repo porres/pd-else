@@ -59,8 +59,8 @@
 #X text 130 321 anything;
 #X text 189 300 - output a message if the gate is opened;
 #X text 189 322 - output a message if the gate is closed;
-#X obj 291 198 else/display;
-#X obj 222 199 else/display;
+#X obj 291 198 else/display -fontsize 12
+#X obj 222 199 else/display -fontsize 12
 #X floatatom 197 142 3 0 0 0 - - -;
 #X msg 252 142 1 2;
 #X obj 222 174 else/nmess 4;

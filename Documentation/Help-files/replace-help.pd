@@ -55,7 +55,7 @@ to the first and last items of the input message. The right inlet or
 #X listbox 340 197 8 0 0 0 - - - 0;
 #X text 317 171 <-- set item index;
 #X text 393 198 <--- set new element value, f 13;
-#X obj 175 251 else/display;
+#X obj 175 251 else/display -fontsize 12
 #X obj 127 341 cnv 17 3 17 empty empty 2 5 9 0 16 #dcdcdc #9c9c9c 0
 ;
 #X text 233 319 - element index;

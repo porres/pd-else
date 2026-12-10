@@ -212,7 +212,7 @@
 #X obj 333 484 else/keyboard 17 80 2 4 0 0 empty empty;
 #X obj 405 401 * 0.9;
 #X obj 131 450 t b a;
-#X obj 224 423 else/display 6;
+#X obj 224 425 else/display 6 100 0 0 0 224 224 224 74 79 81 64 64 64 12 0;
 #X obj 131 474 else/metronome, f 16;
 #X obj 89 353 sel 0;
 #X text 22 69 In this example \, the event data is a symbol that represents a note pitch and its duration in beats (as floats and fractional symbols). A bang is sent at the rightmost outlet when the sequence is over., f 102;

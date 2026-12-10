@@ -22,7 +22,7 @@
 #X restore 3 5 graph;
 #X obj 270 190 else/mouse, f 20;
 #X text 238 462 (none);
-#X obj 270 221 else/display;
+#X obj 270 221 else/display -fontsize 12
 #X floatatom 304 222 4 0 0 0 - - - 0;
 #X floatatom 338 222 4 0 0 0 - - - 0;
 #X msg 270 160 zero;

@@ -22,7 +22,7 @@
 #X obj 4 692 cnv 15 552 21 empty empty empty 20 12 0 14 #e0e0e0 #202020 0;
 #X text 127 371 open <symbol>;
 #X text 213 371 - open an image file named by the symbol, f 50;
-#X obj 229 335 else/display;
+#X obj 229 335 else/display -fontsize 12
 #X obj 98 503 cnv 17 3 42 empty empty 0 5 9 0 16 #dcdcdc #9c9c9c 0;
 #X text 181 502 bang;
 #X text 213 502 - a bang is output if you click on the image;
@@ -31,8 +31,8 @@
 #X text 109 475 receive <symbol>;
 #X text 213 475 - sets a receive symbol, f 50;
 #N canvas 614 194 493 549 send 0;
-#X obj 317 306 else/display;
-#X obj 73 332 else/display;
+#X obj 317 306 else/display -fontsize 12
+#X obj 73 332 else/display -fontsize 12
 #X obj 317 272 r \$0-pic-snd;
 #X text 73 393 Note that when you set a receive or send symbol \, the corresponding inlet/outlet does not get drawn when you're in edit mode. This is an indicative that the object has a send or receive symbol., f 57;
 #X obj 73 186 else/pic 1 else/pdlogo.gif \$0-pic-snd \$0-pic-rcv 0 0;
@@ -72,7 +72,7 @@
 #X connect 8 0 6 0;
 #X coords 0 -1 1 1 121 121 2 100 100;
 #X restore 113 344 pd;
-#X obj 113 486 else/display;
+#X obj 113 486 else/display -fontsize 12
 #X text 245 398 <= open;
 #N canvas 457 127 400 491 (subpatch) 0;
 #X obj 104 232 tgl 15 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000 0 1;
@@ -95,7 +95,7 @@
 #X connect 8 0 0 0;
 #X coords 0 -1 1 1 121 121 2 100 100;
 #X restore 114 82 pd;
-#X obj 114 221 else/display;
+#X obj 114 221 else/display -fontsize 12
 #X text 246 136 <= open;
 #X text 56 37 Using [pic] to create toggle on/off buttons. See subpatch below:, f 35;
 #X text 373 31 NOTE: you can also connect the bang output into a counter and make it go through a sequence of images and emulate an animated gif for instance., f 37;
@@ -119,7 +119,7 @@
 #X connect 7 1 0 0;
 #X coords 0 -1 1 1 121 121 2 100 100;
 #X restore 409 317 pd;
-#X obj 409 459 else/display;
+#X obj 409 459 else/display -fontsize 12
 #X text 541 371 <= open;
 #X text 387 178 The examples to the left are using pic in the default "bang mode"., f 36;
 #X text 72 276 Another idea is that you can also adapt the patch above to behave like a bang with a flash time. See below., f 41;
@@ -135,10 +135,10 @@
 #X text 14 30 When you have an empty filename or an error opening a file (via properties window \, flag or message) \, [pic] loads a default image of a question mark:, f 51;
 #X text 23 160 Note that once you have a loaded image \, setting the filename to "empty doesn't draw the question mark image back., f 50;
 #X text 367 94 For instance \, below \, we have \$0 used in the send symbol. Using something like "\$1" is also possible and useful if you're using the object in an abstraction \, then you can load a value passed as an argument into a parameter., f 59;
-#X obj 397 301 else/display;
+#X obj 397 301 else/display -fontsize 12
 #X obj 397 163 else/pic 0 else/pdlogo.gif \$0-snd empty 0 0;
 #X obj 567 192 r \$0-snd;
-#X obj 567 217 else/display;
+#X obj 567 217 else/display -fontsize 12
 #X text 20 259 Note that when you set a receive or send symbol \, the corresponding inlet/outlet does not get drawn when you're in edit mode. This is an indicative that the object has a send or receive symbol., f 52;
 #X text 367 27 Also note that all the parameters that you can set by inserting a symbol into a field in the properties window can also load dollar sign arguments (\$0 \, \$1 \, \$2 \, and so on). Namely \, these parameters are: name and send/receive symbols., f 59;
 #X connect 7 0 6 0;
@@ -175,7 +175,7 @@
 #X obj 215 197 else/pic 0 else/pdlogo.gif empty empty 1 0;
 #X obj 151 131 tgl 15 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000 0 1;
 #X msg 151 158 size \$1;
-#X obj 215 341 else/display;
+#X obj 215 341 else/display -fontsize 12
 #X text 82 40 You can set [pic] to report the image size after it loads with the -size' flag or 'size' message. In this case \, it sends a list of width and height.;
 #X connect 0 0 2 0;
 #X connect 1 0 2 0;
@@ -189,7 +189,7 @@
 #X text 213 532 - pic width/height when in report size mode;
 #X text 124 654 -gate: sets to "gate" mode (default "bang" mode), f 57;
 #N canvas 835 231 478 475 open/set 0;
-#X obj 153 414 else/display;
+#X obj 153 414 else/display -fontsize 12
 #X obj 153 276 else/pic 0 else/tklogo.gif empty empty 0 0;
 #X text 62 32 The open and set messages are basically the same \, but opening a file will make pd ask you if you want to save changes when you close the patch. Since this can be an undesired annoyance \, you can use the 'set' message instead.;
 #X text 62 141 Nonetheless \, inside the properties window you don't need to escape spaces with backslashes. Also note that other special characters are not allowed in the properties window \, such as braces \, backslashes \, commas and semicolons., f 59;

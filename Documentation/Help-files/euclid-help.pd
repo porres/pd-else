@@ -4,7 +4,7 @@
 #X obj 254 288 bng 15 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X text 167 287 hit;
 #X text 223 287 rest;
-#X obj 316 286 else/display;
+#X obj 316 286 else/display -fontsize 12
 #X obj 193 150 bng 18 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X obj 193 177 else/count 15;
 #X floatatom 193 226 3 0 0 0 - - - 0;

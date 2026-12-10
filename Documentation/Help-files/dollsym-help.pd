@@ -41,18 +41,18 @@
 0;
 #X msg 271 154 symbol \\\$0-x;
 #X symbolatom 271 179 10 0 0 0 - - - 0;
-#X obj 220 231 else/display;
+#X obj 220 231 else/display -fontsize 12
 #X text 141 271 symbol;
 #X text 141 329 symbol;
 #X text 183 329 - the expanded symbol;
 #N canvas 947 69 396 460 depth 0;
-#X obj 112 294 else/display;
+#X obj 112 294 else/display -fontsize 12
 #X text 57 42 The depth level is convenient for abstractions \, so
 you can expand according to parent patches. By default \, the depth
 level is 0 \, which means this main patch and its subpatches., f 47
 ;
 #X symbolatom 112 215 10 0 0 0 - - - 0;
-#X obj 241 294 else/display;
+#X obj 241 294 else/display -fontsize 12
 #X msg 127 181 symbol \\\$0-x;
 #X msg 112 146 symbol \\\$1-x;
 #X obj 112 254 else/dollsym-example A;

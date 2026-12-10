@@ -27,7 +27,7 @@
 #X text 167 442 anything;
 #X text 185 329 clear;
 #X msg 215 158 clear;
-#X obj 205 231 else/display;
+#X obj 205 231 else/display -fontsize 12
 #X obj 205 132 bng 17 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X msg 309 179 1 2 \, 3 4 \, 5 6;
 #X text 221 442 - the stored message;
@@ -40,7 +40,7 @@
 #X text 221 372 - opens [text] window;
 #X text 221 387 - closes [text] window;
 #N canvas 863 183 503 298 open 0;
-#X obj 171 217 else/display;
+#X obj 171 217 else/display -fontsize 12
 #X obj 171 143 bng 17 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X msg 272 166 1 2 \, 3 4 \, 5 6;
 #X floatatom 238 114 5 0 0 0 - - - 0;
@@ -61,7 +61,7 @@
 #X connect 8 0 0 0;
 #X restore 491 181 pd open \; close;
 #N canvas 935 178 425 279 store 0;
-#X obj 97 205 else/display;
+#X obj 97 205 else/display -fontsize 12
 #X msg 97 127 open;
 #X msg 196 155 a \, b c \, list x y \, symbol hi;
 #X msg 152 95 clear;
@@ -89,7 +89,7 @@
 #X obj 205 207 else/store, f 14;
 #A saved;
 #N canvas 869 149 359 260 dump 0;
-#X obj 96 156 else/display;
+#X obj 96 156 else/display -fontsize 12
 #X floatatom 153 98 5 0 0 0 - - - 0;
 #X text 194 97 store messages;
 #X msg 96 96 dump;

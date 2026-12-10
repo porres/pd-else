@@ -44,7 +44,7 @@
 #X text 144 405 grid <float>;
 #X text 232 405 - non zero sets grid visibility, f 52;
 #N canvas 692 110 395 378 set-values 0;
-#X obj 136 310 else/display;
+#X obj 136 310 else/display -fontsize 12
 #X text 27 23 If you send it a list of x/y coordinates \, the [slider3d] object will clip it inside its range and output it.;
 #X text 27 59 The "set" message behaves similarly \, it just doesn't output the incoming value., f 56;
 #X msg 159 139 set 64 64;
@@ -55,11 +55,11 @@
 #X connect 5 0 0 0;
 #X restore 38 144 pd set-values;
 #N canvas 633 23 520 433 range 0;
-#X obj 105 359 else/display;
+#X obj 105 359 else/display -fontsize 12
 #X msg 182 166 range 0 127;
 #X msg 105 166 range -1 1;
 #X obj 73 173 bng 18 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
-#X obj 294 377 else/display;
+#X obj 294 377 else/display -fontsize 12
 #X msg 283 128 xrange 0 127;
 #X msg 294 151 xrange -1 1;
 #X msg 320 178 yrange 0 127;
@@ -79,14 +79,14 @@
 #X connect 11 0 4 0;
 #X restore 128 144 pd range;
 #N canvas 387 138 938 436 resize 0;
-#X obj 76 378 else/display;
+#X obj 76 378 else/display -fontsize 12
 #X msg 76 200 size \$1;
 #X obj 79 141 hsl 100 15 18 127 0 0 empty empty empty -2 -8 0 10 #dcdcdc #000000 #000000 0 1;
 #X obj 76 171 nbx 5 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;
-#X obj 280 378 else/display;
+#X obj 280 378 else/display -fontsize 12
 #X obj 283 141 hsl 100 15 18 127 0 0 empty empty empty -2 -8 0 10 #dcdcdc #000000 #000000 0 1;
 #X obj 280 171 nbx 5 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;
-#X obj 449 378 else/display;
+#X obj 449 378 else/display -fontsize 12
 #X obj 452 141 hsl 100 15 18 127 0 0 empty empty empty -2 -8 0 10 #dcdcdc #000000 #000000 0 1;
 #X obj 449 171 nbx 5 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;
 #X text 67 32 You can set the size with the '-size' flag or with the 'size' message., f 25;
@@ -98,7 +98,7 @@
 #X obj 449 233 else/slider2d 127 127 0 127 0 127 1 255 255 255 0 0 0 0 0 0 0 0 empty empty 0 0;
 #X msg 280 200 width \$1;
 #X msg 449 200 height \$1;
-#X obj 646 378 else/display;
+#X obj 646 378 else/display -fontsize 12
 #X obj 649 135 hsl 100 15 18 127 0 0 empty empty empty -2 -8 0 10 #dcdcdc #000000 #000000 0 1;
 #X obj 646 102 else/initmess 127;
 #X text 271 35 You can also set x and y dimensions independently with the 'width'/'height' messages., f 49;
@@ -170,7 +170,7 @@
 #X connect 17 0 6 0;
 #X restore 62 164 pd colors;
 #N canvas 560 241 331 438 line-grid 0;
-#X obj 79 366 else/display;
+#X obj 79 366 else/display -fontsize 12
 #X msg 105 191 line \$1;
 #X obj 105 163 tgl 17 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000 0 1;
 #X text 45 21 You can set the 'line' visibility with the line message or '-line' flag. Line is visible by default., f 40;
@@ -189,7 +189,7 @@
 #X text 249 140 click and drag =>;
 #X text 283 225 x/y values:;
 #N canvas 696 312 311 361 jump 0;
-#X obj 88 286 else/display;
+#X obj 88 286 else/display -fontsize 12
 #X text 78 31 You can set the size with the '-size' flag or with the 'size' message., f 25;
 #X msg 88 116 jump \$1;
 #X obj 88 92 tgl 15 0 empty empty empty 17 7 0 10 #fcfcfc #000000 #000000 0 1;
@@ -248,8 +248,8 @@
 #X msg 386 181 receive empty \, send empty, f 16;
 #X text 76 154 Setting these to 'empty' removes the send/receive symbols., f 32;
 #X text 75 112 Make sure to escape "\$0" properly with backslashes (as in: "\\\$0")., f 24;
-#X obj 169 302 else/display;
-#X obj 65 309 else/display;
+#X obj 169 302 else/display -fontsize 12
+#X obj 65 309 else/display -fontsize 12
 #X obj 354 234 else/slider2d 127 127 0 127 0 127 1 255 255 255 0 0 0 0 0 0 0 0 \\\$0-slider3d-snd \\\$0-slider3d-rcv;
 #X connect 0 0 7 0;
 #X connect 1 0 14 0;
@@ -260,7 +260,7 @@
 #X connect 9 0 14 0;
 #X restore 128 205 pd send/receive;
 #X text 271 165 press shift for fine tuning, f 11;
-#X obj 359 221 else/display;
+#X obj 359 221 else/display -fontsize 12
 #X obj 359 61 bng 18 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X text 56 90 [slider3d] is a two dimensional slider GUI abstraction (see also [else/circle)., f 42;
 #X obj 359 88 else/slider2d 127 127 0 127 0 127 1 255 255 255 0 0 0 0 0 0 0 0 empty empty;
@@ -269,7 +269,7 @@
 #X text 114 491 savestate <float>;
 #X text 232 491 - non zero sets to save state mode, f 52;
 #N canvas 700 46 451 437 savestate 0;
-#X obj 204 339 else/display;
+#X obj 204 339 else/display -fontsize 12
 #X msg 204 135 99 40;
 #X obj 204 194 else/slider2d 127 127 0 127 0 127 1 255 255 255 0 0 0 0 0 1 99 40 empty empty, f 63;
 #X text 74 194 see also;

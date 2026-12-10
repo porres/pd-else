@@ -38,7 +38,7 @@
 #X obj 187 103 nbx 5 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;
 #X obj 187 130 else/bend.out -raw;
 #X obj 187 158 else/bend.in -raw;
-#X obj 187 192 else/display;
+#X obj 187 192 else/display -fontsize 12
 #X connect 1 0 2 0;
 #X connect 2 0 3 0;
 #X connect 3 0 4 0;

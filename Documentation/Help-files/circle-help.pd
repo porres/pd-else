@@ -40,7 +40,7 @@
 #X text 142 372 grid <float>;
 #X text 230 372 - non zero sets grid visibility, f 52;
 #N canvas 783 80 416 413 set-values 0;
-#X obj 156 333 else/display;
+#X obj 156 333 else/display -fontsize 12
 #X text 28 23 If you send it a list of x/y coordinates \, the [circle] object will clip it inside its range and output it.;
 #X msg 179 162 set 0 0;
 #X msg 156 131 0.5 0.5;
@@ -53,9 +53,9 @@
 #X connect 5 0 4 0;
 #X restore 38 145 pd set-values;
 #N canvas 633 38 507 435 range 0;
-#X obj 105 359 else/display;
+#X obj 105 359 else/display -fontsize 12
 #X obj 73 173 bng 18 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
-#X obj 294 377 else/display;
+#X obj 294 377 else/display -fontsize 12
 #X msg 283 128 xrange 0 127;
 #X msg 294 151 xrange -1 1;
 #X msg 320 178 yrange 0 127;
@@ -140,7 +140,7 @@
 #X restore 62 165 pd colors;
 #X text 283 221 x/y values:;
 #N canvas 465 252 305 377 jump 0;
-#X obj 88 289 else/display;
+#X obj 88 289 else/display -fontsize 12
 #X text 78 34 You can set the size with the '-size' flag or with the 'size' message., f 25;
 #X msg 88 119 jump \$1;
 #X obj 88 88 tgl 21 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000 0 1;

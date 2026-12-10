@@ -35,10 +35,10 @@
 #X text 344 157 1st;
 #X text 344 172 2nd;
 #X text 344 187 3rd;
-#X obj 187 238 else/display;
-#X obj 239 238 else/display;
+#X obj 187 238 else/display -fontsize 12
+#X obj 239 238 else/display -fontsize 12
 #X floatatom 187 137 5 0 0 0 - - - 0;
-#X obj 292 238 else/display;
+#X obj 292 238 else/display -fontsize 12
 #X obj 157 134 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X msg 213 183 hi;
 #X msg 202 159 1 2;

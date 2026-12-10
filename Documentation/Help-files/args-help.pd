@@ -27,12 +27,12 @@
 #X text 128 95 <= get arguments;
 #X obj 105 124 else/args-example -freq 100 200 -amp 1 0.5;
 #X obj 297 212 route -freq -amp;
-#X obj 343 244 else/display;
-#X obj 297 284 else/display;
+#X obj 343 244 else/display -fontsize 12
+#X obj 297 284 else/display -fontsize 12
 #X obj 105 165 else/break -;
 #X obj 105 203 route -freq -amp;
-#X obj 151 235 else/display;
-#X obj 105 275 else/display;
+#X obj 151 235 else/display -fontsize 12
+#X obj 105 275 else/display -fontsize 12
 #X obj 25 185 print Full;
 #X obj 354 180 print Broken;
 #X text 64 28 You can use a break character as an optional first argument to split an argument list and furtherly route it. This is the same as using the [break] object aftwerwards. Open the subpatch below.;
@@ -49,18 +49,18 @@
 #X restore 467 199 pd break;
 #X obj 238 145 bng 15 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X text 220 293 symbol \, float or list \, depending on the given arguments - or bang if no arguments are given to the parent patch (as in this help patch), f 47;
-#X obj 238 201 else/display;
+#X obj 238 201 else/display -fontsize 12
 #X text 91 90 [args] loads arguments of an abstraction and can also change them. It is useful for the management of variable number of arguments in abstractions \, and also to change/set them up.;
 #X text 154 262 anything - sets new arguments;
 #N canvas 460 162 848 520 example 0;
 #X obj 81 151 bng 15 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
-#X obj 81 227 else/display;
+#X obj 81 227 else/display -fontsize 12
 #X text 27 71 Here you can test that the given arguments are loaded and passed throughout the left outlet. But if no arguments are given \, then the right outlet sends a bang.;
 #X text 27 23 Below we have an abstraction that uses [args] \, which is a very simple example on how it works.;
 #X text 103 151 <= load arguments;
 #X text 237 188 <= click and open the abstraction, f 18;
 #X obj 532 135 bng 15 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
-#X obj 532 257 else/display;
+#X obj 532 257 else/display -fontsize 12
 #X msg 562 170 1 2 3;
 #X obj 532 223 else/args-example 1 2 3;
 #X obj 81 188 else/args-example 1 2 3;

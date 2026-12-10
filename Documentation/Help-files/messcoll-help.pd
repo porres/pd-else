@@ -66,7 +66,7 @@
 #X msg 482 174 delete 1;
 #X msg 496 198 delete note;
 #X text 66 392 You can store multiple messages split by a comma (which need to be escaped). In this case \, the address is only output once and the two or more messages are output at the leftmost outlet., f 49;
-#X obj 529 344 else/display;
+#X obj 529 344 else/display -fontsize 12
 #X text 395 26 Use the delete message with an address to remove it with its data. If no adress is found \, the rightmost outlet reports 'noaddress'., f 40;
 #X connect 0 0 10 0;
 #X connect 2 0 18 0;
@@ -94,7 +94,7 @@
 #X connect 31 0 22 0;
 #X connect 32 0 22 0;
 #X restore 346 274 pd store/delete;
-#X obj 150 286 else/display;
+#X obj 150 286 else/display -fontsize 12
 #N canvas 641 370 638 264 keep 0;
 #X msg 111 92 dump;
 #X text 190 199 print address/data;
@@ -230,7 +230,7 @@
 #X text 347 278 alt+click;
 #X obj 323 358 route doneread;
 #X obj 323 385 bng 19 250 50 0 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000;
-#X obj 323 324 else/display;
+#X obj 323 324 else/display -fontsize 12
 #X obj 116 294 else/messcoll example2 messcoll.txt;
 #C restore;
 #X obj 516 369 else/messcoll example2;
@@ -240,7 +240,7 @@
 #X floatatom 450 232 5 0 0 0 - - - 0;
 #X text 418 94 The pointer to the address is set for all [messcoll] objects with the same name. So navigating in the object to the left affects the navigation of the object below. Acessing an address with a float or symbol message doesn't set the navigation point. The "goto <address>" message sets the pointer to an address but doesn't output it \, "start" goes to the first address \, "end" goes to the last one. After using any of these messages to set the navigation point \, 'prev' or 'next' (and bang) outputs it., f 52;
 #X msg 493 232 goto 50;
-#X obj 645 395 else/display;
+#X obj 645 395 else/display -fontsize 12
 #X msg 516 253 goto -1;
 #X text 569 253 reports 'noaddress';
 #X connect 0 0 27 0;
@@ -265,7 +265,7 @@
 #X connect 33 0 28 0;
 #X connect 35 0 28 0;
 #X restore 352 242 pd read/write \; navigation;
-#X obj 225 223 else/display;
+#X obj 225 223 else/display -fontsize 12
 #X floatatom 70 141 3 0 0 0 - - - 0;
 #N canvas 639 148 707 455 name 0;
 #X obj 46 156 loadbang;
@@ -348,7 +348,7 @@
 #X text 276 333 <-- click to open;
 #X text 279 401 <-- click to open;
 #X text 87 75 <-- import from [text];
-#X obj 186 242 else/display;
+#X obj 186 242 else/display -fontsize 12
 #X text 251 73 The 'import' message needs to be followed by the data list. The 'export' message outputs the list to the rightmost outlet with the "export" selector., f 41;
 #X text 40 17 You can use "import" and "export" messages \, which are similat to how 'tolist' and 'fromlist' work in [text] \, where the whole data is packed into a single list. The syntax is the same \, where commas and semicolons are escaped., f 77;
 #X text 85 450 As you can see \, this allows you to not only interchange data between [messcoll] objects \, but also integrate [messcoll] and [text] objects \, so you can perform some operations on the data via [text] as well., f 65;

@@ -42,7 +42,7 @@
 #N canvas 0 22 450 278 (subpatch) 0;
 #X coords 0 1 100 -1 302 42 1 0 0;
 #X restore 3 3 graph;
-#X obj 176 242 else/display;
+#X obj 176 242 else/display -fontsize 12
 #X obj 288 40 cnv 4 4 4 empty empty conversion 0 28 2 18 -233017 -1
 0;
 #X msg 201 160 0.5 0.5 0.5 -0.5;

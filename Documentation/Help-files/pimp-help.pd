@@ -50,7 +50,7 @@
 #X text 295 137 <= resets phase.;
 #X msg 274 169 0.5;
 #N canvas 672 229 651 298 rate 0;
-#X obj 196 104 else/display;
+#X obj 196 104 else/display -fontsize 12
 #X obj 196 72 else/sr~ -ms;
 #X msg 432 104 rate \$1;
 #X obj 432 78 nbx 5 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10

@@ -20,7 +20,7 @@
 #X coords 0 1 100 -1 302 42 1 0 0;
 #X restore 3 3 graph;
 #X text 21 207 see also:;
-#X obj 162 273 else/display;
+#X obj 162 273 else/display -fontsize 12
 #X obj 355 230 hsl 136 16 0 1 0 0 empty empty empty -2 -8 0 10 #dfdfdf #000000 #000000 0 1;
 #X obj 18 229 else/osc.send;
 #X obj 19 273 else/osc.route;

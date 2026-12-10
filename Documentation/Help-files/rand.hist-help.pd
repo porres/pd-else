@@ -31,10 +31,10 @@
 #X text 199 519 - right after the sequence finishes;
 #N canvas 526 131 730 432 example 0;
 #X floatatom 375 172 5 1 12 0 - - - 0;
-#X obj 321 344 else/display;
+#X obj 321 344 else/display -fontsize 12
 #X obj 83 276 mtof;
 #X obj 75 361 else/out~;
-#X obj 83 242 else/display;
+#X obj 83 242 else/display -fontsize 12
 #X text 126 161 play random notes with different weights., f 23;
 #X obj 83 302 t b f;
 #X obj 75 334 else/pluck~ 0 3000;

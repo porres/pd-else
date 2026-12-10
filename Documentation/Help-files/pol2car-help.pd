@@ -49,7 +49,7 @@
 #X coords 0 1 100 -1 302 42 1;
 #X restore 3 4 graph;
 #N canvas 920 123 538 605 example 0;
-#X obj 101 197 else/display;
+#X obj 101 197 else/display -fontsize 12
 #X obj 101 237 else/car2pol;
 #X obj 170 275 nbx 5 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;
 #X obj 101 276 nbx 5 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;

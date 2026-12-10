@@ -43,7 +43,7 @@
 #X msg 264 178 range -50 50;
 #X msg 306 243 load 0;
 #X msg 317 267 load;
-#X obj 285 403 else/display;
+#X obj 285 403 else/display -fontsize 12
 #X msg 380 288 savestate 1;
 #X msg 146 223 arcstart 90;
 #X msg 153 242 arcstart;
@@ -257,9 +257,9 @@
 #X restore 480 265 pd guts;
 #X obj 471 137 note 58 14 Menlo empty 0 0 0 0 0 0 0 0 0 1 " Wet ";
 #X obj 291 407 tgl 25 0 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000 0 1;
-#X obj 290 472 else/display;
+#X obj 290 472 else/display -fontsize 12
 #X text 436 7 Allowing to display a number can be quite useful to monitor the value from dragging and typing. It's like having a built in attached number box. The Color of the number is the same as the foreground color and you don't have much configuring options other than font size and position., f 65;
-#X obj 35 402 else/display;
+#X obj 35 402 else/display -fontsize 12
 #X obj 290 442 r \$0-number-typing;
 #X obj 291 384 r \$0-number-active;
 #X obj 143 383 s \$0-set-number;
@@ -278,8 +278,8 @@
 #X obj 262 319 tgl 19 0 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000 0 1;
 #X msg 262 345 active \$1;
 #X obj 35 629 else/knob 50 0 127 0 0 value set-value #dfdfdf #7c7c7c black 1 0 0 0 1 320 0 0 0 empty empty 1 12 6 -15 0 1 0 0 0 0 0;
-#X obj 35 687 else/display;
-#X obj 125 652 else/display;
+#X obj 35 687 else/display -fontsize 12
+#X obj 125 652 else/display -fontsize 12
 #X obj 125 683 s set-value;
 #X obj 125 627 r value-enter;
 #X text 225 603 If you have a [receive] object with the address matching the send name followed by "-enter" \, then when you activate the object and hit enter \, this is where the value goes to instead of the outlet. This is needed if you have a complex rescaling mapping for your range. Then you can grab the output and perform the actual scaling before sending it back to the object. See the guts of [level~] and [level.m~] to see this in action., f 39;
@@ -295,7 +295,7 @@
 #X text 648 593 Try it below. This allows you to use tab to navigate between knobs., f 27;
 #X text 286 188 'readonly' disables all clicking activities and the object only responds to messages to set it. The 'active' message activates or deactivates the object in any case., f 25;
 #X text 163 279 when hovering;
-#X obj 35 464 else/display;
+#X obj 35 464 else/display -fontsize 12
 #X obj 35 441 r \$0-number-hover;
 #X text 21 511 There are 5 different modes for number display. The default is '0' \, which never displays it. In mode "1" \, the number is always shown. Mode '2' shows the number value when the object is active. Mode "3" only shows the number when the object is active and you're typing a number. Mode "4" shows the number when you hover over the object and while it is active. A receive name that matches the send name followed by "-hover" outputs hovering status., f 70;
 #X text 436 73 For more sophisticated GUI display you can use the [note] object from ELSE \, which can offer you a different font \, a different color and you can also interact with the 'hover' \, 'active' and 'typing' send names to configure the object., f 65;

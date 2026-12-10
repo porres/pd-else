@@ -43,7 +43,7 @@
 #X text 401 263 milliseconds;
 #X text 188 419 the last input in the time interval after last output, f 54;
 #X text 187 471 initial time limit (default 0 - no limit);
-#X obj 204 317 else/display;
+#X obj 204 317 else/display -fontsize 12
 #X msg 270 263 1 2 3;
 #X msg 223 217 x;
 #X msg 258 217 a b c;
@@ -59,14 +59,14 @@
 #X floatatom 316 251 5 0 0 0 - - - 0;
 #X text 313 231 change time limit;
 #X text 354 251 milliseconds;
-#X obj 157 305 else/display;
+#X obj 157 305 else/display -fontsize 12
 #X msg 223 251 1 2 3;
 #X msg 176 205 x;
 #X msg 211 205 a b c;
 #X msg 216 230 symbol dog;
 #X msg 157 183 list one 2 3;
 #X obj 157 276 else/limit 1000 1, f 27;
-#X obj 316 303 else/display;
+#X obj 316 303 else/display -fontsize 12
 #X text 65 19 The second argument sets two ignore modes. In this case \, messages received before the time limit are ignored and not sent after the period is done - instead \, they are sent to the right outlet.;
 #X text 65 74 In ignore mode "1" \, when it receives a message before the time limit \, the clock restarts and only passes a message to the left outlet when the time interval between the two events is greater than the limit.;
 #X text 550 56 In ignore mode "2" \, the clock is not restarted and new messages passes through and restarts the clock after the time interval from the first event that triggered the object., f 37;
@@ -77,13 +77,13 @@
 #X floatatom 708 219 5 0 0 0 - - - 0;
 #X text 705 199 change time limit;
 #X text 746 219 milliseconds;
-#X obj 549 273 else/display;
+#X obj 549 273 else/display -fontsize 12
 #X msg 615 219 1 2 3;
 #X msg 568 173 x;
 #X msg 603 173 a b c;
 #X msg 608 198 symbol dog;
 #X msg 549 151 list one 2 3;
-#X obj 708 271 else/display;
+#X obj 708 271 else/display -fontsize 12
 #X obj 549 244 else/limit 1000 2, f 27;
 #X connect 0 0 2 0;
 #X connect 1 0 3 0;

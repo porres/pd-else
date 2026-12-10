@@ -50,7 +50,7 @@
 #X text 202 267 - value(s) to be folded;
 #X text 172 375 list;
 #X obj 376 184 else/fold;
-#X obj 376 215 else/display;
+#X obj 376 215 else/display -fontsize 12
 #X obj 376 150 else/initmess -0.7 0.7 1.3;
 #X text 24 198 see also:;
 #X obj 26 225 else/fold~;

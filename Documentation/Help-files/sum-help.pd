@@ -41,7 +41,7 @@
 #X restore 3 4 graph;
 #X text 207 342 (none);
 #X msg 222 135 1 2 3 4 5 6;
-#X obj 222 192 else/display;
+#X obj 222 192 else/display -fontsize 12
 #X obj 195 135 bng 15 250 50 0 empty empty empty 17 7 0 10 #dcdcdc
 #000000 #000000;
 #X text 196 245 - sums the last received list;

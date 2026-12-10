@@ -30,8 +30,8 @@
 #X text 134 422 1) float/symbol - element to filter;
 #X floatatom 229 175 5 0 0 0 - - - 0;
 #X text 62 89 [filter] outputs an element to be filtered on the left outlet and the unfiltered ones on the rigth outlet. This is very similar to [select] but outputs the filtered element instead., f 66;
-#X obj 304 238 else/display;
-#X obj 229 238 else/display;
+#X obj 304 238 else/display -fontsize 12
+#X obj 229 238 else/display -fontsize 12
 #X msg 163 175 symbol d;
 #X msg 229 152 3;
 #X text 140 300 float/symbol -;

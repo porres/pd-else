@@ -105,7 +105,7 @@
 #X obj 221 210 bng 20 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X obj 117 253 sel 1;
 #X obj 224 254 b;
-#X obj 117 221 else/display;
+#X obj 117 221 else/display -fontsize 12
 #X obj 117 194 else/count 1 4;
 #X obj 137 331 else/out~;
 #X text 28 23 You can set a tempo (or 'frequency') multiplier with the -mul flag or the "mul" message". In practice \, this subdivides the tempo into fractions. So if you multiply by four your tempo is actually 1/4 of the original. You can also use object like [count] and [bangdiv] to manage tempo subdivisions.;

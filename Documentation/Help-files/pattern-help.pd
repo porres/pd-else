@@ -144,7 +144,7 @@
 #X obj 461 92 bng 20 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X text 488 94 <= start/restart;
 #X msg 422 93 stop;
-#X obj 641 329 else/display;
+#X obj 641 329 else/display -fontsize 12
 #X obj 460 262 else/pattern;
 #X text 12 368 Any crazy thing goes \, you can have '1.23/(7.78/2.33)' or whatever. It'll work even if you don't have a clue on what the result is., f 67;
 #X text 603 52 see also:;

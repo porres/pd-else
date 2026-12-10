@@ -37,7 +37,7 @@
 0;
 #X obj 87 243 cnv 17 3 17 empty empty 0 5 9 0 16 -228856 -162280 0
 ;
-#X obj 82 197 else/display;
+#X obj 82 197 else/display -fontsize 12
 #X msg 82 137 1 9/8 5/4 11/8 3/2 13/8 14/8 15/8 2;
 #X text 235 312 none;
 #X text 156 275 list;

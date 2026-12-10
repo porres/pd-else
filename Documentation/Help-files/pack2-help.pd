@@ -35,7 +35,7 @@
 #X symbolatom 310 144 10 0 0 0 - - - 0;
 #X symbolatom 235 143 10 0 0 0 - - - 0;
 #X text 199 377 the number of elements defines the number of inlets. A float or a symbol will define an initial value (default: two floats set to '0'), f 51;
-#X obj 235 214 else/display;
+#X obj 235 214 else/display -fontsize 12
 #X text 51 86 [pack2] is kinda similar to Pd Vanilla's [pack] \, but any inlet triggers the output (though a "set" message avoids the output). It can also initialize a symbol value and an element that was initialized as a float can become a symbol and vice versa., f 75;
 #X text 200 311 a float or symbol to set the slot without output, f 56;
 #X text 201 293 a float or symbol to set the slot and output, f 56;
@@ -47,12 +47,12 @@
 #X obj 46 209 pack;
 #N canvas 858 184 450 466 examples 0;
 #X obj 96 63 bng 15 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
-#X obj 141 189 else/display;
+#X obj 141 189 else/display -fontsize 12
 #X msg 152 95 10 20 30 40 50;
 #X msg 123 62 list a b c d e;
 #X obj 141 156 else/pack2 1 2 3 4 5;
 #X obj 112 303 bng 15 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
-#X obj 168 428 else/display;
+#X obj 168 428 else/display -fontsize 12
 #X obj 168 395 else/pack2 1 2 3 4 5;
 #X msg 285 365 set 500;
 #X msg 170 126 symbol x;

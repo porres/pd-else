@@ -30,8 +30,8 @@
 #X text 123 549 -rel <float>: sets release time in ms (default 0), f 63;
 #X text 143 370 rel <float> - sets a release time in ms, f 65;
 #X text 29 224 see also:;
-#X obj 192 261 else/display;
-#X obj 273 261 else/display;
+#X obj 192 261 else/display -fontsize 12
+#X obj 273 261 else/display -fontsize 12
 #X obj 130 174 notein;
 #X obj 130 198 pack;
 #X obj 192 159 else/keyboard 22 60 1 4 1 0 empty empty;
@@ -47,15 +47,15 @@
 #X text 44 102 - retrig <0>:;
 #X text 44 117 - retrig <1>:;
 #N canvas 513 110 780 471 retrig_2 0;
-#X obj 133 341 else/display;
-#X obj 256 341 else/display;
+#X obj 133 341 else/display -fontsize 12
+#X obj 256 341 else/display -fontsize 12
 #X obj 133 112 else/keyboard 17 80 1 4 0 0 empty empty;
 #X obj 268 171 tgl 17 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000 0 2;
 #X text 293 170 sustain;
 #X obj 133 235 pack float float;
 #X obj 133 205 else/suspedal -retrig 3;
 #X obj 268 144 loadbang;
-#X obj 133 268 else/display;
+#X obj 133 268 else/display -fontsize 12
 #X text 279 318 extra;
 #X text 39 32 In retrigger mode 2 \, repeated notes go to the extra outlet. Here we have [suspedal] in retrig mode 3 again \, which sends note off for all repeated note ons when the sustain is switched off.;
 #X obj 133 311 else/voices -retrig 2;
@@ -103,9 +103,9 @@
 #X obj 67 125 else/keyboard 17 80 1 4 0 0 empty empty;
 #X obj 202 184 tgl 17 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000 0 2;
 #X text 227 183 sustain;
-#X obj 67 342 else/display;
-#X obj 214 342 else/display;
-#X obj 67 274 else/display;
+#X obj 67 342 else/display -fontsize 12
+#X obj 214 342 else/display -fontsize 12
+#X obj 67 274 else/display -fontsize 12
 #X obj 67 248 pack float float;
 #X obj 202 157 loadbang;
 #X text 232 319 extra;
@@ -155,9 +155,9 @@
 #X obj 135 153 else/keyboard 17 80 1 4 0 0 empty empty;
 #X obj 270 212 tgl 17 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000 0 2;
 #X text 295 211 sustain;
-#X obj 135 370 else/display;
-#X obj 270 370 else/display;
-#X obj 135 302 else/display;
+#X obj 135 370 else/display -fontsize 12
+#X obj 270 370 else/display -fontsize 12
+#X obj 135 302 else/display -fontsize 12
 #X obj 135 276 pack float float;
 #X obj 270 185 loadbang;
 #X obj 135 246 else/suspedal -retrig 1;
@@ -203,7 +203,7 @@
 #X restore 463 249 pd retrigger;
 #N canvas 572 133 457 500 release 0;
 #X obj 108 135 else/keyboard 17 80 2 4 0 0 empty empty;
-#X obj 345 322 else/display;
+#X obj 345 322 else/display -fontsize 12
 #X obj 41 153 tgl 17 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000 0 1000;
 #X obj 41 181 nbx 4 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;
 #X msg 41 203 rel \$1;
@@ -213,12 +213,12 @@
 #X text 41 65 This is useful if you want to wait for a release envelope to finish before using that voice allocation for a new note. Set the release time in ms with the '-rel' flag \, 'rel' message or right inlet., f 65;
 #X text 264 258 release time;
 #X obj 108 363 route 0 1 2 3, f 40;
-#X obj 108 390 else/display;
-#X obj 167 390 else/display;
-#X obj 226 390 else/display;
-#X obj 285 390 else/display;
+#X obj 108 390 else/display -fontsize 12
+#X obj 167 390 else/display -fontsize 12
+#X obj 226 390 else/display -fontsize 12
+#X obj 285 390 else/display -fontsize 12
 #X obj 108 291 else/voices -n 4 -rel 1000, f 40;
-#X obj 108 322 else/display;
+#X obj 108 322 else/display -fontsize 12
 #X text 82 444 Check the retriggering examples for more details.;
 #X connect 0 0 15 0;
 #X connect 2 0 3 0;
@@ -266,10 +266,10 @@
 #X text 49 87 [voices] does voice allocation for polyphonic synths similarly to Vanilla's [poly] \, but with more functionalities. It outputs the voice information as a list with at least: voice index \, pitch and velocity. The rightmost outlet sends messages for the extra voices., f 75;
 #X obj 192 231 else/voices 4, f 14;
 #N canvas 341 228 820 462 basic 0;
-#X obj 140 411 else/display;
+#X obj 140 411 else/display -fontsize 12
 #X msg 97 220 60 \$1;
 #X obj 97 188 tgl 15 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000 0 127;
-#X obj 140 262 else/display;
+#X obj 140 262 else/display -fontsize 12
 #X obj 140 188 tgl 15 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000 0 127;
 #X obj 184 188 tgl 15 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000 0 127;
 #X obj 230 188 tgl 15 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000 0 127;
@@ -280,7 +280,7 @@
 #X obj 49 245 nbx 3 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;
 #X msg 205 261 2;
 #X msg 245 261 4;
-#X obj 215 409 else/display;
+#X obj 215 409 else/display -fontsize 12
 #X obj 140 379 else/voices 4;
 #X obj 404 168 else/keyboard 17 80 3 4 0 0 empty empty;
 #N canvas 470 55 378 320 random 0;
@@ -362,7 +362,7 @@
 #X listbox 108 382 23 0 0 0 - - - 12;
 #X msg 185 207 170 \, 60 \, 120;
 #X obj 185 273 else/midi.in;
-#X obj 185 298 else/display;
+#X obj 185 298 else/display -fontsize 12
 #X text 46 18 Other ("anything") messages are treated as custom messages and are sent out according to the voice allocation. Say for instance you want to send poliphonic aftertouch to an active voice. See an example below for that where we have a MIDI Note message (pitch 60) activating voice number 0 \, then you can click on the message to the right to generate a polyphonic message for the same pitch., f 64;
 #X text 46 106 A message like this will be routed to the same voice allocation if the first element in the list after the selector corresponds to an allocated pitch (float or symbol)., f 64;
 #X text 269 206 <-- ployphonic aftertouch, f 14;

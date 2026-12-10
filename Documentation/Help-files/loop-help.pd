@@ -74,7 +74,7 @@
 #X obj 54 136 else/loop;
 #X text 434 225 0;
 #X text 433 94 1;
-#X obj 54 219 else/display;
+#X obj 54 219 else/display -fontsize 12
 #X obj 54 163 nbx 4 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;
 #X floatatom 54 110 5 0 0 0 - - - 0;
 #X obj 54 252 print array_values;

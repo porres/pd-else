@@ -28,7 +28,7 @@
 #X msg 189 183 hz;
 #X obj 4 405 cnv 3 550 3 empty empty flags 8 12 0 13 #dcdcdc #000000 0;
 #X msg 231 205 ms;
-#X obj 221 259 else/display;
+#X obj 221 259 else/display -fontsize 12
 #X text 166 334 ms;
 #X text 184 334 - set and get the sample rate period in ms;
 #X text 180 429 -ms;
@@ -45,9 +45,9 @@
 #X text 58 87 [blocksize~] reports the block size in samples (default) or ms and hz. Besides when banged and clicked on \, the value is reported when initializing the patch (before loadbang) and whenever it changes. Clicking on the object is useful when you're patching as a quick way to get the value after you creted the object., f 60;
 #N canvas 870 166 467 418 value 0;
 #X obj 171 288 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
-#X obj 171 351 else/display;
-#X obj 102 233 else/display;
-#X obj 232 235 else/display;
+#X obj 171 351 else/display -fontsize 12
+#X obj 102 233 else/display -fontsize 12
+#X obj 232 235 else/display -fontsize 12
 #X obj 102 173 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X obj 232 173 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X text 59 34 [sr~] can take a [value] name as an argument. You can then retrieve this value in another [value] or [var] object or inside an expression in [expr].;

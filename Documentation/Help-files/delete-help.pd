@@ -33,8 +33,8 @@
 #X text 389 212 n;
 #X msg 320 183 1;
 #X obj 147 423 cnv 17 3 17 empty empty 1 5 9 0 16 #dcdcdc #9c9c9c 0;
-#X obj 221 268 else/display;
-#X obj 356 268 else/display;
+#X obj 221 268 else/display -fontsize 12
+#X obj 356 268 else/display -fontsize 12
 #X text 170 424 list/bang;
 #X text 233 424 - deleted elements or bang when deleting fails;
 #X text 200 399 list;

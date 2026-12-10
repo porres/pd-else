@@ -34,9 +34,9 @@
 #X msg 178 150 1 one two three;
 #X text 65 84 [listpread] accepts lists where the 1st element is a float that indicates the outlet number (starting at 1) and the other elements are sent to outlets starting from that inlet number. If there's no remaining elements \, a bang is output.;
 #X msg 153 179 3;
-#X obj 204 264 else/display;
-#X obj 253 233 else/display;
-#X obj 323 203 else/display;
+#X obj 204 264 else/display -fontsize 12
+#X obj 253 233 else/display -fontsize 12
+#X obj 323 203 else/display -fontsize 12
 #X text 214 341 elements sent from an inlet to a specified outlet;
 #X text 39 208 see also:;
 #X obj 40 254 else/robin;

@@ -39,7 +39,7 @@
 #X text 255 335 none;
 #X text 47 155 see also:;
 #X obj 38 176 else/frac2dec;
-#X obj 224 195 else/display;
+#X obj 224 195 else/display -fontsize 12
 #X text 161 244 anything;
 #X text 172 298 symbol;
 #X obj 117 265 cnv 17 3 17 empty empty 1 5 9 0 16 #dcdcdc #9c9c9c 0

@@ -26,7 +26,7 @@
 #X text 199 239 bang;
 #X text 187 287 symbol;
 #X text 236 286 - canvas name;
-#X obj 186 194 else/display;
+#X obj 186 194 else/display -fontsize 12
 #X obj 186 140 bng 18 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X text 253 350 depth level (default 0), f 25;
 #X text 236 239 - outputs canvas name;
@@ -34,14 +34,14 @@
 #X obj 7 311 cnv 3 550 3 empty empty flags 8 12 0 13 #dcdcdc #000000 0;
 #X text 166 317 '-env' - sets depth to "environment" mode;
 #N canvas 745 159 502 408 depth/-env 0;
-#X obj 77 160 else/display;
+#X obj 77 160 else/display -fontsize 12
 #X text 77 193 parent's name;
-#X obj 295 162 else/display;
+#X obj 295 162 else/display -fontsize 12
 #X text 295 195 this subpatch's;
 #X text 53 33 You can set a level number to query for the name of the parent patch (1) or parent's parent patch (2) and so on...;
 #X obj 77 128 else/canvas.name 1;
 #X obj 295 131 else/canvas.name;
-#X obj 147 358 else/display;
+#X obj 147 358 else/display -fontsize 12
 #X obj 147 326 else/canvas.name -env;
 #X text 71 235 when you set to '-env' you get the environment's name \, which is the same as the main patch window. The depth also works here to get an owning patch's environment name.;
 #X obj 77 96 bng 18 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
@@ -61,7 +61,7 @@
 #X restore 448 163 pd depth/-env;
 #X text 90 90 [canvas.name] gives you the window name symbol \, useful for dynamic patching ninjas.;
 #N canvas 479 93 477 316 example 0;
-#X obj 137 165 else/display;
+#X obj 137 165 else/display -fontsize 12
 #X obj 137 207 else/receiver;
 #X obj 137 84 loadbang;
 #X obj 137 238 print canvas-messages;

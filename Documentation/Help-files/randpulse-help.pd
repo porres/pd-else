@@ -56,13 +56,13 @@
 #X text 143 287 seed <float>;
 #X text 245 364 random pulse signal;
 #X obj 251 168 else/randpulse 1;
-#X obj 251 200 else/display;
+#X obj 251 200 else/display -fontsize 12
 #X text 59 87 [randpulse] is a random pulse oscillator (which alternates
 between a random value and 0 \, or on/off) at control rate with a default
 resolution of 1 ms). It accepts negative frequencies \, has inlets
 for pulse width and sync., f 67;
 #N canvas 411 138 721 374 rate 0;
-#X obj 204 159 else/display;
+#X obj 204 159 else/display -fontsize 12
 #X obj 204 127 else/sr~ -ms;
 #X obj 498 214 else/status;
 #X obj 513 250 timer;

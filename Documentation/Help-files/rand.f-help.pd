@@ -38,7 +38,7 @@
 #X text 177 330 float;
 #X text 177 351 float;
 #X text 177 383 float;
-#X obj 188 217 else/display;
+#X obj 188 217 else/display -fontsize 12
 #X obj 6 407 cnv 3 550 3 empty empty flags 8 12 0 13 #dcdcdc #000000 0;
 #X text 135 416 -seed <float>: seed value (default: unique internal);
 #N canvas 529 124 603 329 seed 0;
@@ -46,8 +46,8 @@
 #X text 370 24 You can set a seed with the '-seed' flag. If you don't supply it \, each object gets its own seed internal seed. If you send a 'seed' message without float \, the object also gets a unique seed value., f 27;
 #X msg 456 194 seed;
 #X msg 446 165 seed 123;
-#X obj 33 258 else/display;
-#X obj 233 258 else/display;
+#X obj 33 258 else/display -fontsize 12
+#X obj 233 258 else/display -fontsize 12
 #X obj 471 221 bng 19 250 50 0 empty empty empty 17 7 0 10 #dfdfdf #000000 #000000;
 #X obj 446 257 s \$0-rand.f;
 #X obj 33 187 r \$0-rand.f;
@@ -76,7 +76,7 @@
 #X text 219 267 - generate random numbers;
 #X text 62 89 [rand.f] generates random float values for a given range when triggered with a bang. Use the seed message if you want a reproducible output. You can also output lists., f 71;
 #N canvas 632 153 410 256 list 0;
-#X obj 131 198 else/display;
+#X obj 131 198 else/display -fontsize 12
 #X obj 131 162 else/rand.f -n 3 -100 100;
 #X obj 131 87 bng 19 250 50 0 empty empty empty 17 7 0 10 #dfdfdf #000000 #000000;
 #X msg 143 124 n 2;

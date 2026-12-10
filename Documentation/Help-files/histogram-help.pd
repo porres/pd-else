@@ -35,7 +35,7 @@
 #X obj 207 232 else/histogram -size 8;
 #A saved;
 #X msg 145 178 export;
-#X obj 271 258 else/display;
+#X obj 271 258 else/display -fontsize 12
 #N canvas 540 120 685 423 example 0;
 #X obj 66 59 keyboard 17 80 2 3 0 0 empty empty;
 #X msg 91 172 query 60;
@@ -48,7 +48,7 @@
 #X obj 66 310 tabwrite \$0-table;
 #X obj 204 253 array define \$0-table 128;
 #X f 13;
-#X obj 147 272 else/display;
+#X obj 147 272 else/display -fontsize 12
 #X text 36 347 [histogram] creates an internal table that you can export \, but you can also use the left output to treat the data and write into an external table., f 50;
 #X obj 377 69 keyboard 17 80 2 3 0 0 empty empty;
 #X obj 435 232 bng 18 250 50 0 empty empty empty 17 7 0 10 #dfdfdf #000000 #000000;

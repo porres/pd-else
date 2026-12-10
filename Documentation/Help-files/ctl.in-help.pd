@@ -27,11 +27,11 @@
 #X text 197 306 -;
 #X text 157 306 float;
 #X obj 95 304 cnv 17 3 17 empty empty 1 5 9 0 16 #dcdcdc #9c9c9c 0;
-#X obj 299 217 else/display;
-#X obj 218 217 else/display;
+#X obj 299 217 else/display -fontsize 12
+#X obj 218 217 else/display -fontsize 12
 #X text 20 194 see also:;
 #X text 212 244 Value;
-#X obj 258 217 else/display;
+#X obj 258 217 else/display -fontsize 12
 #X text 261 242 #;
 #X text 288 241 channel;
 #X msg 227 131 180 \, 12 \, 100;
@@ -58,9 +58,9 @@
 #N canvas 702 205 463 475 control# 0;
 #X text 27 13 An argument sets the channel number. If so \, only MIDI messages that correspond to that channel are sent. If no channel is given \, it loads "0" as the default and the object operates in omni mode \, where the objects outputs values from all channels and the channel number is output in the right outlet. You can also change the channel with the right inlet (0 sets to omni)., f 67;
 #X obj 141 301 else/ctl.in;
-#X obj 213 325 else/display;
-#X obj 172 325 else/display;
-#X obj 132 325 else/display;
+#X obj 213 325 else/display -fontsize 12
+#X obj 172 325 else/display -fontsize 12
+#X obj 132 325 else/display -fontsize 12
 #X msg 222 263 1;
 #X msg 255 263 5;
 #X text 285 263 <= channel;
@@ -92,9 +92,9 @@
 #X text 36 84 The left inlet provides and "external" source of raw MIDI data input. This is needed if you have \, for instance \, the [midi] object from ELSE reading a MIDI file or something. If \, by any chance \, you just want the object to receive from this external source and not listen to the internal connected device \, you can use the '-ext' flag or 'ext' message \, to force only the external input.;
 #X text 36 30 The object automatically listens to whatever is connected as a MIDI device in Pd. So it's like it has a built in [midiin] object feeding its inlet. This is considered to be an "internal" source., f 59;
 #X obj 174 272 else/ctl.in;
-#X obj 246 296 else/display;
-#X obj 205 296 else/display;
-#X obj 165 296 else/display;
+#X obj 246 296 else/display -fontsize 12
+#X obj 205 296 else/display -fontsize 12
+#X obj 165 296 else/display -fontsize 12
 #X connect 0 0 5 0;
 #X connect 1 0 5 0;
 #X connect 2 0 1 0;

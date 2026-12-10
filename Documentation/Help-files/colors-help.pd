@@ -39,10 +39,10 @@
 #X msg 156 217 to ds \, bang;
 #X text 83 86 You can define the output format with a flag \, and also with the "to" message., f 40;
 #X text 76 352 Be aware that when you lose resolution when you convert to "ds" (Pd's Data Structures format)., f 38;
-#X obj 124 303 else/display;
-#X obj 388 238 else/display;
-#X obj 388 381 else/display;
-#X obj 65 706 else/display;
+#X obj 124 303 else/display -fontsize 12
+#X obj 388 238 else/display -fontsize 12
+#X obj 388 381 else/display -fontsize 12
+#X obj 65 706 else/display -fontsize 12
 #X obj 457 449 vsl 15 128 0 360 0 0 empty empty empty 0 -9 0 10 #fcfcfc #000000 #000000 0 1;
 #X floatatom 457 588 8 0 0 0 - - - 0;
 #X obj 517 449 vsl 15 128 0 100 0 0 empty empty empty 0 -9 0 10 #fcfcfc #000000 #000000 0 1;
@@ -50,12 +50,12 @@
 #X obj 587 449 vsl 15 128 0 100 0 0 empty empty empty 0 -9 0 10 #fcfcfc #000000 #000000 0 1;
 #X floatatom 587 588 8 0 0 0 - - - 0;
 #X obj 396 697 else/colors;
-#X obj 396 726 else/display;
+#X obj 396 726 else/display -fontsize 12
 #X obj 550 697 else/colors;
-#X obj 550 726 else/display;
+#X obj 550 726 else/display -fontsize 12
 #X text 489 414 HSL & HSV;
 #X obj 253 478 vsl 15 128 0 100 0 0 empty empty empty 0 -9 0 10 #dcdcdc #000000 #000000 0 1;
-#X obj 253 685 else/display;
+#X obj 253 685 else/display -fontsize 12
 #X msg 253 624 gray \$1;
 #X text 291 532 <= gray scale;
 #X text 45 445 CMYK values (from \, 0 to 100);
@@ -150,7 +150,7 @@
 #X text 340 188 color in hexadecimal;
 #X text 369 210 color in RGB;
 #X text 239 500 set conversion to "rgb" \, "hex" \, "gui" or "ds";
-#X obj 248 272 else/display;
+#X obj 248 272 else/display -fontsize 12
 #X text 118 442 cmyk <f \, f \, f \, f>;
 #X text 226 442 - CMYK (Cyan \, Magente Yellow and Key) color values;
 #X text 142 456 hsl <f \, f \, f>;
@@ -195,8 +195,8 @@
 #X connect 5 0 3 0;
 #X restore 391 375 pd set-ds;
 #X obj 391 313 else/colors -ds;
-#X obj 391 342 else/display;
-#X obj 44 365 else/display;
+#X obj 391 342 else/display -fontsize 12
+#X obj 44 365 else/display -fontsize 12
 #X msg 44 249 to hex;
 #X text 132 27 [colors] can output color values specially for Pd Vanilla's GUI objects (aka iemgus) and Data Structures. In recent versions of Pd \, the iemguis also understand colors with hex notation \, which should be the best practice way to work with colors in these objects nowadays. But [colors] can also set to the particular and old iemgui float format., f 72;
 #X text 152 430 Data Structures also have a particular format to set colors \, provided by colors with the '-ds' flag or "to ds" message. Note that these have less color resolution.;
@@ -238,7 +238,7 @@
 #X text 148 622 -ds - sets to Data Structures output (default hexadecimal);
 #X text 37 276 output (hexadecimal by default) =>;
 #N canvas 703 115 454 455 symbols 0;
-#X obj 143 392 else/display;
+#X obj 143 392 else/display -fontsize 12
 #X msg 155 97 symbol magenta;
 #X msg 167 123 symbol Misty\ Rose;
 #X msg 180 147 symbol purple;

@@ -66,7 +66,7 @@
 #X text 193 372 sets 'n' number of inlets/outlets (default 2 \, max
 128);
 #X symbolatom 357 161 10 0 0 0 - - - 0;
-#X obj 357 220 else/display;
+#X obj 357 220 else/display -fontsize 12
 #X msg 340 136 hi;
 #X connect 22 0 38 0;
 #X connect 23 0 38 1;

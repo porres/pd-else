@@ -26,7 +26,7 @@
 #X coords 0 1 100 -1 302 42 1;
 #X restore 2 4 graph;
 #X obj 22 41 cnv 4 4 4 empty empty Random\ distribution 0 28 2 18 #e0e0e0 #000000 0;
-#X obj 169 283 else/display;
+#X obj 169 283 else/display -fontsize 12
 #X obj 4 322 cnv 3 550 3 empty empty inlets 8 12 0 13 #dcdcdc #000000 0;
 #X obj 4 445 cnv 3 550 3 empty empty outlets 8 12 0 13 #dcdcdc #000000 0;
 #X obj 4 515 cnv 3 550 3 empty empty arguments 8 12 0 13 #dcdcdc #000000 0;
@@ -108,7 +108,7 @@
 #N canvas 539 93 639 344 example-1 0;
 #X obj 134 187 bng 18 250 50 0 empty empty empty 17 7 0 10 #dfdfdf #000000 #000000;
 #X text 160 184 get random number, f 11;
-#X obj 106 290 else/display;
+#X obj 106 290 else/display -fontsize 12
 #X msg 70 119 seed 12345;
 #X msg 107 141 seed;
 #X obj 303 264 else/histogram \$0-hist;

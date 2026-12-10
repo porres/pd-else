@@ -54,7 +54,7 @@
 #X restore 419 273 pd up/downsampling;
 #X msg 233 214 ms;
 #X msg 266 215 sec;
-#X obj 223 271 else/display;
+#X obj 223 271 else/display -fontsize 12
 #X text 184 312 - get sample rate frequency or period;
 #X text 166 357 ms;
 #X text 184 357 - set and get the sample rate period in ms;
@@ -68,9 +68,9 @@
 #X text 148 504 1) symbol - [value] name (default none);
 #N canvas 870 166 467 418 value 0;
 #X obj 171 288 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
-#X obj 171 351 else/display;
-#X obj 102 233 else/display;
-#X obj 232 235 else/display;
+#X obj 171 351 else/display -fontsize 12
+#X obj 102 233 else/display -fontsize 12
+#X obj 232 235 else/display -fontsize 12
 #X obj 102 173 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X obj 232 173 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X obj 102 204 value sr;

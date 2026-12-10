@@ -21,7 +21,7 @@
 #X obj 464 26 cnv 10 10 10 empty empty ELSE 0 6 2 13 #7c7c7c #e0e4dc 0;
 #X obj 502 26 cnv 10 10 10 empty empty library 0 6 2 13 #7c7c7c #e0e4dc 0;
 #X obj 122 242 cnv 17 3 35 empty empty 0 5 9 0 16 #dcdcdc #9c9c9c 0;
-#X obj 136 198 else/display;
+#X obj 136 198 else/display -fontsize 12
 #X msg 136 134 1 1.125 1.25 1.375 1.5 1.625 1.75 1.875 2;
 #X text 179 295 list;
 #X text 179 245 list;
@@ -33,7 +33,7 @@
 #X obj 4 356 cnv 3 550 3 empty empty flags 8 12 0 13 #dcdcdc #000000 0;
 #X text 135 365 -list: sets to list mode (output fraction as a list);
 #N canvas 917 210 357 298 list 0;
-#X obj 125 235 else/display;
+#X obj 125 235 else/display -fontsize 12
 #X floatatom 125 175 5 0 0 0 - - - 0;
 #X obj 125 202 else/dec2frac -list;
 #X msg 125 84 1.3333;
@@ -50,7 +50,7 @@
 #X text 137 261 res <float>;
 #X text 212 261 - set conversion resolution;
 #N canvas 946 206 365 358 resolution 0;
-#X obj 125 285 else/display;
+#X obj 125 285 else/display -fontsize 12
 #X floatatom 125 175 5 0 0 0 - - - 0;
 #X msg 136 145 1.99;
 #X msg 125 114 1.9;

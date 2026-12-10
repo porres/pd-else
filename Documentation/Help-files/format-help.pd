@@ -12,13 +12,13 @@
 #X obj 69 455 print;
 #X msg 69 384 error;
 #X text 259 160 (converted to int);
-#X obj 247 444 else/display;
-#X obj 536 440 else/display;
+#X obj 247 444 else/display -fontsize 12
+#X obj 536 440 else/display -fontsize 12
 #X obj 223 199 else/format a-%d;
 #X floatatom 247 374 5 0 0 0 - - - 16;
 #X obj 209 374 bng 20 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X obj 69 416 else/format %d;
-#X obj 538 184 else/display;
+#X obj 538 184 else/display -fontsize 12
 #X msg 549 118 B;
 #X obj 538 151 else/format %s-%d.wav;
 #X msg 538 91 A 1;
@@ -92,10 +92,10 @@
 #N canvas 0 22 450 278 (subpatch) 0;
 #X coords 0 1 100 -1 302 42 1 0 0;
 #X restore 2 4 graph;
-#X obj 200 244 else/display;
+#X obj 200 244 else/display -fontsize 12
 #N canvas 644 94 528 679 variables 0;
 #N canvas 643 80 374 280 %% 0;
-#X obj 127 215 else/display;
+#X obj 127 215 else/display -fontsize 12
 #X obj 127 187 else/format %d%%;
 #X msg 127 156 100;
 #X text 54 45 %%: is converted to a literal "%". This prevents it from being interpreted as a pattern. In the example below \, we have '%d' which is an integer specifier as we'll see later. this specifier gets the value of the "100" float input. Next we have "%%" \, which becomes a literal "%" in the output., f 39;

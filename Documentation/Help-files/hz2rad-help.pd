@@ -34,7 +34,7 @@
 #X text 155 291 list;
 #X text 155 326 list;
 #X obj 348 196 else/hz2rad;
-#X obj 348 227 else/display;
+#X obj 348 227 else/display -fontsize 12
 #X obj 348 166 else/initmess 1000 5000 11025;
 #X floatatom 139 241 9 0 0 0 - - - 0;
 #X text 217 363 NONE;

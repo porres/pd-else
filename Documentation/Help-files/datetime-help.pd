@@ -41,10 +41,10 @@
 #N canvas 0 22 450 278 (subpatch) 0;
 #X coords 0 1 100 -1 302 42 1 0 0;
 #X restore 2 4 graph;
-#X obj 180 186 else/display;
+#X obj 180 186 else/display -fontsize 12
 #X text 70 88 [datetime] gives us current/local date (right outlet) and time (left outlet) as lists., f 53;
 #X obj 180 155 else/datetime;
-#X obj 255 186 else/display;
+#X obj 255 186 else/display -fontsize 12
 #X text 254 216 date: year/month/day/weekday;
 #X text 118 216 time: hour \, min \, sec;
 #X text 163 251 - outputs date and time, f 53;

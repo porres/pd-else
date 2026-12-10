@@ -87,11 +87,11 @@
 #X text 209 335 - sets offset value, f 53;
 #N canvas 576 176 624 394 examples 0;
 #X floatatom 454 206 5 1 12 0 - - - 0;
-#X obj 325 325 else/display;
+#X obj 325 325 else/display -fontsize 12
 #X obj 80 224 mtof;
 #X obj 215 133 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X obj 80 309 else/out~;
-#X obj 80 190 else/display;
+#X obj 80 190 else/display -fontsize 12
 #X obj 80 250 t b f;
 #X obj 80 282 else/pluck~ 0 3000;
 #X obj 325 288 else/group;

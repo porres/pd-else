@@ -37,7 +37,7 @@
 0;
 #X obj 122 242 cnv 17 3 35 empty empty 0 5 9 0 16 #dcdcdc #9c9c9c 0
 ;
-#X obj 136 198 else/display;
+#X obj 136 198 else/display -fontsize 12
 #X text 179 295 list;
 #X text 179 245 list;
 #X text 19 154 see also:;
@@ -47,7 +47,7 @@
 #X text 135 331 -list: sets to list mode (output fraction as a list)
 ;
 #N canvas 917 210 357 298 list 0;
-#X obj 125 235 else/display;
+#X obj 125 235 else/display -fontsize 12
 #X floatatom 125 175 5 0 0 0 - - - 0;
 #X text 43 21 With the -list flag the fraction is output as a list
 of numerator and denominator., f 42;
@@ -64,7 +64,7 @@ of numerator and denominator., f 42;
 #X text 137 261 res <float>;
 #X text 212 261 - set conversion resolution;
 #N canvas 946 206 365 358 resolution 0;
-#X obj 125 285 else/display;
+#X obj 125 285 else/display -fontsize 12
 #X floatatom 125 175 5 0 0 0 - - - 0;
 #X msg 151 203 res 1000;
 #X msg 161 226 res 100;

@@ -25,19 +25,19 @@
 #X text 240 460 - rescaled value(s);
 #X text 240 327 - sets exponential value, f 35;
 #X text 160 327 exp <float>;
-#X obj 183 271 else/display;
+#X obj 183 271 else/display -fontsize 12
 #N canvas 589 38 623 686 arguments 0;
 #X obj 51 123 hsl 180 15 0 127 0 0 empty empty empty -2 -8 0 10 #dcdcdc #000000 #000000 0 1;
 #X obj 48 151 nbx 8 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;
 #X obj 151 173 nbx 4 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;
 #X obj 207 174 nbx 4 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;
 #X obj 96 200 else/rescale -10 10;
-#X obj 96 233 else/display;
+#X obj 96 233 else/display -fontsize 12
 #X text 149 154 min-out;
 #X text 206 154 max-out;
 #X obj 310 88 hsl 180 15 0 1 0 0 empty empty empty -2 -8 0 10 #dcdcdc #000000 #000000 0 1;
 #X obj 307 116 nbx 8 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;
-#X obj 307 245 else/display;
+#X obj 307 245 else/display -fontsize 12
 #X text 382 166 min-out;
 #X text 464 166 max-out;
 #X obj 386 185 nbx 4 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;

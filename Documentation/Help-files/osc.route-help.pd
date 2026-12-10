@@ -31,11 +31,11 @@
 #X msg 75 281 /slider/amplitude/b \$1;
 #X obj 261 216 else/osc.route /slider;
 #X obj 261 257 else/osc.route /amplitude;
-#X obj 348 283 else/display;
-#X obj 261 180 else/display;
+#X obj 348 283 else/display -fontsize 12
+#X obj 261 180 else/display -fontsize 12
 #X text 193 30 Addresses are specified with the "/" separator and [osc.route] is able to break this message and route them. Note how the '/slider' address matches input messages that start with '/slider' but have further sub addresses with following "/"., f 42;
 #X obj 261 287 route float;
-#X obj 324 317 else/display;
+#X obj 324 317 else/display -fontsize 12
 #X obj 58 188 hsl 136 16 0 1 0 0 empty empty empty -2 -8 0 10 #dfdfdf #000000 #000000 0 1;
 #X obj 78 253 hsl 136 16 0 1 0 0 empty empty empty -2 -8 0 10 #dfdfdf #000000 #000000 0 1;
 #X obj 90 317 hsl 136 16 0 1 0 0 empty empty empty -2 -8 0 10 #dfdfdf #000000 #000000 0 1;
@@ -50,9 +50,9 @@
 #X obj 581 263 bng 19 250 50 0 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000;
 #X text 619 227 non OSC messages are unmatched., f 16;
 #X text 593 99 A list message also works if the 1st element is an OSC path, f 30;
-#X obj 492 403 else/display;
-#X obj 574 356 else/display;
-#X obj 657 328 else/display;
+#X obj 492 403 else/display -fontsize 12
+#X obj 574 356 else/display -fontsize 12
+#X obj 657 328 else/display -fontsize 12
 #X msg 492 104 list /one 1 b 3;
 #X obj 492 304 else/osc.route /one /one/two;
 #X msg 524 160 /one/two 3 4!;
@@ -102,8 +102,8 @@
 #X msg 199 163 /hz/a 440;
 #X msg 212 185 /hz/b 880;
 #X obj 199 235 else/osc.route /hz;
-#X obj 199 259 else/display;
-#X obj 304 259 else/display;
+#X obj 199 259 else/display -fontsize 12
+#X obj 304 259 else/display -fontsize 12
 #X msg 142 163 /hz 220;
 #X text 43 88 [osc.route] routes OSC messages received from [osc.receive]. It follows the same logic as Vanilla's [route] where arguments set the number of outlets and an extra is created for no matches. The difference is that it manages OSC addresses instead \, specified with the "/" separator. Note how the '/hz' address matches input messages that start with '/hz' even if it has further sub addresses., f 80;
 #X msg 223 209 /unmatch value;
@@ -113,10 +113,10 @@
 #X text 130 99 matches any subaddress of '/one';
 #X msg 62 118 /*/* bang!;
 #X text 135 118 matches anything here;
-#X obj 43 405 else/display;
-#X obj 110 405 else/display;
-#X obj 178 405 else/display;
-#X obj 246 405 else/display;
+#X obj 43 405 else/display -fontsize 12
+#X obj 110 405 else/display -fontsize 12
+#X obj 178 405 else/display -fontsize 12
+#X obj 246 405 else/display -fontsize 12
 #X msg 78 152 /? hey;
 #X msg 53 99 /B/* bang!;
 #X msg 103 220 /[AB] 1;
@@ -124,13 +124,13 @@
 #X text 191 227 matches any single character address in the brackets, f 28;
 #X msg 117 270 /[A-C] 1;
 #X obj 43 376 else/osc.route /A /B /B/2 /B/two /C, f 57;
-#X obj 314 404 else/display;
+#X obj 314 404 else/display -fontsize 12
 #X text 177 263 characters separated by a minus sign in brackets indicate the range of characters to match to, f 48;
 #X msg 130 302 /[!BA] 1;
 #X text 191 303 an exclamation in the beginning of brackets negates the list and matches to any other character, f 34;
 #X msg 136 323 /[!A] !;
-#X obj 638 149 else/display;
-#X obj 708 149 else/display;
+#X obj 638 149 else/display -fontsize 12
+#X obj 708 149 else/display -fontsize 12
 #X obj 514 348 list tosymbol;
 #X listbox 514 409 20 0 0 0 - - - 0;
 #X obj 514 376 list append Yay;
@@ -141,9 +141,9 @@
 #X text 667 393 comma = 47, f 24;
 #X text 667 409 close curly braces = 125;
 #X text 492 209 It's hard to deal with commas and curly braces in Pd \, specially curly braces since you can't type them or paste them. You may wonder how I was able to generate a message with it as above. If you are ninja enough you can create them with [list tosymbol] as below \, then use "set \$1" to imprint it in a message. Ninja tricks aside \, you may get such a message from the OSC sender anyway and dal with it in Pd with [osc.route]., f 56;
-#X obj 346 168 else/display;
-#X obj 413 168 else/display;
-#X obj 480 168 else/display;
+#X obj 346 168 else/display -fontsize 12
+#X obj 413 168 else/display -fontsize 12
+#X obj 480 168 else/display -fontsize 12
 #X obj 346 139 else/osc.route /foo /bar /*, f 34;
 #X text 573 30 An OSC address with a comma-separated list of strings enclosed in curly braces matches any of the strings in the list., f 40;
 #X obj 638 110 else/osc.route /foo /bar;

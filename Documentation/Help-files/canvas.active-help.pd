@@ -27,7 +27,7 @@
 #X obj 266 192 else/canvas.active;
 #X text 222 336 window activity (0 inactive / 1 active);
 #N canvas 761 302 389 296 subpatch 0;
-#X obj 132 108 else/display;
+#X obj 132 108 else/display -fontsize 12
 #X obj 132 81 else/canvas.active;
 #X text 157 111 activity;
 #X obj 151 241 print subptach;
@@ -60,16 +60,16 @@
 #X connect 7 1 6 0;
 #X restore 448 254 pd depth-1;
 #X text 378 229 examples:;
-#X obj 266 219 else/display;
+#X obj 266 219 else/display -fontsize 12
 #X text 164 303 (none);
-#X obj 56 242 else/display;
+#X obj 56 242 else/display -fontsize 12
 #X obj 56 215 else/canvas.active -name;
 #X text 64 88 The [canvas.active] object outputs activity status. It sends 1 if the window is active (when it's the front-most window) and 0 when inactive. It can also query the parent status with the depth argument (1 goes up to the parent patch \, 2 queries the parent's parent and so on)., f 71;
 #X obj 1 363 cnv 3 550 3 empty empty flags 8 12 0 13 #dcdcdc #000000 0;
 #X text 179 373 -name: sets to name mode.;
 #X text 64 138 With the -name flag it outputs the active window's name (in which case depth argument is ignored). You can use this as a send symbol to do things like dynamic patching with the active window or get messages from an active window., f 71;
 #N canvas 790 166 343 317 name 0;
-#X obj 120 140 else/display;
+#X obj 120 140 else/display -fontsize 12
 #X obj 120 113 else/canvas.active -name;
 #X obj 120 177 else/receiver;
 #X obj 120 263 print;

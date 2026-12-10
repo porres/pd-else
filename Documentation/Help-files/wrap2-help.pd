@@ -49,7 +49,7 @@
 #X text 21 232 see also:;
 #X obj 47 127 else/initmess -0.7 0.7 1.3;
 #X listbox 47 148 16 0 0 0 - - - 0;
-#X obj 244 260 else/display;
+#X obj 244 260 else/display -fontsize 12
 #X text 168 307 list;
 #X text 168 415 list;
 #X obj 244 230 else/wrap2 -0.5 0.5, f 20;

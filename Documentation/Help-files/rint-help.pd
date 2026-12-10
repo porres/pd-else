@@ -21,7 +21,7 @@
 #X obj 145 40 cnv 4 4 4 empty empty nearest 0 28 2 18 #e0e0e0 #000000 0;
 #X obj 110 40 cnv 4 4 4 empty empty the 0 28 2 18 #e0e0e0 #000000 0;
 #X text 63 88 [rint] takes floats and rounds them to the nearest integer value., f 67;
-#X obj 177 216 else/display;
+#X obj 177 216 else/display -fontsize 12
 #X obj 177 189 else/rint 4.5;
 #X obj 26 211 else/rint~;
 #X text 30 186 see also:;

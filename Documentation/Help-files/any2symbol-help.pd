@@ -52,7 +52,7 @@
 #X obj 189 163 bng 15 250 50 0 empty empty empty 17 7 0 10 #dcdcdc
 #000000 #000000;
 #X floatatom 240 169 5 0 0 0 - - - 0;
-#X obj 219 235 else/display;
+#X obj 219 235 else/display -fontsize 12
 #X msg 210 119 list a b c;
 #X symbolatom 219 269 10 0 0 0 - - - 0;
 #X msg 298 170 hi there;

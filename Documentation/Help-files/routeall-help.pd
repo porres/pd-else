@@ -42,13 +42,13 @@
 #X msg 218 258 1 2 3;
 #X obj 75 41 cnv 4 4 4 empty empty all 0 28 2 18 #e0e0e0 #000000 0
 ;
-#X obj 282 340 else/display;
+#X obj 282 340 else/display -fontsize 12
 #X obj 105 41 cnv 4 4 4 empty empty the 0 28 2 18 #e0e0e0 #000000 0
 ;
 #X text 146 499 1) anything -;
 #X obj 206 317 else/routeall a 1, f 26;
-#X obj 206 341 else/display;
-#X obj 359 339 else/display;
+#X obj 206 341 else/display -fontsize 12
+#X obj 359 339 else/display -fontsize 12
 #X msg 127 245 symbol a;
 #X msg 175 268 a;
 #X msg 264 258 1;
@@ -75,8 +75,8 @@ to the rightmost outlet., f 74;
 #X obj 101 178 nbx 5 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10
 #dcdcdc #000000 #000000 0 256;
 #X symbolatom 118 202 10 0 0 0 - - - 0;
-#X obj 212 252 else/display;
-#X obj 101 253 else/display;
+#X obj 212 252 else/display -fontsize 12
+#X obj 101 253 else/display -fontsize 12
 #X obj 101 229 else/routeall float;
 #X text 160 178 implicit "float" selector;
 #X text 187 200 explicit "symbol" selector;
@@ -86,24 +86,24 @@ has the "float" selector implicitly. A list that starts with numbers
 also has the "list" selector implicitly. On the other hand \, a list
 that starts with a symbol needs the "list" selector explicitly to be
 considered a list \, and so does symbol messages.;
-#X obj 61 444 else/display;
+#X obj 61 444 else/display -fontsize 12
 #X obj 61 416 else/routeall 1 list;
 #X msg 86 357 1 2 3;
 #X msg 61 331 list a b;
 #X msg 99 388 a b;
-#X obj 119 445 else/display;
-#X obj 202 409 else/display;
+#X obj 119 445 else/display -fontsize 12
+#X obj 202 409 else/display -fontsize 12
 #X text 120 329 matches the list argument;
 #X text 129 359 also a list \, but matches the "1" argument first;
 #X text 129 388 unmatched;
-#X obj 535 214 else/display;
-#X obj 461 215 else/display;
+#X obj 535 214 else/display -fontsize 12
+#X obj 461 215 else/display -fontsize 12
 #X obj 461 178 else/routeall a symbol;
 #X msg 461 106 symbol a;
 #X msg 480 129 a;
 #X msg 498 153 symbol b;
-#X obj 718 214 else/display;
-#X obj 644 215 else/display;
+#X obj 718 214 else/display -fontsize 12
+#X obj 644 215 else/display -fontsize 12
 #X msg 644 106 list a b;
 #X msg 663 128 a b;
 #X obj 644 178 else/routeall a list;
@@ -118,7 +118,7 @@ right.;
 #X text 607 355 a list with 1 float is converted to a float, f 22
 ;
 #X msg 561 360 list 1;
-#X obj 479 429 else/display;
+#X obj 479 429 else/display -fontsize 12
 #X msg 573 390 list a;
 #X text 618 384 a list with 1 symbol is converted to a symbol, f 23
 ;
@@ -128,9 +128,9 @@ they are converted to other message types - [routeall] also considers
 such messages not as lists.;
 #X text 569 325 a list without elements is converted to a bang, f
 23;
-#X obj 561 459 else/display;
-#X obj 622 459 else/display;
-#X obj 683 459 else/display;
+#X obj 561 459 else/display -fontsize 12
+#X obj 622 459 else/display -fontsize 12
+#X obj 683 459 else/display -fontsize 12
 #X connect 1 0 5 0;
 #X connect 2 0 5 0;
 #X connect 5 0 4 0;
@@ -163,9 +163,9 @@ such messages not as lists.;
 #X restore 463 337 pd selectors;
 #N canvas 983 274 382 310 right-inlet 0;
 #X msg 101 122 1 2 3;
-#X obj 164 225 else/display;
-#X obj 88 226 else/display;
-#X obj 241 224 else/display;
+#X obj 164 225 else/display -fontsize 12
+#X obj 88 226 else/display -fontsize 12
+#X obj 241 224 else/display -fontsize 12
 #X msg 88 99 list a b;
 #X msg 112 145 a 2 3;
 #X msg 241 174 1;

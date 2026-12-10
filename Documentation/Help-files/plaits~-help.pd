@@ -1924,7 +1924,7 @@
 #X msg 206 195 cv \, 0.1;
 #X obj 556 475 else/out~;
 #X msg 567 209 model \$1;
-#X obj 690 526 else/display;
+#X obj 690 526 else/display -fontsize 12
 #N canvas 501 59 376 325 (subpatch) 0;
 #X obj 108 108 vradio 18 1 0 8 \$0-radio-1 \$0-set-radio-1 empty 0 -8 0 10 #dfdfdf #00b1a5 #000000 0;
 #X obj 126 108 vradio 18 1 0 8 \$0-radio-2 \$0-set-radio-2 empty 0 -8 0 10 #dfdfdf #dfdfdf #000000 0;

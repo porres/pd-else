@@ -53,7 +53,7 @@
 #X text 120 89 [float2bits] converts decimal float (IEEE754 Single precision
 32-bit) values to binary form (a list of 32 bits). By the way \, this
 is the type of float used in Pure Data.;
-#X obj 83 243 else/display;
+#X obj 83 243 else/display -fontsize 12
 #X text 120 131 [float2bits] can also send separate sets of bits (signal
 \, exponent and mantissa) when receiving a split message.;
 #N canvas 489 174 551 368 split 0;
@@ -68,9 +68,9 @@ is the type of float used in Pure Data.;
 #X text 58 300 exponent;
 #X text 124 266 mantissa;
 #X obj 50 27 loadbang;
-#X obj 180 262 else/display;
-#X obj 115 295 else/display;
-#X obj 50 262 else/display;
+#X obj 180 262 else/display -fontsize 12
+#X obj 115 295 else/display -fontsize 12
+#X obj 50 262 else/display -fontsize 12
 #X text 189 128 When receiving a 'split' message \, [float2bits] sends
 the bits separately as "mantissa" \, "exponent" and "signal". You can
 use [route] to retrieve these independently., f 52;

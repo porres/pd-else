@@ -67,9 +67,9 @@
 #X obj 686 81 else/openfile -h https://freepats.zenvoid.org/sf2/SF2_Intro.txt;
 #X obj 140 24 else/keyboard 17 80 4 3 0 0 empty empty;
 #X obj 272 441 else/out~;
-#X obj 405 504 else/display;
-#X obj 412 303 else/display;
-#X obj 282 303 else/display;
+#X obj 405 504 else/display -fontsize 12
+#X obj 412 303 else/display -fontsize 12
+#X obj 282 303 else/display -fontsize 12
 #X obj 425 403 print info;
 #X msg 296 343 dump;
 #X text 578 168 Play notes with either 'note' or list messages \, whose arguments are: MIDI Pitch \, Velocity and optional channel number (counting from 1). If no channel number is given \, then a default channel 1 is used. The minimum and default number of channels is 16 but you can set up to 256 with the '-ch' flag., f 67;
@@ -537,7 +537,7 @@
 #X obj 611 12 else/openfile -h https://www.midi.org/specifications-old/item/table-3-control-change-messages-data-bytes-2 MIDI Specifications;
 #X obj 545 32 else/openfile -h https://github.com/FluidSynth/fluidsynth/wiki/FluidFeatures#midi-control-change-implementation-chart Fluid Specificaitions;
 #X obj 30 65 else/keyboard 17 80 6 3 0 0 empty empty;
-#X obj 210 525 else/display;
+#X obj 210 525 else/display -fontsize 12
 #X obj 92 277 else/knob 50 -1200 1200 0 0 empty empty #dfdfdf #7c7c7c black 1 0 0 0 1 320 0 0 0 empty empty 0 0 0 0 0 0 0 0 0 0;
 #X obj 167 316 else/knob 50 -1 1 0 0 empty empty #dfdfdf #7c7c7c black 1 0 0 0 1 320 0 0 0 empty empty 0 0 0 0 0 0 0 0 0 0;
 #X obj 69 460 else/sfont~ sf/waves.sf2;

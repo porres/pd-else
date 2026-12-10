@@ -69,7 +69,7 @@
 #X msg 127 139 0 1 2 3 4 5;
 #X msg 182 162 "A B";
 #X obj 127 186 else/insert 2 "A B";
-#X obj 127 211 else/display;
+#X obj 127 211 else/display -fontsize 12
 #X text 62 85 [insert] inserts a message into a list according to an
 index. An index 0 will prepend the message. The object doesn't output
 a list selector \, use [list] aftwerwards if you want it., f 72;

@@ -24,7 +24,7 @@
 #X restore 3 3 graph;
 #X obj 27 312 makenote;
 #X text 24 291 see also:;
-#X obj 174 316 else/display;
+#X obj 174 316 else/display -fontsize 12
 #X msg 188 205 C4 127 0.5 1;
 #X text 274 206 becomes a list in the output;
 #X obj 137 386 cnv 17 3 17 empty empty 1 5 9 0 16 #dcdcdc #9c9c9c 0;
@@ -42,7 +42,7 @@
 #N canvas 521 218 450 300 note-off 0;
 #X floatatom 262 187 6 0 0 0 - - - 0;
 #X msg 104 104 69 127 1;
-#X obj 103 242 else/display;
+#X obj 103 242 else/display -fontsize 12
 #X msg 117 131 C4 127 0.5 1;
 #X text 203 132 becomes a list in the output;
 #X msg 126 157 60 127 1.5 x whatever 1 2 3;

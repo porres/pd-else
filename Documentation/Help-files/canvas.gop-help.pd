@@ -39,7 +39,7 @@
 0;
 #X text 152 367 1) float - depth \, default 0 (current window);
 #N canvas 938 298 503 386 subpatch 0;
-#X obj 110 167 else/display;
+#X obj 110 167 else/display -fontsize 12
 #X obj 110 113 bng 17 250 50 0 empty empty empty 17 7 0 10 #dcdcdc
 #000000 #000000;
 #X obj 110 140 else/canvas.gop;
@@ -78,7 +78,7 @@
 #X connect 4 6 11 0;
 #X coords 0 -1 1 1 200 100 2 100 100;
 #X restore 309 158 pd subpatch;
-#X obj 105 220 else/display;
+#X obj 105 220 else/display -fontsize 12
 #X obj 137 287 cnv 17 3 17 empty empty 0 5 9 0 16 #dcdcdc #9c9c9c 0
 ;
 #X text 173 288 bang -;

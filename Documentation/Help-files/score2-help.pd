@@ -78,7 +78,7 @@
 #X obj 366 486 else/envgen~ -legato;
 #X obj 366 339 bng 21 250 50 0 empty empty empty 17 7 0 10 #dfdfdf #000000 #000000;
 #X obj 319 531 else/out~;
-#X obj 366 263 else/display;
+#X obj 366 263 else/display -fontsize 12
 #X obj 319 359 osc~;
 #X obj 319 323 mtof;
 #X obj 579 241 s \$0-done;
@@ -164,7 +164,7 @@
 #X obj 158 151 else/score2 score2-2.txt, f 36;
 #X obj 113 181 else/combine;
 #X text 42 12 Chord polyphony is possible if you split messages with commas. Open the score to see how it works. In this patch we're combining the floats with [combine] and split the list with [unpack]. This is because we don't really need [makenote] \, [poly] or [else/voices] as the duration is given in the score., f 67;
-#X obj 229 181 else/display;
+#X obj 229 181 else/display -fontsize 12
 #N canvas 323 125 547 489 voice 0;
 #X obj 164 358 *~;
 #X obj 239 174 else/function 200 100 empty empty 0 1 220 220 220 50 50 50 0 0 0 0 0 19.6078 1 196.078 0.2 196.078 0.2 588.235 0;
@@ -258,8 +258,8 @@
 #X msg 381 19 start;
 #X obj 356 19 bng 17 250 50 0 empty empty empty 17 7 0 10 #dfdfdf #000000 #000000;
 #X obj 498 178 print data;
-#X obj 427 142 else/display;
-#X obj 356 192 else/display;
+#X obj 427 142 else/display -fontsize 12
+#X obj 356 192 else/display -fontsize 12
 #X text 315 195 Pitch;
 #X obj 312 295 osc~;
 #X obj 312 259 mtof;
@@ -353,8 +353,8 @@
 #X text 141 436 rests;
 #X text 125 328 duration;
 #X obj 251 357 print data;
-#X obj 180 325 else/display;
-#X obj 109 375 else/display;
+#X obj 180 325 else/display -fontsize 12
+#X obj 109 375 else/display -fontsize 12
 #X text 71 378 Pitch;
 #X obj 62 478 osc~;
 #X obj 62 442 mtof;

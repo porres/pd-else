@@ -40,12 +40,12 @@
 #X obj 247 183 nbx 5 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10
 #dcdcdc #000000 #000000 0 256;
 #X text 133 510 1) anything -;
-#X obj 247 373 else/display;
-#X obj 370 312 else/display;
+#X obj 247 373 else/display -fontsize 12
+#X obj 370 312 else/display -fontsize 12
 #X msg 162 156 symbol x;
 #X msg 316 255 any other;
 #X msg 306 230 list x y;
-#X obj 308 342 else/display;
+#X obj 308 342 else/display -fontsize 12
 #X msg 296 205 2 3 4;
 #X msg 226 156 x y z;
 #X text 127 417 anything - any message to be routed according to its

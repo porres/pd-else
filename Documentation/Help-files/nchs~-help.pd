@@ -23,7 +23,7 @@
 #X coords 0 1 100 -1 302 42 1 0 0;
 #X restore 3 3 graph;
 #X text 165 341 float;
-#X obj 215 236 else/display;
+#X obj 215 236 else/display -fontsize 12
 #X obj 215 208 else/nchs~;
 #X text 201 303 - query number of channels;
 #X text 201 341 - the number of channels;

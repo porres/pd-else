@@ -23,7 +23,7 @@
 #X obj 139 318 cnv 17 3 17 empty empty 1 5 9 0 16 #dcdcdc #9c9c9c 0;
 #X listbox 337 188 8 0 0 0 - - - 0;
 #X text 390 189 <--- set new element value, f 13;
-#X obj 214 243 else/display;
+#X obj 214 243 else/display -fontsize 12
 #X text 170 356 list;
 #X obj 214 214 else/remove 4 5, f 21;
 #X msg 214 184 1 2 3 4 5 6;

@@ -57,7 +57,7 @@
 #X obj 72 520 bng 17 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X obj 72 612 else/dir;
 #X msg 72 575 open \$1 \, dir;
-#X obj 87 664 else/display;
+#X obj 87 664 else/display -fontsize 12
 #X text 96 515 You can use [openpanel] to search for a directory to open., f 31;
 #X text 66 20 The 'open' message expects a symbol defining a directory. If the symbol starts with "/" (non windows machines) or "c:" (for instance \, in windows machines) then it means the symbol specifies an absolute path. Otherwise \, [dir] will look for directories relative to the current directory., f 77;
 #X msg 73 295 reset \, dir;
@@ -65,7 +65,7 @@
 #X text 66 187 When using the open message \, the rightmost outlet sends an open flag ("1" if the directory has been successfully opened \, and 0 otherwise)., f 77;
 #X text 56 458 Opening a directory also loads its contents so you can query for files. If you change the contents of your directory \, you need to use the 'reopen' message to reload the direcory's contents., f 79;
 #X obj 117 635 else/display 2;
-#X obj 63 408 else/display;
+#X obj 63 408 else/display -fontsize 12
 #X msg 179 574 open;
 #X text 224 562 Note: if you use 'open' without a symbol \, a dialog window opens for you to choose the directory (same as clicking on the object), f 44;
 #X connect 1 1 20 0;
@@ -93,14 +93,14 @@
 #X text 105 652 -ext <symbol>:;
 #X text 203 652 - sets file extension type, f 54;
 #N canvas 560 38 618 558 arguments 0;
-#X obj 111 198 else/display;
+#X obj 111 198 else/display -fontsize 12
 #X msg 92 146 dir;
 #X text 86 247 Note that the [dir] object can be inside any layers of subpatches inside an abstraction or a patch to get the patch's directory \, it doesn't matter., f 75;
 #X text 86 26 If [dir] is used inside an abstraction \, the first optional argument sets the abstraction's depth level and can be used to query the parent patch's directory. for instance \, "0" (the default) is the current patch level \, but "1" sets the default directory to the parent's patch., f 75;
 #X msg 87 388 dir;
 #X obj 92 173 else/dir 1;
 #X text 86 78 A depth level outside the possible range are ignored. For instance \, in this example we ask for the parent's directory \, but this is not an abstraction \, so it loads the patch's directory instead., f 75;
-#X obj 108 485 else/display;
+#X obj 108 485 else/display -fontsize 12
 #X text 177 418 <= a reset message resets to the default;
 #X text 195 429 directory set by the first argument, f 37;
 #X msg 106 419 reset \, dir;
@@ -144,17 +144,17 @@
 #N canvas 689 147 581 530 seek/random 0;
 #X msg 374 239 seek \$1;
 #X obj 374 211 nbx 5 14 0 8 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;
-#X obj 444 301 else/display;
-#X obj 374 338 else/display;
+#X obj 444 301 else/display -fontsize 12
+#X obj 374 338 else/display -fontsize 12
 #X msg 331 234 n;
 #X msg 439 240 next;
 #X text 72 76 The 'next' message increments the seek value and will also wrap according to the number of files., f 74;
 #X msg 99 229 seek \$1;
-#X obj 83 291 else/display;
+#X obj 83 291 else/display -fontsize 12
 #X obj 99 202 nbx 3 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;
 #X obj 99 126 bng 18 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X msg 60 228 next;
-#X obj 83 383 else/display;
+#X obj 83 383 else/display -fontsize 12
 #X obj 99 261 else/dir, f 15;
 #X obj 186 153 nbx 4 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;
 #X msg 83 356 \$2/\$1;

@@ -38,7 +38,7 @@
 #X obj 131 319 cnv 17 3 17 empty empty 0 5 9 0 16 #dcdcdc #9c9c9c 0;
 #X obj 232 165 else/dict.has \$0-example, f 16;
 #X msg 232 123 symbol tempo;
-#X obj 232 197 else/display;
+#X obj 232 197 else/display -fontsize 12
 #X msg 143 123 symbol swing;
 #X text 63 89 [dict.has] reports if a key exists.;
 #X text 199 237 symbol - key symbol to check;

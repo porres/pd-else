@@ -101,7 +101,7 @@
 #X obj 290 500 s \$0-set;
 #X text 439 462 If a sample has a different sample rate than Pd's \, you can set it with the 'sr' message so the player adjusts the reading speed., f 49;
 #X obj 550 198 else/function 200 100 empty empty 0 1 220 220 220 50 50 50 0 0 0 0 0 0.05 1 0.95 0;
-#X obj 550 314 else/display;
+#X obj 550 314 else/display -fontsize 12
 #X obj 550 386 else/insert env;
 #X msg 492 353 sin;
 #X obj 550 163 else/initmess 0 0.05 1 0.95 0;

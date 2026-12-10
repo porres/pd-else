@@ -82,7 +82,7 @@
 #X text 147 620 -ch <float> - sets number of channels (default 1 or samples's), f 62;
 #X msg 197 171 show;
 #X msg 206 193 hide;
-#X obj 198 287 else/display;
+#X obj 198 287 else/display -fontsize 12
 #X text 204 317 <size \, sr \, ms \, ch \, bits>;
 #X text 189 565 -;
 #X text 156 565 list;

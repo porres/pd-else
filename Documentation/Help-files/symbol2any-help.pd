@@ -36,7 +36,7 @@
 ;
 #X obj 86 39 cnv 4 4 4 empty empty symbol 0 28 2 18 #e0e0e0 #000000
 0;
-#X obj 201 194 else/display;
+#X obj 201 194 else/display -fontsize 12
 #X text 411 155 see also:;
 #X text 221 317 (none);
 #X obj 201 167 else/symbol2any;

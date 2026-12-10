@@ -35,7 +35,7 @@
 #X text 150 514 1) float;
 #X text 150 549 3) float;
 #X obj 199 178 bng 19 250 50 0 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000;
-#X obj 231 261 else/display;
+#X obj 231 261 else/display -fontsize 12
 #X text 216 514 - start value (default 0);
 #X text 216 532 - increment step value (default 0);
 #X text 216 549 - number of elements in the list (default 1);

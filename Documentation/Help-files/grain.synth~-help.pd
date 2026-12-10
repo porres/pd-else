@@ -706,7 +706,7 @@ to sync mode at creation with the -sync flag., f 58;
 #X obj 513 251 else/function 200 100 empty empty 0 1 220 220 220 50
 50 50 0 0 0 0 0 0.05 1 0.95 0;
 #X obj 513 471 s \$0-set-env;
-#X obj 513 367 else/display;
+#X obj 513 367 else/display -fontsize 12
 #X obj 513 439 else/insert env;
 #X msg 455 406 sin;
 #X obj 513 216 else/initmess 0 0.05 1 0.95 0;

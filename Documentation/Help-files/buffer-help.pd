@@ -41,7 +41,7 @@
 0;
 #X obj 182 151 bng 17 250 50 0 empty empty empty 17 7 0 10 #dcdcdc
 #000000 #000000;
-#X obj 214 223 else/display;
+#X obj 214 223 else/display -fontsize 12
 #X obj 42 169 cnv 15 98 68 empty empty empty 20 12 0 14 #e0e0e0 #404040
 0;
 #N canvas 0 22 450 278 (subpatch) 0;

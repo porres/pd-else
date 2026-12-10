@@ -20,7 +20,7 @@
 #X coords 0 1 100 -1 302 42 1 0 0;
 #X restore 3 3 graph;
 #X text 23 336 see also:;
-#X obj 386 235 else/display;
+#X obj 386 235 else/display -fontsize 12
 #X obj 192 306 hsl 136 16 0 1 0 0 empty empty empty -2 -8 0 10 #dfdfdf #000000 #000000 0 1;
 #X obj 21 402 else/osc.route;
 #X obj 21 380 else/osc.parse;
@@ -41,10 +41,10 @@
 #X text 227 557 port (obrigatory \, no default);
 #X text 252 474 - connects to address/port (address optional);
 #X msg 119 221 connect 127.0.0.1 8005;
-#X obj 386 309 else/display;
+#X obj 386 309 else/display -fontsize 12
 #X obj 386 280 else/osc.receive 8005;
 #X msg 146 243 connect 8006;
-#X obj 389 385 else/display;
+#X obj 389 385 else/display -fontsize 12
 #X obj 389 356 else/osc.receive 8006;
 #X text 102 474 connect <symbol \, float>;
 #X text 152 541 1) symbol -;

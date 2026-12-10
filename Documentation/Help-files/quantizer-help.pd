@@ -68,7 +68,7 @@
 #X restore 480 146 pd modes;
 #N canvas 805 348 286 221 lists 0;
 #X text 55 31 it also works with lists:;
-#X obj 46 136 else/display;
+#X obj 46 136 else/display -fontsize 12
 #X obj 46 101 else/quantizer 0.25;
 #X obj 46 68 else/initmess 0.333 0.666 0.999;
 #X connect 2 0 1 0;

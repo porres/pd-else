@@ -29,10 +29,10 @@
 #X text 135 333 float;
 #N canvas 757 104 526 452 expr 0;
 #X obj 126 300 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
-#X obj 126 363 else/display;
-#X obj 124 244 else/display;
-#X obj 253 363 else/display;
-#X obj 254 246 else/display;
+#X obj 126 363 else/display -fontsize 12
+#X obj 124 244 else/display -fontsize 12
+#X obj 253 363 else/display -fontsize 12
+#X obj 254 246 else/display -fontsize 12
 #X obj 253 300 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X obj 124 184 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X obj 254 184 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
@@ -57,7 +57,7 @@
 #X text 61 136 [e] outputs the result when loading a patch and also when receiving a bang.;
 #X text 171 296 - calculate or output the last calculated value;
 #X text 171 333 - the value of e times the multiplier;
-#X obj 239 250 else/display;
+#X obj 239 250 else/display -fontsize 12
 #X text 90 222 click (same as bang) =>;
 #X obj 4 361 cnv 3 550 3 empty empty arguments 8 12 0 13 #dcdcdc #000000 0;
 #X obj 4 414 cnv 15 552 21 empty empty empty 20 12 0 14 #e0e0e0 #202020 0;

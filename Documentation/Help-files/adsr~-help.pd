@@ -40,7 +40,7 @@
 #X obj 128 429 clone;
 #X text 106 384 see also:;
 #X obj 239 187 tgl 22 0 empty empty empty 0 -6 0 8 #d0d0d0 #404040 #000000 0 1;
-#X obj 78 158 else/display;
+#X obj 78 158 else/display -fontsize 12
 #X obj 104 215 else/suspedal -retrig 1;
 #X text 195 190 On/Off;
 #X obj 78 188 makenote 127 150;
@@ -104,8 +104,8 @@
 #X connect 9 0 3 0;
 #X restore 177 343 pd voice2;
 #X text 52 343 open =>;
-#X obj 177 309 else/display;
-#X obj 104 309 else/display;
+#X obj 177 309 else/display -fontsize 12
+#X obj 104 309 else/display -fontsize 12
 #X obj 104 282 route 0 1, f 25;
 #X obj 78 113 else/tempo -on 120 100;
 #X msg 652 198 norm \$1;
@@ -204,8 +204,8 @@
 #X obj 546 294 else/adsr~ 100 300 0.5 500;
 #X obj 573 185 loadbang;
 #X obj 471 95 else/keyboard 17 80 1 4 0 0 empty empty;
-#X obj 546 239 else/display;
-#X obj 471 239 else/display;
+#X obj 546 239 else/display -fontsize 12
+#X obj 471 239 else/display -fontsize 12
 #X obj 318 479 bng 21 250 50 0 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000;
 #X obj 318 509 else/float2imp~;
 #X obj 267 586 *~;

@@ -24,7 +24,7 @@
 #N canvas 0 22 450 278 (subpatch) 0;
 #X coords 0 1 100 -1 302 42 1;
 #X restore 4 2 graph;
-#X obj 207 239 else/display;
+#X obj 207 239 else/display -fontsize 12
 #X text 191 374 - 'n' number of inlets (default 2 \, min 2 / max 255);
 #X obj 149 139 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X msg 369 182 2 3 4;

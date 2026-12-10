@@ -41,7 +41,7 @@
 #X obj 128 429 clone;
 #X text 106 384 see also:;
 #X obj 239 187 tgl 22 0 empty empty empty 0 -6 0 8 #d0d0d0 #404040 #000000 0 1;
-#X obj 78 158 else/display;
+#X obj 78 158 else/display -fontsize 12
 #X obj 104 215 else/suspedal -retrig 1;
 #X text 195 190 On/Off;
 #X obj 78 188 makenote 127 150;
@@ -104,8 +104,8 @@
 #X connect 9 1 1 0;
 #X restore 177 343 pd voice2;
 #X text 52 343 open =>;
-#X obj 177 309 else/display;
-#X obj 104 309 else/display;
+#X obj 177 309 else/display -fontsize 12
+#X obj 104 309 else/display -fontsize 12
 #X obj 104 282 route 0 1, f 25;
 #X text 26 17 Here we have randomly generated notes into a sustain pedal and then feeding a [voice] object with 2 voices. Also see that each voice subpatch has [asr~]'s status outlet to control a DSP switch for that subpatch - open and check it. You should also try pd's [clone] object for managing polyphonic synths.;
 #X obj 605 214 else/asr~ 100 300;

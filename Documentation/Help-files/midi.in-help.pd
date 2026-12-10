@@ -174,8 +174,8 @@
 #X msg 184 123 0;
 #X text 212 123 <= omni;
 #X text 17 24 An argument sets the channel number. If so \, only MIDI messages that correspond to that channel are sent. If no channel is given \, it loads "0" as the default and the object operates in omni mode \, where the objects outputs values from all channels and the channel number is output in the right outlet. You can also change the channel with the right inlet (0 sets to omni)., f 67;
-#X obj 202 215 else/display;
-#X obj 133 249 else/display;
+#X obj 202 215 else/display -fontsize 12
+#X obj 133 249 else/display -fontsize 12
 #X obj 133 187 else/midi.in;
 #X text 27 301 Port number is encoded as the channel number. Channels 1 to 16 are for port 1 \, channels 17 to 32 is the same as channels 1 to 16 for port 2 \, channels 33 to 48 represents channels 1 to 16 in port 3 \, and so on..., f 63;
 #X connect 0 0 8 1;

@@ -43,7 +43,7 @@
 #X obj 21 265 else/ratio2cents;
 #X text 159 335 list;
 #X obj 377 249 else/cents2ratio;
-#X obj 377 280 else/display;
+#X obj 377 280 else/display -fontsize 12
 #X obj 377 215 else/initmess 0 600 1200;
 #X obj 174 288 else/display 7;
 #X text 68 84 Use [cents2ratio] to convert list of intervals in cents to intervals as rational numbers (expressed as floating point decimals). The conversion formula is: ratio = pow(2 \, (cents/1200))., f 72;

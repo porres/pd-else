@@ -444,7 +444,7 @@
 #X text 235 217 We convert to float with [trigger] and use [change] to filter repetitions., f 38;
 #X obj 186 255 sel 1 2 3 4 6 8, f 31;
 #X obj 123 168 bng 15 250 50 0 empty empty empty 17 7 0 10 #fcfcfc #000000 #000000;
-#X obj 123 107 else/display;
+#X obj 123 107 else/display -fontsize 12
 #X msg 321 350 7/8 + 4/6;
 #X obj 123 141 else/metronome 110, f 32;
 #X obj 186 195 trigger float;

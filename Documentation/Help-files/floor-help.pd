@@ -28,7 +28,7 @@
 #X text 227 328 (none);
 #X text 68 91 [floor] is a floor math function.;
 #X obj 369 179 else/floor;
-#X obj 369 210 else/display;
+#X obj 369 210 else/display -fontsize 12
 #X obj 369 152 else/initmess -3.2 4.1 7.9;
 #X text 34 173 see also:;
 #X obj 33 197 else/floor~;

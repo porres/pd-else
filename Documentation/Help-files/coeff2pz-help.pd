@@ -39,7 +39,7 @@
 #N canvas 0 22 450 278 (subpatch) 0;
 #X coords 0 1 100 -1 302 42 1 0 0;
 #X restore 3 3 graph;
-#X obj 196 225 else/display;
+#X obj 196 225 else/display -fontsize 12
 #X obj 282 40 cnv 4 4 4 empty empty conversion 0 28 2 18 #e0e0e0 #000000
 0;
 #X text 171 318 list;
@@ -54,8 +54,8 @@
 #X text 28 195 see also:;
 #X obj 196 159 else/coeff2pz;
 #X msg 196 129 1 -0.5 0.2 0.2 1;
-#X obj 311 159 else/display;
-#X obj 233 195 else/display;
+#X obj 311 159 else/display -fontsize 12
+#X obj 233 195 else/display -fontsize 12
 #X text 343 162 Overall gain;
 #X text 164 197 Zeros ===>;
 #X text 142 229 Poles =>;

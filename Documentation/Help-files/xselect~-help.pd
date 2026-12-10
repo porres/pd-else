@@ -58,7 +58,7 @@
 #X text 36 127 crossfade duration, f 9;
 #X text 202 59 1: input 1;
 #X text 202 74 2: input 2;
-#X obj 299 260 else/display;
+#X obj 299 260 else/display -fontsize 12
 #X text 379 216 you can use status to feed [switch~] objects, f 18;
 #X obj 299 315 s \$0-status;
 #X text 373 203 <= open and see how;

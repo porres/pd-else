@@ -21,7 +21,7 @@
 #N canvas 0 22 450 278 (subpatch) 0;
 #X coords 0 1 100 -1 302 42 1 0 0;
 #X restore 3 3 graph;
-#X obj 221 215 else/display;
+#X obj 221 215 else/display -fontsize 12
 #X obj 247 40 cnv 4 4 4 empty empty name 0 28 2 18 #e0e0e0 #000000 0;
 #X obj 186 40 cnv 4 4 4 empty empty to 0 28 2 18 #e0e0e0 #000000 0;
 #X obj 90 40 cnv 4 4 4 empty empty MIDI 0 28 2 18 #e0e0e0 #000000 0;
@@ -30,7 +30,7 @@
 #X obj 260 157 nbx 3 16 0 127 0 0 empty empty empty 0 -8 0 12 #dcdcdc #000000 #000000 0 256;
 #X obj 147 325 cnv 17 3 17 empty empty 1 5 9 0 16 #dcdcdc #9c9c9c 0;
 #N canvas 704 93 662 387 other-scales 0;
-#X obj 98 326 else/display;
+#X obj 98 326 else/display -fontsize 12
 #X text 198 192 set arbitrary symbols;
 #X obj 98 78 else/keyboard 17 80 4 3 0 0 empty empty;
 #X obj 98 210 nbx 3 16 0 127 0 0 empty empty empty 0 -8 0 12 #dcdcdc #000000 #000000 0 256;
@@ -54,7 +54,7 @@
 #X text 177 277 chromatic - sets to chromatic mode (default);
 #X text 237 325 - user defined scales;
 #N canvas 784 163 582 443 unicode 0;
-#X obj 61 368 else/display;
+#X obj 61 368 else/display -fontsize 12
 #X obj 61 230 nbx 3 16 0 127 0 0 empty empty empty 0 -8 0 12 #dcdcdc #000000 #000000 0 256;
 #X msg 86 258 chromatic;
 #X msg 109 283 sharp;
@@ -77,7 +77,7 @@
 #X text 170 393 -unicode: sets to unicode moode;
 #X text 170 410 -list: sets to list output mode;
 #N canvas 783 163 583 403 accidentals 0;
-#X obj 61 331 else/display;
+#X obj 61 331 else/display -fontsize 12
 #X obj 61 193 nbx 3 16 0 127 0 0 empty empty empty 0 -8 0 12 #dcdcdc #000000 #000000 0 256;
 #X msg 86 221 chromatic;
 #X msg 109 246 sharp;
@@ -98,7 +98,7 @@
 #X connect 9 0 0 0;
 #X restore 427 155 pd accidentals;
 #N canvas 718 127 580 481 list 0;
-#X obj 61 418 else/display;
+#X obj 61 418 else/display -fontsize 12
 #X obj 61 230 nbx 3 16 0 127 0 0 empty empty empty 0 -8 0 12 #dcdcdc #000000 #000000 0 256;
 #X msg 86 258 chromatic;
 #X msg 109 283 sharp;
@@ -132,7 +132,7 @@
 #X obj 45 212 else/note2midi;
 #X obj 221 187 else/midi2note;
 #N canvas 614 157 668 470 quarter-tones 0;
-#X obj 98 393 else/display;
+#X obj 98 393 else/display -fontsize 12
 #X text 235 296 set arbitrary symbols;
 #X obj 179 297 loadbang;
 #X obj 98 360 else/midi2note;

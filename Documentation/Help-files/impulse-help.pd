@@ -59,7 +59,7 @@ a speed change takes effect right away.;
 #X msg 303 209 0.5;
 #X obj 191 209 else/impulse 1;
 #N canvas 503 193 721 374 rate 0;
-#X obj 204 159 else/display;
+#X obj 204 159 else/display -fontsize 12
 #X obj 204 127 else/sr~ -ms;
 #X obj 498 210 timer;
 #X msg 498 112 rate \$1;

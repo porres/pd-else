@@ -27,7 +27,7 @@
 #X text 186 451 list -;
 #X text 196 376 query;
 #X msg 237 262 query;
-#X obj 317 284 else/display;
+#X obj 317 284 else/display -fontsize 12
 #X msg 228 237 forget;
 #X text 232 391 - forget input, f 47;
 #X obj 123 472 cnv 17 3 17 empty empty 1 5 9 0 16 #dcdcdc #9c9c9c 0;
@@ -40,7 +40,7 @@
 #X obj 116 105 bng 18 250 50 0 empty empty empty 17 7 0 10 #dfdfdf #000000 #000000;
 #X text 140 105 <= click to learn, f 18;
 #X msg 169 215 query;
-#X obj 251 289 else/display;
+#X obj 251 289 else/display -fontsize 12
 #X msg 161 192 forget;
 #X listbox 404 236 9 0 0 0 - - - 16;
 #X listbox 404 277 9 0 0 0 - \$0-name - 16;

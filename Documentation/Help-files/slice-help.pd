@@ -33,8 +33,8 @@
 #X text 185 378 list;
 #X text 185 400 list;
 #X obj 224 239 else/slice 2;
-#X obj 293 260 else/display;
-#X obj 293 288 else/display;
+#X obj 293 260 else/display -fontsize 12
+#X obj 293 288 else/display -fontsize 12
 #X text 238 348 split point, f 37;
 #X text 222 378 - the left part of the split list, f 40;
 #X text 222 400 - the right part of the split list, f 40;

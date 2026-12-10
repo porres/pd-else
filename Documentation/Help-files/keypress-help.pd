@@ -22,12 +22,12 @@
 #X restore 306 2 graph;
 #X text 199 374 query;
 #X msg 233 218 query;
-#X obj 308 288 else/display;
+#X obj 308 288 else/display -fontsize 12
 #X text 235 389 - forget input, f 42;
 #X obj 124 444 cnv 17 3 17 empty empty 1 5 9 0 16 #dcdcdc #9c9c9c 0;
 #X text 193 389 forget;
 #X text 235 374 - print send stored input on right outlet, f 42;
-#X obj 197 288 else/display;
+#X obj 197 288 else/display -fontsize 12
 #X text 235 329 - teach a specific key, f 42;
 #X text 247 343 activate key learn, f 40;
 #X text 169 422 bang/float -;
@@ -35,8 +35,8 @@
 #X text 145 358 toggle <float>;
 #X text 235 358 - non zero sets to toggle mode, f 42;
 #N canvas 674 194 360 265 toggle 0;
-#X obj 210 194 else/display;
-#X obj 123 197 else/display;
+#X obj 210 194 else/display -fontsize 12
+#X obj 123 197 else/display -fontsize 12
 #X text 44 32 In toggle mode you have "1" for when the learned key is pressed and 0 when it is released., f 40;
 #X msg 123 124 toggle \$1;
 #X obj 123 88 tgl 19 0 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000 0 1;

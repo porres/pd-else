@@ -39,7 +39,7 @@
 #X text 255 335 none;
 #X text 47 159 see also:;
 #X obj 38 180 else/frac2dec;
-#X obj 224 195 else/display;
+#X obj 224 195 else/display -fontsize 12
 #X text 161 244 anything;
 #X text 172 298 symbol;
 #X text 223 298 - added fraction;

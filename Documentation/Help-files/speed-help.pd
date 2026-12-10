@@ -20,7 +20,7 @@
 #X obj 7 452 cnv 3 550 3 empty empty arguments 8 12 0 13 #dcdcdc #000000 0;
 #X obj 78 406 cnv 17 3 17 empty empty 0 5 9 0 16 #dcdcdc #9c9c9c 0;
 #X obj 78 318 cnv 17 3 73 empty empty 0 5 9 0 16 #dcdcdc #9c9c9c 0;
-#X obj 190 278 else/display;
+#X obj 190 278 else/display -fontsize 12
 #X text 131 318 float -;
 #X text 132 407 float -;
 #X obj 190 253 else/speed 60;
@@ -70,7 +70,7 @@
 #X connect 10 0 9 0;
 #X connect 12 0 10 0;
 #X restore 447 275 pd example;
-#X obj 265 278 else/display;
+#X obj 265 278 else/display -fontsize 12
 #X obj 78 427 cnv 17 3 17 empty empty 1 5 9 0 16 #dcdcdc #9c9c9c 0;
 #X text 132 428 float -;
 #X text 180 428 total time in ms.;

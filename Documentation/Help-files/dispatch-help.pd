@@ -33,10 +33,10 @@
 #X obj 432 137 else/var a b c;
 #X obj 432 104 bng 19 250 50 0 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000;
 #X obj 130 170 else/dispatch a b c;
-#X obj 271 166 else/display;
-#X obj 432 166 else/display;
-#X obj 311 166 else/display;
-#X obj 351 166 else/display;
+#X obj 271 166 else/display -fontsize 12
+#X obj 432 166 else/display -fontsize 12
+#X obj 311 166 else/display -fontsize 12
+#X obj 351 166 else/display -fontsize 12
 #X obj 311 137 r b;
 #X obj 351 137 r c;
 #X connect 18 0 29 0;

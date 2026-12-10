@@ -1,5 +1,5 @@
 #N canvas 476 63 559 436 10;
-#X obj 213 227 else/display;
+#X obj 213 227 else/display -fontsize 12
 #X obj 328 163 nbx 4 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;
 #X obj 185 162 bng 20 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X obj 223 162 nbx 4 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;

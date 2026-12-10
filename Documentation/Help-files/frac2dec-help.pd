@@ -29,7 +29,7 @@
 #X text 29 206 see also:;
 #X obj 25 228 else/dec2frac;
 #X obj 25 253 else/frac2cents;
-#X obj 205 260 else/display;
+#X obj 205 260 else/display -fontsize 12
 #X obj 205 232 else/frac2dec;
 #X msg 205 148 1 9/8.25 5/4 11/8 3/2 13/8 14/8 15/8 2;
 #X msg 219 174 5/(4/3);

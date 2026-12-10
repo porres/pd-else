@@ -32,7 +32,7 @@
 #X text 28 157 see also:;
 #X obj 27 181 else/ceil~;
 #X obj 374 172 else/ceil;
-#X obj 374 203 else/display;
+#X obj 374 203 else/display -fontsize 12
 #X obj 374 143 else/initmess -3.9 4.7 7.1;
 #X text 185 257 list;
 #X text 185 290 list;

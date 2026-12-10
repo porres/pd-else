@@ -39,7 +39,7 @@
 #X obj 22 203 else/tanh~;
 #X obj 117 156 bng 16 250 50 0 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000;
 #X obj 152 191 else/tanh 2;
-#X obj 152 216 else/display;
+#X obj 152 216 else/display -fontsize 12
 #X text 223 270 -;
 #X text 235 269 output the result of initially stored value or last float input, f 37;
 #X connect 9 0 35 0;

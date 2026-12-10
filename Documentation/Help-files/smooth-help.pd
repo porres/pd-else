@@ -54,7 +54,7 @@
 #X floatatom 163 98 5 0 0 0 - - - 0;
 #X obj 63 198 hsl 128 15 0 1 0 0 empty empty empty -2 -8 0 10 #dcdcdc #000000 #000000 0 1;
 #X obj 60 111 else/pulse 0.25;
-#X obj 60 133 else/display 2;
+#X obj 60 133 else/display 2 100 0 0 0 224 224 224 74 79 81 64 64 64 13 0;
 #X msg 194 69 0.5;
 #X msg 228 69 -0.5;
 #X msg 163 121 curve \$1;

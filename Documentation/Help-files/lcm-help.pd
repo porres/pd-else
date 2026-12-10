@@ -50,7 +50,7 @@
 #X text 179 342 float;
 #X text 216 303 - set number 1 and output value;
 #X text 216 342 - set number 2;
-#X obj 222 239 else/display;
+#X obj 222 239 else/display -fontsize 12
 #X text 185 320 list;
 #X text 216 320 - sets a list of numbers and output value;
 #X text 216 377 - lcm of two or more floats;

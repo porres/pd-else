@@ -20,10 +20,10 @@
 #X obj 7 390 cnv 3 550 3 empty empty arguments 8 12 0 13 #dcdcdc #000000 0;
 #X obj 108 326 cnv 17 3 17 empty empty n 5 9 0 16 #dcdcdc #9c9c9c 0;
 #X obj 108 258 cnv 17 3 48 empty empty 0 5 9 0 16 #dcdcdc #9c9c9c 0;
-#X obj 249 190 else/display;
-#X obj 198 191 else/display;
-#X obj 300 189 else/display;
-#X obj 350 189 else/display;
+#X obj 249 190 else/display -fontsize 12
+#X obj 198 191 else/display -fontsize 12
+#X obj 300 189 else/display -fontsize 12
+#X obj 350 189 else/display -fontsize 12
 #X text 152 327 float -;
 #X text 190 399 1) list -;
 #X text 187 220 < 10;
@@ -38,16 +38,16 @@
 #X text 251 399 floats to compare to (default 0);
 #X obj 7 351 cnv 3 550 3 empty empty -flags 8 12 0 13 #dcdcdc #000000 0;
 #N canvas 630 191 448 306 mode 0;
-#X obj 192 222 else/display;
-#X obj 135 222 else/display;
-#X obj 250 222 else/display;
-#X obj 308 222 else/display;
+#X obj 192 222 else/display -fontsize 12
+#X obj 135 222 else/display -fontsize 12
+#X obj 250 222 else/display -fontsize 12
+#X obj 308 222 else/display -fontsize 12
 #X obj 135 149 nbx 3 14 0 1000 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;
 #X msg 75 148 mode \$1;
 #X obj 75 121 tgl 19 0 empty empty empty 17 7 0 10 #dfdfdf #000000 #000000 0 1;
 #X obj 135 171 pack2 f 5 x;
 #X text 63 63 The extra mode makes it split to the left if it less or equal than the argument \, or to he right if greater than the argument., f 57;
-#X obj 366 222 else/display;
+#X obj 366 222 else/display -fontsize 12
 #X text 63 12 The default mode is like [moses] where it spreads at the split point and divides to the left if the first element in the list is smaller than the argument (so it spreads to the right if it's equal or greater than the argument)., f 57;
 #X obj 135 198 else/spread -mode 1 10 30 60 90, f 39;
 #X connect 4 0 7 0;
@@ -62,10 +62,10 @@
 #X restore 431 188 pd mode;
 #X text 119 363 -mode <float>: sets mode \, 0 (default) and 1 (in reverse to [moses]), f 67;
 #N canvas 474 82 376 252 args 0;
-#X obj 155 188 else/display;
-#X obj 104 189 else/display;
-#X obj 206 187 else/display;
-#X obj 257 187 else/display;
+#X obj 155 188 else/display -fontsize 12
+#X obj 104 189 else/display -fontsize 12
+#X obj 206 187 else/display -fontsize 12
+#X obj 257 187 else/display -fontsize 12
 #X obj 104 74 nbx 3 14 -1e+37 1e+37 0 0 empty empty empty 0 -8 0 10 #dcdcdc #000000 #000000 0 256;
 #X obj 104 165 else/spread 10 20 40, f 26;
 #X msg 155 134 args 0 5 10;
