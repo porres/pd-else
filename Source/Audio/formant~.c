@@ -82,7 +82,7 @@ static void formant_bw(t_formant *x, t_symbol *s, int ac, t_atom *av){
     else_magic_setnan(x->x_sigscalar3);
 }
 
-double wrap_phase(double phase){
+static double wrap_phase(double phase){
     return(phase -= floor(phase));
 }
 
