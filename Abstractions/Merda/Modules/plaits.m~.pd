@@ -1025,7 +1025,7 @@
 #X obj 205 345 symbol;
 #X msg 205 378 Forget for \$1 knob;
 #X obj 473 721 else/format \$0-set-%s;
-#X obj 187 405 print [adsr.m~]:;
+#X obj 187 405 print [plaits.m~];
 #X msg 442 311 learn;
 #X msg 467 348 forget;
 #X obj 432 403 else/receiver 1;
@@ -1169,7 +1169,7 @@
 #X obj 205 345 symbol;
 #X msg 205 378 Forget for \$1 knob;
 #X obj 473 721 else/format \$0-set-%s;
-#X obj 187 405 print [adsr.m~]:;
+#X obj 187 405 print [plaits.m~];
 #X msg 442 311 learn;
 #X msg 467 348 forget;
 #X obj 432 403 else/receiver 1;
@@ -1313,7 +1313,7 @@
 #X obj 205 345 symbol;
 #X msg 205 378 Forget for \$1 knob;
 #X obj 473 721 else/format \$0-set-%s;
-#X obj 187 405 print [adsr.m~]:;
+#X obj 187 405 print [plaits.m~];
 #X msg 442 311 learn;
 #X msg 467 348 forget;
 #X obj 432 403 else/receiver 1;
@@ -1457,7 +1457,7 @@
 #X obj 205 345 symbol;
 #X msg 205 378 Forget for \$1 knob;
 #X obj 473 721 else/format \$0-set-%s;
-#X obj 187 405 print [adsr.m~]:;
+#X obj 187 405 print [plaits.m~];
 #X msg 442 311 learn;
 #X msg 467 348 forget;
 #X obj 432 403 else/receiver 1;
@@ -1601,7 +1601,7 @@
 #X obj 205 345 symbol;
 #X msg 205 378 Forget for \$1 knob;
 #X obj 473 721 else/format \$0-set-%s;
-#X obj 187 405 print [adsr.m~]:;
+#X obj 187 405 print [plaits.m~];
 #X msg 442 311 learn;
 #X msg 467 348 forget;
 #X obj 432 403 else/receiver 1;
@@ -1745,7 +1745,7 @@
 #X obj 205 345 symbol;
 #X msg 205 378 Forget for \$1 knob;
 #X obj 473 721 else/format \$0-set-%s;
-#X obj 187 405 print [adsr.m~]:;
+#X obj 187 405 print [plaits.m~];
 #X msg 442 311 learn;
 #X msg 467 348 forget;
 #X obj 432 403 else/receiver 1;
@@ -1889,7 +1889,7 @@
 #X obj 205 345 symbol;
 #X msg 205 378 Forget for \$1 knob;
 #X obj 473 721 else/format \$0-set-%s;
-#X obj 187 405 print [adsr.m~]:;
+#X obj 187 405 print [plaits.m~];
 #X msg 442 311 learn;
 #X msg 467 348 forget;
 #X obj 432 403 else/receiver 1;
@@ -2033,7 +2033,7 @@
 #X obj 205 345 symbol;
 #X msg 205 378 Forget for \$1 knob;
 #X obj 473 721 else/format \$0-set-%s;
-#X obj 187 405 print [adsr.m~]:;
+#X obj 187 405 print [plaits.m~];
 #X msg 442 311 learn;
 #X msg 467 348 forget;
 #X obj 432 403 else/receiver 1;
@@ -2177,7 +2177,7 @@
 #X obj 205 345 symbol;
 #X msg 205 378 Forget for \$1 knob;
 #X obj 473 721 else/format \$0-set-%s;
-#X obj 187 405 print [adsr.m~]:;
+#X obj 187 405 print [plaits.m~];
 #X msg 442 311 learn;
 #X msg 467 348 forget;
 #X obj 432 403 else/receiver 1;
@@ -2321,7 +2321,7 @@
 #X obj 205 345 symbol;
 #X msg 205 378 Forget for \$1 knob;
 #X obj 473 721 else/format \$0-set-%s;
-#X obj 187 405 print [adsr.m~]:;
+#X obj 187 405 print [plaits.m~];
 #X msg 442 311 learn;
 #X msg 467 348 forget;
 #X obj 432 403 else/receiver 1;
