@@ -263,7 +263,7 @@ void vosim_tilde_setup(void){
     class_addmethod(vosim_class, (t_method)vosim_dsp, gensym("dsp"), A_CANT, 0);
     class_addlist(vosim_class, vosim_f0);
     class_addmethod(vosim_class, (t_method)vosim_cf, gensym("cf"), A_GIMME, 0);
-    class_addmethod(vosim_class, (t_method)vosim_reset, gensym("reset"), 0);
+//    class_addmethod(vosim_class, (t_method)vosim_reset, gensym("reset"), 0);
     class_addmethod(vosim_class, (t_method)vosim_decay, gensym("decay"), A_FLOAT, 0);
     class_addmethod(vosim_class, (t_method)vosim_duty, gensym("duty"), A_FLOAT, 0);
     init_sinsqr_table();
