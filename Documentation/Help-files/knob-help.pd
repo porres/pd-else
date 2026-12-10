@@ -92,11 +92,11 @@
 #X text 163 263 when typing;
 #X text 163 231 always, f 11;
 #X obj 470 162 knob 65 0 100 0 0 \$0-knob-% empty #dfdfdf #7c7c7c black 0 0 0 0 1 320 0 0 0 empty empty 0 8 0 0 0 1 0 0 0 0 0;
-#X obj 471 235 note 54 14 Menlo \$0-set-note-% 0 0 0 0 0 255 255 255 0 1 0 0.00 %;
+#X obj 471 235 note 54 14 Menlo \$0-set-note-% 0 0 0 0 0 255 255 255 0 1 " 0.00 % ";
 #X obj 586 162 knob 65 -12 12 0 0 \$0-knob-st empty #000000 #7c7c7c #ffffff 0 0 25 1 0 320 0 0 0 empty empty 0 8 0 0 0 1 0 0 0 0 0;
-#X obj 567 235 note 117 13 Menlo \$0-set-note-st 0 0 0 0 0 255 255 255 0 1 0 0 semitones;
+#X obj 567 235 note 117 13 Menlo \$0-set-note-st 0 0 0 0 0 255 255 255 0 1 " 0 semitones ";
 #X obj 718 162 knob 65 -100 100 0 0 \$0-knob-pan empty #000000 #202020 #ff0400 0 0 0 0 1 320 0 0 0 empty empty 0 8 0 0 0 1 0 0 0 0 0;
-#X obj 718 235 note 64 14 Menlo \$0-set-note-pan 0 0 0 0 0 255 255 255 0 1 0 Center;
+#X obj 718 235 note 64 14 Menlo \$0-set-note-pan 0 0 0 0 0 255 255 255 0 1 " Center ";
 #N canvas 684 392 668 447 guts 0;
 #X obj 269 139 makefilename %.3#g;
 #X obj 152 157 moses;
@@ -159,8 +159,8 @@
 #X connect 27 0 6 0;
 #X connect 28 0 6 0;
 #X restore 727 265 pd guts;
-#X obj 719 137 note 64 16 Menlo empty 0 255 4 0 0 255 255 255 0 1 0 Pan;
-#X obj 587 137 note 58 14 Menlo empty 0 4 0 255 0 255 131 0 0 1 0 Shift;
+#X obj 719 137 note 64 16 Menlo empty 0 255 4 0 0 255 255 255 0 1 " Pan ";
+#X obj 587 137 note 58 14 Menlo empty 0 4 0 255 0 255 131 0 0 1 " Shift ";
 #N canvas 719 437 594 329 guts 0;
 #X floatatom 78 109 6 0 0 0 - - - 0;
 #X obj 78 64 r \$0-knob-st;
@@ -255,7 +255,7 @@
 #X connect 23 0 20 0;
 #X connect 23 1 20 1;
 #X restore 480 265 pd guts;
-#X obj 471 137 note 58 14 Menlo empty 0 0 0 0 0 0 0 0 0 1 0 Wet;
+#X obj 471 137 note 58 14 Menlo empty 0 0 0 0 0 0 0 0 0 1 " Wet ";
 #X obj 291 407 tgl 25 0 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000 0 1;
 #X obj 290 472 else/display;
 #X text 436 7 Allowing to display a number can be quite useful to monitor the value from dragging and typing. It's like having a built in attached number box. The Color of the number is the same as the foreground color and you don't have much configuring options other than font size and position., f 65;
@@ -372,7 +372,7 @@
 #X obj 576 254 s \$0-knob2-set;
 #X text 677 229 <-- check;
 #X text 695 243 it out;
-#X obj 137 493 else/note 74 16 Menlo empty 4 0 0 0 0 223 223 223 1 1 0 pitch;
+#X obj 137 493 else/note 74 16 Menlo empty 4 0 0 0 0 223 223 223 1 1 " pitch ";
 #X text 378 11 Use the "learn" message or "Ctrl+Click" ("command+click" on mac) for "MIDI learn". This mechanism sends a bang to a given send name or var name followed by "-learn". Below \, the object has a "\$0-knob2" send name \, so it goes to "\$0-knob2-learn". You can use this to connect to a [midi.learn] object that actually offers a "MIDI Learn" mechanism. Try it below. Anyway \, even if you're not sending values anywhere \, the send name is needed for this. The MIDI forget follows the same mechanism and is triggered by the 'forget' message or "Shift+Ctrl+Click". Note that the shortcuts don't work in 'read only' mode., f 70;
 #X text 406 584 IMPORTANT: In this case \, you may want the same send symbol for different knobs that control different parameters. This is why the "var" symbol is also used for other send symbols like learn and forget., f 64;
 #X msg 462 437 learn;

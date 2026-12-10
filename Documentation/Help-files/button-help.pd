@@ -93,13 +93,15 @@
 #X text 64 334 Hint: use [button] instread of iemguis toggle for [presets] \, because it can then get and set the value. Check its help file., f 49;
 #X obj 245 381 else/presets;
 #A saved -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \; -empty- \;;
-#X obj 134 124 else/note 44 14 Menlo \$0-note 0 50 50 50 0 255 255 255 0 1 0 Off;
+#X obj 134 124 else/note 44 14 Menlo \$0-note 0 50 50 50 0 255 255 255 0 1 " Off ";
+#X obj 59 190 loadbang;
 #X connect 0 0 3 0;
 #X connect 2 0 1 0;
 #X connect 3 0 6 0;
 #X connect 4 0 1 0;
 #X connect 6 0 2 0;
 #X connect 6 1 4 0;
+#X connect 10 0 2 0;
 #X restore 480 224 pd example;
 #X text 198 266 bang;
 #X text 232 266 -;

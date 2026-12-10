@@ -154,7 +154,7 @@
 #X restore 484 259 pd basic;
 #X text 70 231 click and type --> (enter outputs), f 18;
 #X text 389 230 <-- right click for properties, f 10;
-#X obj 82 279 else/note 0 10 Menlo empty 4 0 0 0 0 255 255 255 1 0 0 note;
+#X obj 82 279 else/note 0 10 Menlo empty 4 0 0 0 0 255 255 255 1 0 " note ";
 #X connect 25 0 18 0;
 #X connect 27 0 25 0;
 #X connect 28 0 25 0;
