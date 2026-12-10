@@ -1,4 +1,4 @@
-#N canvas 626 54 571 617 12;
+#N canvas 610 35 571 617 12;
 #X text 54 201 This is a collection of Pure Data Abstractions that are inspired by Eurorack Modules. This is a submodule of the ELSE library for Pure Data \, so it requires ELSE. ELSE is by Porres. MERDA is also by Porres., f 67;
 #N canvas 825 260 317 323 all 0;
 #N canvas 506 38 761 613 fx 0;
@@ -174,7 +174,7 @@
 #X restore 88 72 pd generators;
 #N canvas 122 38 1155 799 classic 0;
 #X obj 33 39 else/vco.m~;
-#A saved 0 0 0 0 0.5 0 0 0 1 0;
+#A saved 0 0 0 0 0.5 0 0 0 1 0 0;
 #A saved rcv-PWM none;
 #A saved PWM-learn none;
 #A saved rcv-att-fm none;
@@ -284,10 +284,10 @@
 #X connect 8 0 5 0;
 #X restore 320 561 pd all modules;
 #X text 136 548 More details in the help files of each modules -->, f 25;
-#X obj 172 313 note 272 21 Menlo empty 4 0 0 0 1 223 223 223 1 1 General Operation:;
+#X obj 172 313 note 272 21 Menlo empty 4 0 0 0 1 223 223 223 1 1 " General Operation: ";
 #X text 54 262 License: Do What The Fuck You Want To Public License \, Version 2 Note that some modules include objects released under other licenses., f 67;
-#X obj 47 25 else/note 488 40 Menlo empty 4 0 0 0 0 223 223 223 1 1 💩 M.E.R.D.A 💩 MODULAR EURORACKS DANCING ALONG;
-#N canvas 233 38 1051 778 basic 0;
+#X obj 47 25 else/note 488 40 Menlo empty 4 0 0 0 0 223 223 223 1 1 " 💩 M.E.R.D.A 💩 MODULAR EURORACKS DANCING ALONG ";
+#N canvas 267 107 1051 778 basic 0;
 #X obj 51 41 keyboard 17 80 4 1 0 0 empty empty;
 #X listbox 51 131 10 0 0 0 - - - 0;
 #X obj 235 261 vcf.m~;
@@ -305,7 +305,7 @@
 #A saved;
 #A saved;
 #X obj 16 203 vco.m~;
-#A saved 0 0 0 2 0.5 0 0 0 1 0;
+#A saved 0 0 0 2 0.5 0 0 0 1 0 0;
 #A saved;
 #A saved;
 #A saved;
@@ -324,7 +324,7 @@
 #A saved;
 #X obj 235 233 *~;
 #X obj 512 234 adsr.m~;
-#A saved 0 100 0.5 250 1 0 0 0 0 0 1 0 0;
+#A saved 10 100 0.5 250 1 0 0 0 0 -1 -1 0 1;
 #A saved;
 #A saved;
 #A saved;
@@ -360,7 +360,7 @@
 #X text 770 329 When minimized \, you can hover over the module label and see it become a double diagonal arrow '⤢' symbol. When clicking on it \, you can see the GUI subpatch window pop up detached \, while the GUI is still minimized. This is is a good strategy to keep your patch more compact., f 35;
 #X text 659 528 The minimized state is saved with the patch \, but not in presets. To save presets \, include [presets.m] after your patch is ready \, save the patch and reopen. Then you can store and load presets., f 23;
 #X text 675 673 SEE MORE ABOUT KNOBS:, f 14;
-#N canvas 617 354 437 406 knobs 0;
+#N canvas 939 288 437 406 knobs 0;
 #X obj 78 35 else/knob 50 0 127 0 0 empty empty #dfdfdf #7c7c7c black 0 0 0 0 1 320 0 0 0 empty empty 0 12 6 -15 0 1 0 0 0 0 0;
 #X text 145 38 An important GUI in these modules is the [knob] object from ELSE. Check its help file., f 33;
 #X text 26 164 Note that knobs have a shortcut for a MIDI-Learn mechanism \, which is "ctrl+click". The MERDA Modules implement MIDI-learn with this shortcut out of the box. Use "ctrl+click" and start using a MIDI controller and it should work. The MIDI controller information is then saved with the patch. Use "Shift+Ctrl+Click" to 'forget'., f 55;

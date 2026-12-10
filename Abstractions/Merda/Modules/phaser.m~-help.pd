@@ -45,7 +45,7 @@
 #X connect 20 0 8 0;
 #X restore 102 147 pd messages;
 #X obj 72 181 else/phaser.m~;
-#A saved 0.102142 0 0 1 0 0 0;
+#A saved 0.124734 0.780487 0.731707 1 0 0 0;
 #A saved;
 #A saved rate-learn none;
 #A saved;

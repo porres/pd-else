@@ -2,8 +2,8 @@
 #X text 432 166 see -->;
 #X obj 492 166 about.MERDA;
 #N canvas 223 75 950 373 messages 0;
-#X obj 283 60 else/knob 40 -1 1 0 0 empty empty #bbbbbb #7c7c7c black 1 0 0 0 1 320 0 0 0 empty empty 0 0 0 0 0 0 0 0 0 0;
-#X obj 386 60 else/knob 40 -1 1 0 0 empty empty #bbbbbb #7c7c7c black 1 0 0 0 1 320 0 0 0 empty empty 0 0 0 0 0 0 0 0 0 0;
+#X obj 283 60 else/knob 40 -1 1 0 0 empty empty #bbbbbb #7c7c7c black 1 0 0 0 1 320 0 0 0 empty empty 0 0 0 0 0 0 0 0 0 0 0;
+#X obj 386 60 else/knob 40 -1 1 0 0 empty empty #bbbbbb #7c7c7c black 1 0 0 0 1 320 0 0 0 empty empty 0 0 0 0 0 0 0 0 0 0 0;
 #X msg 66 147 cutoff \$1;
 #X floatatom 66 113 7 0 0 0 - - - 0;
 #X floatatom 144 113 7 0 0 0 - - - 0;
@@ -13,17 +13,17 @@
 #X floatatom 386 113 7 0 0 0 - - - 0;
 #X msg 283 147 cutoff_att \$1;
 #X msg 386 147 reson_att \$1;
-#X obj 66 60 else/knob 40 50 10000 4 50 empty empty #e4e4e4 #a8a8a8 #4d4d4d 1 0 0 0 1 270 0 0 50 empty empty 0 0 0 0 0 0 0 0 0 0;
-#X obj 144 60 else/knob 40 0 1 0 0 empty empty #e4e4e4 #a8a8a8 #4d4d4d 1 0 0 0 1 270 0 0 0 empty empty 0 8 0 0 0 0 0 0 0 0;
+#X obj 66 60 else/knob 40 50 10000 4 50 empty empty #e4e4e4 #a8a8a8 #4d4d4d 1 0 0 0 1 270 0 0 50 empty empty 0 0 0 0 0 0 0 0 0 0 50;
+#X obj 144 60 else/knob 40 0 1 0 0 empty empty #e4e4e4 #a8a8a8 #4d4d4d 1 0 0 0 1 270 0 0 0 empty empty 0 8 0 0 0 0 0 0 0 0 0;
 #X msg 590 147 gui \$1;
 #X obj 590 112 tgl 19 0 empty empty empty 0 -10 0 12 #dfdfdf #000000 #000000 0 1;
 #X msg 658 147 tracking \$1;
 #X obj 661 71 hsl 162 19 0 100 0 0 empty empty empty -2 -10 0 12 #dfdfdf #000000 #000000 0 1;
 #X floatatom 658 108 6 0 100 0 - - - 0;
 #X floatatom 214 113 7 0 0 0 - - - 0;
-#X obj 214 60 else/knob 40 -1 1 0 0 empty empty #e4e4e4 #a8a8a8 #4d4d4d 1 0 0 0 1 270 0 0 0 empty empty 0 8 0 0 0 0 0 0 0 0;
+#X obj 214 60 else/knob 40 -1 1 0 0 empty empty #e4e4e4 #a8a8a8 #4d4d4d 1 0 0 0 1 270 0 0 0 empty empty 0 8 0 0 0 0 0 0 0 0 0;
 #X msg 214 147 drive \$1;
-#X obj 486 60 else/knob 40 -1 1 0 0 empty empty #bbbbbb #7c7c7c black 1 0 0 0 1 320 0 0 0 empty empty 0 0 0 0 0 0 0 0 0 0;
+#X obj 486 60 else/knob 40 -1 1 0 0 empty empty #bbbbbb #7c7c7c black 1 0 0 0 1 320 0 0 0 empty empty 0 0 0 0 0 0 0 0 0 0 0;
 #X floatatom 486 113 7 0 0 0 - - - 0;
 #X msg 486 147 drive_att \$1;
 #X floatatom 758 118 6 1 10 0 - - - 0;
@@ -69,7 +69,7 @@
 #A saved;
 #A saved;
 #X obj 133 573 else/out~;
-#X obj 137 27 else/note 450 15 Menlo empty 4 0 0 0 0 223 223 223 1 1 💩 [vcf.m~] - Voltage Controlled Filter;
+#X obj 137 27 else/note 450 15 Menlo empty 4 0 0 0 0 223 223 223 1 1 " 💩 [vcf.m~] - Voltage Controlled Filter ";
 #N canvas 718 146 676 758 multichannel 0;
 #X obj 114 126 else/adsr~ 500 500 0.5 500;
 #X obj 59 167 else/vcf.m~;
@@ -125,7 +125,7 @@
 #X obj 326 595 *~;
 #X obj 326 635 else/out~;
 #X obj 77 188 else/vco.m~;
-#A saved 0 0 0 2 0.5 0 0 0 0 0;
+#A saved 0 0 0 2 0.5 0 0 0 0 0 0;
 #A saved;
 #A saved;
 #A saved;
@@ -137,7 +137,7 @@
 #A saved;
 #A saved;
 #X obj 344 188 else/adsr.m~;
-#A saved 20 20 0.5 500 1 0 0 0 0 -1 0 -1;
+#A saved 20 20 0.5 500 1 0 0 0 0 -1 -1 0 0;
 #A saved;
 #A saved;
 #A saved;
@@ -168,7 +168,7 @@
 #X connect 6 0 3 1;
 #X restore 491 472 pd pitch-tracking;
 #X obj 188 153 else/adsr.m~;
-#A saved 500 500 0.5 500 1 0 0 0 0 -1 0 -1;
+#A saved 500 500 0.5 500 1 0 0 0 0 -1 -1 0 0;
 #A saved;
 #A saved;
 #A saved;
@@ -188,7 +188,7 @@
 #X msg 188 121 gate \$1;
 #X obj 188 87 tgl 19 0 empty empty empty 0 -10 0 12 #dfdfdf #000000 #000000 0 1;
 #X obj 46 153 else/vco.m~;
-#A saved -24 0 0 2 0.5 0 0 0 0 0;
+#A saved -24 0 0 2 0.5 0 0 0 0 0 0;
 #A saved;
 #A saved;
 #A saved;

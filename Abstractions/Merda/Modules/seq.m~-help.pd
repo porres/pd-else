@@ -46,7 +46,7 @@
 #X text 796 92 external reset;
 #X text 492 76 external signal clock, f 12;
 #X obj 24 468 else/vco.m~;
-#A saved 0 0 0 4 0.725 0 0 0 0 0;
+#A saved 0 0 0 4 0.725 0 0 0 0 0 0;
 #A saved;
 #A saved;
 #A saved;
@@ -58,7 +58,7 @@
 #A saved;
 #A saved;
 #X obj 317 468 else/adsr.m~;
-#A saved 10 10 0.5 300 1 0 0 0 0 -1 0 -1;
+#A saved 10 10 0.5 300 1 0 0 0 0 -1 -1 0 0;
 #A saved;
 #A saved;
 #A saved;
@@ -79,7 +79,7 @@
 #A saved 1 1 0;
 #A saved;
 #A saved;
-#X obj 302 25 else/note 369 15 Menlo empty 4 0 0 0 0 223 223 223 1 1 💩 [seq.m~] - Step Sequencer;
+#X obj 302 25 else/note 369 15 Menlo empty 4 0 0 0 0 223 223 223 1 1 " 💩 [seq.m~] - Step Sequencer ";
 #X obj 23 160 else/seq.m~;
 #A saved 1 0 2;
 #A saved sequence 60 60 48 60 60 60 54 60 60 60 63 59 60 60 64 61 60 60 48 60 57.5 50.5 58 60 60 60 60 60 60 60 60 60;
