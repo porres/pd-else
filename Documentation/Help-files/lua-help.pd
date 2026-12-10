@@ -25,7 +25,7 @@
 #N canvas 34 78 858 585 +info 0;
 #X text 200 226 <- right click for help or open, f 32;
 #X obj 160 227 hello;
-#X obj 133 283 circle;
+#X obj 133 283 else/circle;
 #X obj 363 283 scope3d~ 0 0 140 140 1 0 1 1 1 1 20 8 256 30 30 30 190 190 190 160 160 160 empty;
 #X text 64 296 [circle];
 #X text 289 296 [scope3d~];
@@ -43,7 +43,7 @@
 #X obj 597 51 lua -in 1 -out 1 \; function in_1_bang(self) \; pd.post("test") \; end;
 #X obj 596 235 osc~ 100;
 #X obj 596 348 numbox~ 6 10 100 #C0C0C4 #440008 10 0 0 0;
-#X obj 596 261 lua -sigin 1 -sigout 1 \; function dsp(sr) \; end \; \; function perform(self \, in) \; return in \; end \;;
+#X obj 596 261 lua -sigin 1 -sigout 1 \; function dsp(sr) \; end \; \; function perform(self \, sig) \; return sig \; end \;;
 #X obj 598 148 lua -in 1 -out 1 \; function in_1_float(self \, f) \; self:outlet(1 \, "float" \, {f}) \; end \;;
 #X floatatom 597 203 5 0 0 0 - - - 0;
 #X text 792 156 <- pass a float;

@@ -181,6 +181,7 @@ file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/Documentation/Live-Electronics-Tutorial" 
 file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" DESTINATION ${PD_OUTPUT_PATH}/LICENSE)
 file(COPY "${pd_lua_SOURCE_DIR}/pd.lua" DESTINATION ${PD_OUTPUT_PATH}/)
 file(COPY "${pd_lua_SOURCE_DIR}/lua.pd_luajit" DESTINATION ${PD_OUTPUT_PATH}/)
+file(COPY "${pd_lua_SOURCE_DIR}/pdlua/hello.pd_lua" DESTINATION ${PD_OUTPUT_PATH}/)
 file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/Source/Extra/luadeps/" DESTINATION "${PD_OUTPUT_PATH}/luadeps")
 file(REMOVE_RECURSE ${PD_OUTPUT_PATH}/audio)
 
