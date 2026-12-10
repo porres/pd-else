@@ -501,7 +501,7 @@ static void knob_config_number(t_knob *x){ // show or hide number value
     t_canvas *cv = glist_getcanvas(x->x_glist);
     pdgui_vmess(0, "crs rA", cv, "itemconfigure", x->x_tag_number, "-font", 2, at);
     int x1 = text_xpix(&x->x_obj, x->x_glist), y1 = text_ypix(&x->x_obj, x->x_glist);
-    pdgui_vmess(0, "crs ii", cv, "moveto", x->x_tag_number,
+    pdgui_vmess(0, "crs ii", cv, "coords", x->x_tag_number,
         x1 + x->x_xpos, y1 + x->x_ypos);
 }
 
@@ -916,8 +916,6 @@ static void knob_draw_new(t_knob *x, t_glist *glist){
         "-anchor", "w",
         "-font", 2, at,
         "-tags", 3, tags_number);
-    pdgui_vmess(0, "crs ii", cv, "moveto", x->x_tag_number,
-        x1 + x->x_xpos, y1 + x->x_ypos);
 // inlet
     char *tags_in[] = {x->x_tag_in, x->x_tag_fg, x->x_tag_IO, x->x_tag_obj};
     pdgui_vmess(0, "crr iiii rS", cv, "create", "rectangle",
