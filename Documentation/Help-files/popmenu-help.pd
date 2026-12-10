@@ -127,7 +127,7 @@
 #X text 368 91 index and item;
 #X text 368 60 index;
 #X text 368 75 item;
-#X obj 258 210 ./popmenu 75 26 12 #dfdfdf black / \$0-set-popmenu \$0-popmenu empty empty 1 0 5 1 1 1 0 0 0 0 0 one 2 three 4 five 6;
+#X obj 258 210 else/popmenu 75 26 12 #dfdfdf black / \$0-set-popmenu \$0-popmenu empty empty 1 0 5 1 1 1 0 0 0 0 0 one 2 three 4 five 6;
 #X text 39 27 The 'mode' message sets the output mode. By default (mode 0) \, we have the index and in mode 1 we have the selected item (which can be a float or a symbol) and in mode 2 we have a list with both the index and item., f 31;
 #X msg 354 168 keep \$1;
 #X obj 354 145 tgl 16 0 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000 0 1;
