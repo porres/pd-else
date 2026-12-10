@@ -530,6 +530,7 @@ static int sfload_find_file(t_sfload *x, t_symbol* file, char* dir_out){
         return(0);
     }
     else{
+        sys_close(fd);
         if(bufptr > fname)
             bufptr[-1] = '/';
         strcpy(dir_out, fname);
