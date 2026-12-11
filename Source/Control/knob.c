@@ -1934,10 +1934,18 @@ static void knob_list(t_knob *x, t_symbol *sym, int ac, t_atom *av){ // get key 
         return;
     int flag = (int)atom_getfloat(av); // 1 for press, 0 for release
     sym = atom_getsymbol(av+1); // get key name
-    if(sym == gensym("Meta_L")){
+    
+#ifdef __APPLE__
+    if(sym == gensym("Meta_L") || sym == gensym("Meta_R")){
         x->x_ctrl = flag;
         return;
     }
+#else
+    if(sym == gensym("Control_L") || sym == gensym("Control_R")){
+        x->x_ctrl = flag;
+        return;
+    }
+#endif
     if(!x->x_clicked)
         return;
     int dir = 0;
