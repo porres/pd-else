@@ -14,7 +14,7 @@ typedef struct else_obj{
 t_class *else_obj_class;
 
 static int min_major = 0;
-static int min_minor = 56;
+static int min_minor = 57;
 static int min_bugfix = 1;
 
 static int else_major = 1;
@@ -71,7 +71,7 @@ void else_obj_about(t_else_obj *x){
     post("-------------------------------------------------------------------");
     post("  -----> ELSE - EL Locus Solus' Externals for Pure Data <-----");
     post("-------------------------------------------------------------------");
-    post("- Version: %d.%d-%d %s-%d test 10; Unreleased", else_major, else_minor, else_bugfix, STATUS, status_number);
+    post("- Version: %d.%d-%d %s-%d test 15; Released december 15th 2026", else_major, else_minor, else_bugfix, STATUS, status_number);
     post("- Author: Alexandre Torres Porres & others");
     post("ELSE binary loaded from: %s", else_obj_class->c_externdir->s_name);
     post("- Repository: https://github.com/porres/pd-else");
