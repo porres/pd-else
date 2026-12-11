@@ -613,7 +613,6 @@ static void knob_config_arc(t_knob *x){
 static void knob_update(t_knob *x){
     t_float pos = x->x_pos;
     t_canvas *cv = glist_getcanvas(x->x_glist);
-//    post("knob_update cv = glist_getcanvas(x->x_glist) = %d", cv);
 //    t_canvas *cv = x->x_cv;
     if(x->x_discrete){ // later just 1 tick case
         t_float steps = (x->x_steps < 2 ? 2 : (float)x->x_steps) -1;
@@ -2313,9 +2312,7 @@ static void *knob_new(t_symbol *s, int ac, t_atom *av){
     x->x_square = x->x_lb = 1;
     x->x_glist = (t_glist *)canvas_getcurrent();
     x->x_cv = canvas_getcurrent();
-//    post("init x->x_cv = canvas_getcurrent() = %d", x->x_cv);
     x->x_cv = glist_getcanvas(x->x_glist);
-//    post("init x->x_cv = glist_getcanvas(x->x_glist) = %d", x->x_cv);
     x->x_flag = x->x_readonly = x->x_transparent = x->x_theme = 0;
     x->x_var_set = x->x_v_flag = 0;
     x->x_snd_set = x->x_s_flag = 0;
