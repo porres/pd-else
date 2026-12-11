@@ -345,9 +345,12 @@ static void function_motion(t_function *x, t_floatarg dx, t_floatarg dy){
     function_move_dot(x, x->x_glist);
 }
 
-static void function_key(t_function *x, t_floatarg f){
-    if(f == 8.0 && x->x_grabbed > 0 && x->x_grabbed < x->x_n_states){ // delete dot
-        for(int i = x->x_grabbed; i <= x->x_n_states; i++){
+static void function_key(void *z, t_symbol *keysym, t_floatarg fkey){
+    t_function *x = z;
+    (void)keysym;
+    int c = (int)fkey;
+    if((c == 8 || c == 127) && x->x_grabbed > 0 && x->x_grabbed < x->x_n_states){ // backspace / delete: delete dot
+        for(int i = x->x_grabbed; i < x->x_n_states; i++){
             x->x_dur[i] = x->x_dur[i+1];
             x->x_points[i] = x->x_points[i+1];
         }
@@ -406,7 +409,7 @@ static int function_click(t_function *x, t_glist *gl, int xpos, int ypos, int sh
         }
         function_create_dot(x, gl, xpos, ypos);
         if(glist_getcanvas(x->x_glist)->gl_editor) // the outlet may have closed the window
-            glist_grab(x->x_glist, &x->x_obj.te_g, (t_glistmotionfn)function_motion, (t_glistkeyfn)function_key, xpos, ypos);
+            glist_grab(x->x_glist, &x->x_obj.te_g, (t_glistmotionfn)function_motion, function_key, xpos, ypos);
         x->x_shift = shift;
     }
     return(1);
@@ -1534,7 +1537,6 @@ void function_setup(void){
     class_addmethod(function_class, (t_method)function_validate, gensym("_validate"),
         A_FLOAT, A_SYMBOL, A_FLOAT, 0);
     class_addmethod(function_class, (t_method)function_motion, gensym("motion"), A_FLOAT, A_FLOAT, 0);
-    class_addmethod(function_class, (t_method)function_key, gensym("key"), A_FLOAT, 0);
     edit_proxy_class = class_new(0, 0, 0, sizeof(t_edit_proxy), CLASS_NOINLET | CLASS_PD, 0);
     class_addmethod(function_class, (t_method)function_apply, gensym("dialog"), A_GIMME, 0);
     class_addmethod(function_class, (t_method)function_loadbang, gensym("loadbang"), A_DEFFLOAT, 0);
@@ -1554,5 +1556,5 @@ void function_setup(void){
     #include "../Extra/else_tcl_utils.h"
     pdgui_vmess(else_tcl_utils, NULL);
     #include "../Extra/properties/function_dialog.h"
-    pdgui_vmess(function_dialog_tcl, NULL);                              
+    pdgui_vmess(function_dialog_tcl, NULL);
 }
