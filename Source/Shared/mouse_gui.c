@@ -5,13 +5,13 @@
 #include "mouse_gui.h"
 
 static t_class *mouse_gui_class = 0;
-static t_mouse_gui *mouse_gui_sink = 0;
-static t_symbol *ps_hashmouse_gui;
-static t_symbol *ps__mouse_gui;
-static t_symbol *ps__up;
-static t_symbol *ps__focus;
-static t_symbol *ps__vised;
-static t_symbol *ps__wheel;
+#define ps_hashmouse_gui gensym("#mouse_gui")
+#define ps__mouse_gui gensym("_mouse_gui")
+#define ps__up gensym("_up")
+#define ps__focus gensym("_focus")
+#define ps__vised gensym("_vised")
+#define ps__wheel gensym("_wheel")
+#define mouse_gui_sink ((t_mouse_gui *)pd_findbyclass(ps_hashmouse_gui, mouse_gui_class))
 
 static void mouse_gui_anything(void){ // dummy
 }
@@ -159,12 +159,6 @@ static void mouse_gui__revised(t_mouse_gui *snk){
 }
 
 static int mouse_gui_setup(void){
-    ps_hashmouse_gui = gensym("#mouse_gui");
-    ps__mouse_gui = gensym("_mouse_gui");
-    ps__up = gensym("_up");
-    ps__focus = gensym("_focus");
-    ps__vised = gensym("_vised");
-    ps__wheel = gensym("_wheel");
     if(ps_hashmouse_gui->s_thing){
         if(strcmp(class_getname(*ps_hashmouse_gui->s_thing), ps__mouse_gui->s_name)){
             /* FIXME protect against the danger of someone else
@@ -266,13 +260,10 @@ static int mouse_gui_setup(void){
 static int mouse_gui_validate(int dosetup){
     if(dosetup && !mouse_gui_sink
     && (mouse_gui_class || mouse_gui_setup())){
-        if(ps_hashmouse_gui->s_thing)
-            mouse_gui_sink = (t_mouse_gui *)ps_hashmouse_gui->s_thing;
-        else{
-            mouse_gui_sink = (t_mouse_gui *)pd_new(mouse_gui_class);
-            mouse_gui_sink->g_psgui = ps_hashmouse_gui;
-            pd_bind((t_pd *)mouse_gui_sink,
-                    ps_hashmouse_gui);  /* never unbound */
+        if(!ps_hashmouse_gui->s_thing){
+            t_mouse_gui *snk = (t_mouse_gui *)pd_new(mouse_gui_class);
+            snk->g_psgui = ps_hashmouse_gui;
+            pd_bind((t_pd *)snk, ps_hashmouse_gui);  /* never unbound */
         }
     }
     if(mouse_gui_class && mouse_gui_sink)
