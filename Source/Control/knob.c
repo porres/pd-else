@@ -2070,7 +2070,8 @@ static void knob_active(t_knob *x, t_floatarg f){
         x->x_typing = 0;
 }
 
-static void knob_focus_callback(t_knob *x){
+static void knob_focus_callback(t_knob *x){ // hack to clear the state of knobs
+    x->x_ctrl = 0;
     if(x->x_clicked)
         knob_active(x, 0);
 }
