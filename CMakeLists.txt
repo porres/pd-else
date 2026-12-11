@@ -131,6 +131,9 @@ FetchContent_Declare(
     GIT_TAG main)
 FetchContent_MakeAvailable(pd_lua)
 target_link_libraries(else PUBLIC lua)
+if(MINGW)
+    target_link_options(else PRIVATE -Wl,--export-all-symbols)
+endif()
 
 # ╭──────────────────────────────────────╮
 # │          Ambisonics library          │
