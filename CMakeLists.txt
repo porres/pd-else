@@ -217,3 +217,27 @@ math(EXPR total_abstractions "${control_pd_file_count} + ${signal_pd_file_count}
 message(STATUS "${total_compiled} coded objects (${signal_c_file_count} signal objects / ${control_c_file_count} control objects)")
 message(STATUS "${total_abstractions} abstractions (${signal_pd_file_count} signal objects / ${control_pd_file_count} control objects)")
 message(STATUS "Merda modules: ${modules_pd_file_count}")
+
+if(APPLE
+   AND CMAKE_OSX_ARCHITECTURES MATCHES "arm64"
+   AND CMAKE_OSX_ARCHITECTURES MATCHES "x86_64")
+    function(set_universal_macos_external_suffix dir)
+        get_property(targets DIRECTORY "${dir}" PROPERTY BUILDSYSTEM_TARGETS)
+        foreach(target IN LISTS targets)
+            get_target_property(target_type "${target}" TYPE)
+            if(target_type STREQUAL "SHARED_LIBRARY" OR target_type STREQUAL "MODULE_LIBRARY")
+                get_target_property(target_suffix "${target}" SUFFIX)
+                if(target_suffix MATCHES "^\\.darwin-(arm64|amd64)-${PD_FLOATSIZE}\\.so$")
+                    set_target_properties("${target}" PROPERTIES SUFFIX ".darwin-fat-${PD_FLOATSIZE}.so")
+                endif()
+            endif()
+        endforeach()
+
+        get_property(subdirectories DIRECTORY "${dir}" PROPERTY SUBDIRECTORIES)
+        foreach(subdirectory IN LISTS subdirectories)
+            set_universal_macos_external_suffix("${subdirectory}")
+        endforeach()
+    endfunction()
+
+    set_universal_macos_external_suffix("${CMAKE_CURRENT_SOURCE_DIR}")
+endif()
