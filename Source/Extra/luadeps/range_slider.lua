@@ -79,7 +79,6 @@ function range_slider.setup(class, name, vertical)
         ["-range"] = function(self, atoms, i)
             local v = else_gui.numbers(atoms, i, 2)
             self.range = { v[1] or self.range[1], v[2] or self.range[2] }
-            self:clamp_values()
             return #v
         end,
         ["-dim"] = function(self, atoms, i)

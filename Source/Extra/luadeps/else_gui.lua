@@ -322,6 +322,12 @@ function else_gui.setup(class, defs, flags)
             self[def[1]] = v
         end
 
+        -- save what the flags set in place of the flags, once Pd has made the box
+        if #positional < #atoms then
+            self._save_clock = pd.Clock:new():register(self, "save_args")
+            self._save_clock:delay(0)
+        end
+
         if self.key then
             self._key_recv = pd.Receive:new():register(self, "#keyname", "_key_cb")
         end
