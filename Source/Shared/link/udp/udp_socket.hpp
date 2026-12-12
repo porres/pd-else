@@ -206,6 +206,14 @@ public:
         return 0;
     }
 
+    int get_port()
+    {
+        sockaddr_in addr;
+        socklen_t len = sizeof(addr);
+        if (getsockname(m_socket, reinterpret_cast<sockaddr*>(&addr), &len) == SOCKET_ERROR) return 0;
+        return ntohs(addr.sin_port);
+    }
+
     bool receive_data(std::string& full_message)
     {
         std::array<char, 512> buffer;

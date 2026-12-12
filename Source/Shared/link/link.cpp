@@ -37,7 +37,7 @@ public:
     std::thread socket_thread;
     std::atomic<bool> quit;
 
-    t_link(std::string identifier, std::string platform, bool local, uint64_t application_id) : port(get_random_port()), server(port) {
+    t_link(std::string identifier, std::string platform, bool local, uint64_t application_id) : port(0), server(port) {
         ip = local ? std::string("127.0.0.1") : get_ip();
 
         // Try to bind our server UDP socket
@@ -80,12 +80,6 @@ public:
         return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
     }
 
-    static int get_random_port()
-    {
-        // Get random port number outside of system ranges
-        return (rand() % 48127) + 1024;
-    }
-
     void process_sockets()
     {
         while(!quit) {
@@ -111,21 +105,13 @@ public:
         }
     }
 
-    // Try to bind the server socket to a port
+    // Bind the server socket to a free port picked by the OS
     bool try_bind()
     {
-        int tries = 0;
-        while(server.socket_bind() != 0 && tries < 32) {
-            port = get_random_port();
-            server.set_port(port);
-            std::this_thread::sleep_for(std::chrono::microseconds(tries * 150 + 5)); // unfortunate, but othewise random generation breaks!
-            tries++;
-        }
-
-        //server.set_timeout(1);
+        if(server.socket_bind() != 0) return false;
+        port = server.get_port();
         server.set_blocking(false);
-
-        return tries != 32;
+        return port != 0;
     }
 
     // Get hostname as a string. This is a readable identifier for your computers identity
