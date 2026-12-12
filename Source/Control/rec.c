@@ -572,6 +572,7 @@ static void rec_click(t_rec *x){
 }
 
 static void rec_free(t_rec *x){
+    elsefile_free(x->x_elsefilehandle);
     if(x->x_tracks){
         int ntracks = x->x_ntracks;
         t_rec_track **tpp = x->x_tracks;

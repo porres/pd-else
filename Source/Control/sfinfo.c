@@ -440,6 +440,7 @@ static int sfinfo_find_file(t_sfinfo *x, t_symbol *file, char *dir_out){
         bufptr[-1] = '/';
         strcpy(dir_out, fname);
     }
+    sys_close(fd);
     return(1);
 }
 

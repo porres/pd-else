@@ -49,6 +49,8 @@ typedef struct _oscparse{
     int         x_recursion_level;/* number of times we reenter oscparse_list */
     int         x_abort_bundle;/* non-zero if oscparse_list is not well formed */
     int         x_reentry_count;
+    char        x_raw[MAX_MESG];
+    t_atom      x_data_at[MAX_MESG/4];
 }t_oscparse;
 
 static void oscparse_PrintTypeTaggedArgs(t_atom *data_at, int *data_atc, void *v, int n);
@@ -173,8 +175,7 @@ static void oscparse_list(t_oscparse *x, t_symbol *s, int argc, t_atom *argv)
     // to reparse the data over and over again in each recursive call to the worker, as was
     // done in the original implementation, wasting a lot of time and stack space.
     int             i, j;
-    // This can be static as it's only read by the worker, never modified.
-    static char     raw[MAX_MESG];/* bytes making up the entire OSC message */
+    char            *raw = x->x_raw;/* bytes making up the entire OSC message */
     // preliminary checks
     if ((argc%4) != 0)
     {
@@ -222,9 +223,8 @@ static void oscparse_worker(t_oscparse *x, t_symbol *s, int argc, t_atom *argv, 
     // ag: The original implementation reserved an excessive amount of storage on the stack
     // here which caused the object to crash with a C stack overflow on Windows. We use a more
     // reasonable limit here (as each element of an OSC message must consist of at least 4 bytes,
-    // MAX_MESG/4 should always be big enough), and we can also allocate the memory in static
-    // storage, since it is only used in the non-recursive part of the function.
-    static t_atom   data_at[MAX_MESG/4] ={{0}};/* symbols making up the path + payload */
+    // MAX_MESG/4 should always be big enough).
+    t_atom          *data_at = x->x_data_at;/* symbols making up the path + payload */
     int             data_atc = 0;/* number of symbols to be output */
 
 #ifdef DEBUG
