@@ -60,8 +60,8 @@
 #X obj 132 184 tgl 20 0 empty empty empty 17 7 0 10 #dfdfdf #000000 #000000 0 1;
 #X obj 132 299 b;
 #X obj 255 299 b;
-#X obj 255 259 display;
-#X obj 132 259 display;
+#X obj 255 259 display 0 100 0 0 0 224 224 224 74 79 81 64 64 64 12 0;
+#X obj 132 259 display 0 100 0 0 0 224 224 224 74 79 81 64 64 64 12 0;
 #X floatatom 193 187 5 0 0 0 - - - 12;
 #X obj 132 223 else/polymetro 90 3/2;
 #X obj 132 355 else/resonant~ 600 200, f 14;
@@ -70,7 +70,7 @@
 #X text 54 262 base rhythm;
 #X text 191 167 tempo;
 #X msg 226 55 10/13;
-#X obj 226 119 display;
+#X obj 226 119 display 0 100 0 0 0 224 224 224 74 79 81 64 64 64 12 0;
 #X msg 269 55 7/5;
 #X msg 196 55 9/7;
 #X msg 166 55 5/7;
@@ -114,7 +114,7 @@
 #X obj 206 313 else/resonant~ 750 200, f 14;
 #X text 134 167 tempo;
 #X msg 207 108 10/13;
-#X obj 207 172 display;
+#X obj 207 172 display 0 100 0 0 0 224 224 224 74 79 81 64 64 64 12 0;
 #X msg 250 108 7/5;
 #X msg 177 108 9/7;
 #X msg 147 108 5/7;

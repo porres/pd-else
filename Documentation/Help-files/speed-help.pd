@@ -20,7 +20,7 @@
 #X obj 7 452 cnv 3 550 3 empty empty arguments 8 12 0 13 #dcdcdc #000000 0;
 #X obj 78 406 cnv 17 3 17 empty empty 0 5 9 0 16 #dcdcdc #9c9c9c 0;
 #X obj 78 318 cnv 17 3 73 empty empty 0 5 9 0 16 #dcdcdc #9c9c9c 0;
-#X obj 190 278 else/display;
+#X obj 190 278 else/display 0 100 0 0 0 224 224 224 74 79 81 64 64 64 12 0;
 #X text 131 318 float -;
 #X text 132 407 float -;
 #X obj 190 253 else/speed 60;
@@ -47,7 +47,7 @@
 #X msg 128 108 tempo \$1 permin;
 #X obj 52 102 tgl 20 0 empty empty empty 17 7 0 10 #dfdfdf #000000 #000000 0 1;
 #X obj 52 151 metro 1 60 permin;
-#X obj 234 242 display;
+#X obj 234 242 display 0 100 0 0 0 224 224 224 74 79 81 64 64 64 12 0;
 #X obj 52 177 bng 17 250 50 0 empty empty empty 17 7 0 10 #dfdfdf #000000 #000000;
 #X msg 255 185 set 60 4;
 #X msg 246 162 set 90 4;
@@ -70,7 +70,7 @@
 #X connect 10 0 9 0;
 #X connect 12 0 10 0;
 #X restore 447 275 pd example;
-#X obj 265 278 else/display;
+#X obj 265 278 else/display 0 100 0 0 0 224 224 224 74 79 81 64 64 64 12 0;
 #X obj 78 427 cnv 17 3 17 empty empty 1 5 9 0 16 #dcdcdc #9c9c9c 0;
 #X text 132 428 float -;
 #X text 180 428 total time in ms.;

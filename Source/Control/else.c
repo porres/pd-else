@@ -21,7 +21,7 @@ static int else_major = 1;
 static int else_minor = 0;
 static int else_bugfix = 0;
 
-#define STATUS "rc test"
+#define STATUS "rc"
 static int status_number = 15;
 
 extern void lua_setup();

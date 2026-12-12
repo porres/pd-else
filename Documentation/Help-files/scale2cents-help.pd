@@ -1,5 +1,5 @@
 #N canvas 514 62 560 361 10;
-#X obj 179 197 display;
+#X obj 179 197 display 0 100 0 0 0 224 224 224 74 79 81 64 64 64 12 0;
 #X obj 4 234 cnv 3 550 3 empty empty inlets 8 12 0 13 #dcdcdc #000000 0;
 #X obj 4 266 cnv 3 550 3 empty empty outlets 8 12 0 13 #dcdcdc #000000 0;
 #X obj 4 303 cnv 3 550 3 empty empty arguments 8 12 0 13 #dcdcdc #000000 0;

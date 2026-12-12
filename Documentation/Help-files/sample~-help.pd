@@ -82,7 +82,7 @@
 #X text 147 647 -ch <float> - sets number of channels (default 1 or samples's), f 62;
 #X msg 197 171 show;
 #X msg 206 193 hide;
-#X obj 198 287 else/display;
+#X obj 198 287 else/display 0 100 0 0 0 224 224 224 74 79 81 64 64 64 12 0;
 #X text 204 317 <size \, sr \, ms \, ch \, bits>;
 #X text 189 578 -;
 #X text 156 578 list;
@@ -140,7 +140,7 @@
 #X text 88 547 threaded <float>;
 #X text 193 547 - non zero sets to threaded mode, f 58;
 #N canvas 857 262 450 300 threaded 0;
-#X obj 73 179 else/display;
+#X obj 73 179 else/display 0 100 0 0 0 224 224 224 74 79 81 64 64 64 12 0;
 #X msg 90 112 open violin.flac;
 #X msg 74 84 open stereo.wav;
 #X obj 73 149 else/sample~ -t \$0-sample2 stereo.wav;

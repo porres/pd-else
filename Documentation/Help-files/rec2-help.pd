@@ -70,7 +70,7 @@
 #X restore 80 51 pd random_notes;
 #X obj 80 26 tgl 18 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000 0 1;
 #X text 100 26 <= metro;
-#X obj 80 187 display;
+#X obj 80 187 display 0 100 0 0 0 224 224 224 74 79 81 64 64 64 12 0;
 #X obj 198 224 text sequence \$0-seq -w 1;
 #X obj 198 274 pack;
 #X msg 319 305 set \$1 \$2;

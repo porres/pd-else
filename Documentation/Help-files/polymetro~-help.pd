@@ -86,7 +86,7 @@ or float;
 #000000;
 #X obj 84 212 else/changed;
 #X msg 224 52 10/13;
-#X obj 224 106 display;
+#X obj 224 106 display 0 100 0 0 0 224 224 224 74 79 81 64 64 64 12 0;
 #X msg 267 52 7/5;
 #X msg 194 52 9/7;
 #X msg 164 52 5/7;

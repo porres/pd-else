@@ -71,7 +71,7 @@
 #X text 316 251 2;
 #X text 351 251 3;
 #X text 347 295 1;
-#X obj 141 193 else/display;
+#X obj 141 193 else/display 0 100 0 0 0 224 224 224 74 79 81 64 64 64 12 0;
 #X obj 141 143 else/mtx.ctl 4 2 15 0 0 0 0 0 0 0 0 0 0 0 0;
 #X msg 203 97 clear;
 #X obj 253 300 else/out~;

@@ -21,7 +21,7 @@
 #X coords 0 1 100 -1 302 42 1 0 0;
 #X restore 3 3 graph;
 #X listbox 164 282 52 0 0 0 - - - 0;
-#X obj 164 333 else/display;
+#X obj 164 333 else/display 0 100 0 0 0 224 224 224 74 79 81 64 64 64 12 0;
 #X text 19 251 see also:;
 #X text 171 372 anything;
 #X text 195 407 list;
