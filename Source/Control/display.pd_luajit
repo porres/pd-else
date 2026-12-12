@@ -148,10 +148,11 @@ function display:font_size()
     return self.fontsize > 0 and self.fontsize or self:canvas():font_size()
 end
 
--- horizontal and vertical padding around the text
+-- horizontal, top and bottom padding around the text; vertical matches Pd's own boxes
 function display:padding()
-    local pad = math.max(1, math.floor(4 * self:font_size() / REF_FONT_SIZE + 0.5))
-    return pad, math.floor(pad / 2)
+    local scale = self:font_size() / REF_FONT_SIZE
+    local function px(n) return math.max(1, math.floor(n * scale + 0.5)) end
+    return px(4), px(3), px(2)
 end
 
 function display:char_w()
@@ -159,10 +160,10 @@ function display:char_w()
 end
 
 function display:update_size()
-    local padx, pady = self:padding()
+    local padx, top, bottom = self:padding()
     local tw, th = pd.text_bounds(self:font_size(), self.message)
     if self.fixed_chars > 0 then tw = self.fixed_chars * self:char_w() end
-    self:set_size(math.max(math.ceil(tw), self:char_w()) + 2 * padx, math.ceil(th) + 2 * pady)
+    self:set_size(math.max(math.ceil(tw), self:char_w()) + 2 * padx, math.ceil(th) + top + bottom)
 end
 
 local function fmt(a)
@@ -253,6 +254,6 @@ function display:paint(g)
 
     g:set_color(fg[1], fg[2], fg[3])
 
-    local padx, pady = self:padding()
-    g:draw_text(self.message, padx, pady, w, self:font_size())
+    local padx, top = self:padding()
+    g:draw_text(self.message, padx, top, w, self:font_size())
 end
