@@ -927,7 +927,7 @@
 #X obj 251 192 else/changed;
 #X msg 251 168 symbol \$2;
 #X msg 251 218 set \$1;
-#X obj 245 280 else/sfload;
+#X obj 245 280 else/sfload -t;
 #N canvas 666 151 587 511 info 0;
 #X obj 161 207 /;
 #X obj 161 228 * 1000;

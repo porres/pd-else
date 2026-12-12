@@ -42,7 +42,7 @@
 #X msg 168 246 load \$1;
 #X obj 168 304 unpack;
 #X obj 252 366 v sr_\$0;
-#X obj 168 278 else/sfload buffer_\$0;
+#X obj 168 278 else/sfload -t buffer_\$0;
 #X connect 0 0 1 0;
 #X connect 0 1 9 0;
 #X connect 1 0 9 0;
