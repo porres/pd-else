@@ -8,6 +8,7 @@
 #include <g_canvas.h>
 #include <limits.h>
 #include <stdarg.h>
+#include <stdint.h>
 
 #define FRAMES 4096
 
@@ -54,6 +55,44 @@ static void sfload_store_error(t_sfload *x, const char *fmt, ...){
     va_start(ap, fmt);
     vsnprintf(x->x_worker_error, sizeof(x->x_worker_error), fmt, ap);
     va_end(ap);
+}
+
+static int sfload_append(t_sfload *x, t_sample **in, unsigned int nch,
+    size_t *length, size_t *capacity, size_t count){
+    if(!count)
+        return(1);
+    const size_t byte_limit = SIZE_MAX / sizeof(t_sample);
+    const size_t max_samples = byte_limit < LONG_MAX ? byte_limit : LONG_MAX;
+    if(count > max_samples - *length){
+        sfload_store_error(x, "[sfload]: decoded audio is too large");
+        return(0);
+    }
+    size_t needed = *length + count;
+    if(needed > *capacity){
+        size_t next = needed <= max_samples / 2 ? needed * 2 : max_samples;
+        for(unsigned int ch = 0; ch < nch; ch++){
+            t_sample *out = realloc(x->x_all_out[ch], next * sizeof(*out));
+            if(!out){
+                sfload_store_error(x, "[sfload]: could not grow decoded audio buffer");
+                return(0);
+            }
+            x->x_all_out[ch] = out;
+        }
+        *capacity = next;
+    }
+    for(unsigned int ch = 0; ch < nch; ch++)
+        memcpy(x->x_all_out[ch] + *length, in[ch], count * sizeof(t_sample));
+    *length = needed;
+    return(1);
+}
+
+static void sfload_trim(t_sfload *x, unsigned int nch, size_t length){
+    size_t bytes = (length ? length : 1) * sizeof(t_sample);
+    for(unsigned int ch = 0; ch < nch; ch++){
+        t_sample *out = realloc(x->x_all_out[ch], bytes);
+        if(out)
+            x->x_all_out[ch] = out;
+    }
 }
 
 static int sfload_check_channels(t_sfload *x, AVChannelLayout *layout){
@@ -130,10 +169,16 @@ void* sfload_read_audio_threaded(void *arg){ // read audio into array
         sfload_store_error(x, "[sfload]: Could not initialize the resampling context");
         return(NULL);
     }
-    t_sample **x_out = (t_sample **)av_mallocz(nch * sizeof(t_sample *));
-    for(unsigned int ch = 0; ch < nch; ch++)
-        x_out[ch] = (t_sample *)av_mallocz(FRAMES * sizeof(t_sample));
-    long output_index = 0;
+    t_sample *x_out[64] = {0};
+    size_t output_index = 0, capacity = 0;
+    int success = 0;
+    for(unsigned int ch = 0; ch < nch; ch++){
+        x_out[ch] = av_mallocz(FRAMES * sizeof(t_sample));
+        if(!x_out[ch]){
+            sfload_store_error(x, "[sfload]: could not allocate conversion buffer");
+            goto done;
+        }
+    }
     int ret;
     while(av_read_frame(x->x_ic, x->x_pkt) >= 0){
         if(x->x_pkt->stream_index == x->x_stream_idx){
@@ -157,13 +202,8 @@ void* sfload_read_audio_threaded(void *arg){ // read audio into array
                     av_frame_unref(x->x_frm);
                     continue;
                 }
-                for(unsigned int ch = 0; ch < nch; ch++){
-                    x->x_all_out[ch] = realloc(x->x_all_out[ch],
-                        (output_index + samples_converted) * sizeof(t_sample));
-                    memcpy(x->x_all_out[ch] + output_index,
-                        x_out[ch], samples_converted * sizeof(t_sample));
-                }
-                output_index += samples_converted;
+                if(!sfload_append(x, x_out, nch, &output_index, &capacity, samples_converted))
+                    goto done;
                 av_frame_unref(x->x_frm);
             }
         }
@@ -174,42 +214,37 @@ void* sfload_read_audio_threaded(void *arg){ // read audio into array
     while(avcodec_receive_frame(x->x_stream_ctx, x->x_frm) == 0){
         int samples_converted = swr_convert(swr, (uint8_t **)x_out, FRAMES,
             (const uint8_t **)x->x_frm->extended_data, x->x_frm->nb_samples);
-        if(samples_converted > 0){
-            for(unsigned int ch = 0; ch < nch; ch++){
-                x->x_all_out[ch] = realloc(x->x_all_out[ch],
-                    (output_index + samples_converted) * sizeof(t_sample));
-                memcpy(x->x_all_out[ch] + output_index,
-                    x_out[ch], samples_converted * sizeof(t_sample));
-            }
-            output_index += samples_converted;
-        }
+        if(samples_converted > 0 &&
+            !sfload_append(x, x_out, nch, &output_index, &capacity, samples_converted))
+            goto done;
         av_frame_unref(x->x_frm);
     }
     // flush resampler
     int samples_converted;
     while((samples_converted = swr_convert(swr, (uint8_t **)x_out, FRAMES, NULL, 0)) > 0){
-        for(unsigned int ch = 0; ch < nch; ch++){
-            x->x_all_out[ch] = realloc(x->x_all_out[ch],
-                (output_index + samples_converted) * sizeof(t_sample));
-            memcpy(x->x_all_out[ch] + output_index,
-                x_out[ch], samples_converted * sizeof(t_sample));
-        }
-        output_index += samples_converted;
+        if(!sfload_append(x, x_out, nch, &output_index, &capacity, samples_converted))
+            goto done;
     }
+    sfload_trim(x, nch, output_index);
     SETFLOAT(x->x_sfinfo + 0, output_index);
     SETFLOAT(x->x_sfinfo + 1, x->x_stream_ctx->sample_rate);
     SETFLOAT(x->x_sfinfo + 2, nch);
     SETFLOAT(x->x_sfinfo + 3, av_get_bytes_per_sample(x->x_stream_ctx->sample_fmt) * 8);
     x->x_nchans = nch;
-    x->x_nsamps = output_index;
+    x->x_nsamps = (long)output_index;
+    success = 1;
+done:
+    if(!success){
+        av_frame_unref(x->x_frm);
+        av_packet_unref(x->x_pkt);
+    }
     for(unsigned int ch = 0; ch < nch; ch++)
         av_free(x_out[ch]);
-    av_free(x_out);
     av_channel_layout_uninit(&layout);
     avcodec_free_context(&x->x_stream_ctx);
     avformat_close_input(&x->x_ic);
     swr_free(&swr);
-    return(x);
+    return(success ? x : NULL);
 }
 
 static void sfload_free_words(t_sfload *x){
@@ -384,10 +419,16 @@ void* sfload_read_audio(t_sfload *x){
         pd_error(x, "[sfload]: Could not initialize the resampling context");
         return(NULL);
     }
-    t_sample **x_out = (t_sample **)av_mallocz(nch * sizeof(t_sample *));
-    for(unsigned int ch = 0; ch < nch; ch++)
-        x_out[ch] = (t_sample *)av_mallocz(FRAMES * sizeof(t_sample));
-    long output_index = 0;
+    t_sample *x_out[64] = {0};
+    size_t output_index = 0, capacity = 0;
+    int success = 0;
+    for(unsigned int ch = 0; ch < nch; ch++){
+        x_out[ch] = av_mallocz(FRAMES * sizeof(t_sample));
+        if(!x_out[ch]){
+            sfload_store_error(x, "[sfload]: could not allocate conversion buffer");
+            goto done;
+        }
+    }
     int ret;
     while(av_read_frame(x->x_ic, x->x_pkt) >= 0){
         if(x->x_pkt->stream_index == x->x_stream_idx){
@@ -411,13 +452,8 @@ void* sfload_read_audio(t_sfload *x){
                     av_frame_unref(x->x_frm);
                     continue;
                 }
-                for(unsigned int ch = 0; ch < nch; ch++){
-                    x->x_all_out[ch] = realloc(x->x_all_out[ch],
-                        (output_index + samples_converted) * sizeof(t_sample));
-                    memcpy(x->x_all_out[ch] + output_index,
-                        x_out[ch], samples_converted * sizeof(t_sample));
-                }
-                output_index += samples_converted;
+                if(!sfload_append(x, x_out, nch, &output_index, &capacity, samples_converted))
+                    goto done;
                 av_frame_unref(x->x_frm);
             }
         }
@@ -428,42 +464,38 @@ void* sfload_read_audio(t_sfload *x){
     while(avcodec_receive_frame(x->x_stream_ctx, x->x_frm) == 0){
         int samples_converted = swr_convert(swr, (uint8_t **)x_out, FRAMES,
             (const uint8_t **)x->x_frm->extended_data, x->x_frm->nb_samples);
-        if(samples_converted > 0){
-            for(unsigned int ch = 0; ch < nch; ch++){
-                x->x_all_out[ch] = realloc(x->x_all_out[ch],
-                    (output_index + samples_converted) * sizeof(t_sample));
-                memcpy(x->x_all_out[ch] + output_index,
-                    x_out[ch], samples_converted * sizeof(t_sample));
-            }
-            output_index += samples_converted;
-        }
+        if(samples_converted > 0 &&
+            !sfload_append(x, x_out, nch, &output_index, &capacity, samples_converted))
+            goto done;
         av_frame_unref(x->x_frm);
     }
     // flush resampler
     int samples_converted;
     while((samples_converted = swr_convert(swr, (uint8_t **)x_out, FRAMES, NULL, 0)) > 0){
-        for(unsigned int ch = 0; ch < nch; ch++){
-            x->x_all_out[ch] = realloc(x->x_all_out[ch],
-                (output_index + samples_converted) * sizeof(t_sample));
-            memcpy(x->x_all_out[ch] + output_index,
-                x_out[ch], samples_converted * sizeof(t_sample));
-        }
-        output_index += samples_converted;
+        if(!sfload_append(x, x_out, nch, &output_index, &capacity, samples_converted))
+            goto done;
     }
+    sfload_trim(x, nch, output_index);
     SETFLOAT(x->x_sfinfo + 0, output_index);
     SETFLOAT(x->x_sfinfo + 1, x->x_stream_ctx->sample_rate);
     SETFLOAT(x->x_sfinfo + 2, nch);
     SETFLOAT(x->x_sfinfo + 3, av_get_bytes_per_sample(x->x_stream_ctx->sample_fmt) * 8);
     x->x_nchans = nch;
-    x->x_nsamps = output_index;
+    x->x_nsamps = (long)output_index;
+    success = 1;
+done:
+    if(!success){
+        av_frame_unref(x->x_frm);
+        av_packet_unref(x->x_pkt);
+        pd_error(x, "%s", x->x_worker_error);
+    }
     for(unsigned int ch = 0; ch < nch; ch++)
         av_free(x_out[ch]);
-    av_free(x_out);
     av_channel_layout_uninit(&layout);
     avcodec_free_context(&x->x_stream_ctx);
     avformat_close_input(&x->x_ic);
     swr_free(&swr);
-    return(x);
+    return(success ? x : NULL);
 }
 
 static int sfload_defer(t_sfload *x, t_symbol *s, int ac, t_atom *av){
@@ -530,6 +562,7 @@ static int sfload_find_file(t_sfload *x, t_symbol* file, char* dir_out){
         return(0);
     }
     else{
+        sys_close(fd);
         if(bufptr > fname)
             bufptr[-1] = '/';
         strcpy(dir_out, fname);

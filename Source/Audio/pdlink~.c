@@ -472,10 +472,7 @@ static void pdlink_tilde_set(t_pdlink_tilde *x, t_symbol *s)
     if(x->x_link) link_free(x->x_link);
     x->x_link = link_init(x->x_name->s_name, pd_platform, x->x_local, 7680413);
     if(!x->x_link)
-    {
-        pd_error(x, "[pdlink]: failed to bind server socket");
-        x->x_link = NULL; // TODO: handle this state!
-    }
+        pd_error(x, "[pdlink~]: failed to bind server socket");
 }
 
 static void *pdlink_tilde_new(t_symbol *s, int argc, t_atom *argv)
@@ -527,7 +524,6 @@ static void *pdlink_tilde_new(t_symbol *s, int argc, t_atom *argv)
 
     if(!x->x_link)
     {
-        pd_error(x, "[pdlink~]: failed to bind server socket");
         pd_free((t_pd*)x);
         return NULL;
     }

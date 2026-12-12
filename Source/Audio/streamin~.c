@@ -273,6 +273,7 @@ static int streamin_find_file(t_streamin *x, t_symbol* file, char* dir_out, char
         pd_error(x, "[streamin~] file '%s' not found", file->s_name);
         return(0);
     }
+    sys_close(fd);
     return(1);
 }
 

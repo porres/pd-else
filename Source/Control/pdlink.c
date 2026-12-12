@@ -150,10 +150,7 @@ static void pdlink_set(t_pdlink *x, t_symbol *s)
     if(x->x_link) link_free(x->x_link);
     x->x_link = link_init(x->x_name->s_name, pd_platform, x->x_local, 7680412);
     if(!x->x_link)
-    {
         pd_error(x, "[pdlink]: failed to bind server socket");
-        x->x_link = NULL; // TODO: handle this state!
-    }
 }
 
 static void *pdlink_new(t_symbol *s, int argc, t_atom *argv)
@@ -184,8 +181,8 @@ static void *pdlink_new(t_symbol *s, int argc, t_atom *argv)
     pdlink_set(x, x->x_name);
     if(!x->x_link)
     {
-        pd_error(x, "[pdlink]: failed to bind server socket");
         pd_free((t_pd*)x);
+        return NULL;
     }
     if(is_valid) {
         x->x_clock = clock_new(x, (t_method)pdlink_receive_loop);

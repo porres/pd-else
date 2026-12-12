@@ -315,7 +315,7 @@ struct _elsefile{
 
 static t_class *elsefile_class = 0;
 static t_elsefile *elsefile_proxies;
-static t_symbol *ps__C;
+#define ps__C gensym("#C")
 
 static t_elsefile *elsefile_getproxy(t_pd *master){
     t_elsefile *f;
@@ -808,7 +808,6 @@ void elsefile_setup(t_class *c, int embeddable){
         class_addmethod(c, (t_method)else_embed_restore, gensym("restore"), 0);
     }
     if(!elsefile_class){
-        ps__C = gensym("#C");
         elsefile_class = class_new(gensym("_elsefile"), 0, 0,sizeof(t_elsefile), CLASS_PD | CLASS_NOINLET, 0);
         class_addmethod(elsefile_class, (t_method)panel_path,gensym("path"), A_SYMBOL, A_DEFSYM, 0);
         class_addmethod(elsefile_class, (t_method)else_editor_clear, gensym("clear"), 0);
