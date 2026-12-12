@@ -43,7 +43,7 @@
 #X obj 293 224 print [player.mc~];
 #X msg 168 246 open \$1;
 #X obj 235 250 r \$0-sample;
-#X obj 168 278 else/sample~ buffer_\$0;
+#X obj 168 278 else/sample~ -t buffer_\$0;
 #X obj 168 334 unpack f f f f;
 #X connect 0 0 1 0;
 #X connect 0 1 8 0;
