@@ -2,12 +2,15 @@
 -------------------------------------------------------------------------
 -------------------------------------------------------------------------
 
+rm -rf Build
 
-cmake -BBuild \
-  -DPD_PATH="/Applications/Pd-0.56-2.app/Contents/Resources/" \
-  -DCMAKE_OSX_SYSROOT=$(xcrun --sdk macosx --show-sdk-path)
-cd Build
-make -j7
+cmake -S . -B Build \
+  -DPD_SOURCES_PATH="/Applications/Pd-0.57-1test1.app/Contents/Resources/src" \
+  -DCMAKE_OSX_SYSROOT="$(xcrun --sdk macosx --show-sdk-path)"
+
+cmake --build Build -j7
+
+-------------------------------------
 
 
 cmake -BBuild -DPD_FLOATSIZE64=1 -DPD_PATH="/Applications/Pd-0.56-2.app/Contents/Resources/"
@@ -15,28 +18,6 @@ cd Build
 make -j7
 
 cmake -BBuild -DPD_PATH=/Applications/Pd-0.56-3.app/Contents/Resources -DPD_EXTENSION=".pd_darwin"
-
--------------------------------------------------------------------------
--------------------------------------------------------------------------
-
-
-compilar via bash:
-- baixar o zip (tar não funciona)
-- jogar no 'sources'
-- bash vai.else.sh
-
-Joga fora o armv7 e versões 32 bits
-
--------------------------------------------------------------------------
-
-make install sfont-install plaits-install objectsdir=$(pwd)/.. arch="arm64 x86_64" extension=d_fat
-
-make install sfont-install plaits-install objectsdir=$(pwd)/.. arch="arm64 x86_64" extension=d_amd64
-
-make sfz && make sfz-install objectsdir=./sfz~
-
-
-make install play.file  objectsdir=../ floatsize=32 arch="arm64 x86_64" extension=darwin-fat-32.so
 
 -------------------------------------------------------------------------
 
@@ -76,7 +57,7 @@ make install objectsdir=../ floatsize=64 extension=darwin-amd64-64.so
 
 --------------------------------------------------------------------------------------
 
-./deken upload -v 1.0-0_rc14-with_live_electronics_tutorial else --no-source-error
+./deken upload -v 1.0-0_rc15-with_live_electronics_tutorial else --no-source-error
 
 --------------------------------------------------------------------------------------
 
