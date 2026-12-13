@@ -25,18 +25,18 @@ t_floatarg shift, t_floatarg ctrl, t_floatarg alt){
 /* Recursive pre-order descent over the node tree.
    'node' is the first sibling to visit, 'path'/'depth' describe the
    parent's path (index atoms), which we extend as we go down. */
-static void nl_dive_walk(t_nl_dive *x, t_nlist_node *node,
-t_atom *path, int depth, int maxdepth){
+static void nl_dive_walk(t_binbuf *b, t_nlist_node *node, t_atom *path, int depth){
     int i = 0;
     for(; node; node = node->next, i++){
         // extend path with this node's index among siblings
         SETFLOAT(&path[depth], (t_float)i);
         int d = depth + 1;
-        // pre-order: emit this node's path
-        outlet_list(x->x_obj.ob_outlet, &s_list, d, path);
+        // pre-order: collect this node's path
+        binbuf_add(b, d, path);
+        binbuf_addsemi(b);
         // dive into children before moving to the next sibling
-        if(node->child && d < maxdepth)
-            nl_dive_walk(x, node->child, path, d, maxdepth);
+        if(node->child)
+            nl_dive_walk(b, node->child, path, d);
     }
 }
 
@@ -45,9 +45,21 @@ static void nl_dive_bang(t_nl_dive *x){
     t_nlist *nlist = nlist_find(sym);
     if(!nlist || !nlist->x_root)
         return;
-    t_atom *path = (t_atom *)getbytes((nlist->x_depth + 1) * sizeof(t_atom));
-    nl_dive_walk(x, nlist->x_root, path, 0, nlist->x_depth);
-    freebytes(path, (nlist->x_depth + 1) * sizeof(t_atom));
+    // collect all paths before output, which may change or free the list
+    int cap = nlist_get_depth(nlist->x_root) + 1;
+    t_atom *path = (t_atom *)getbytes(cap * sizeof(t_atom));
+    t_binbuf *b = binbuf_new();
+    nl_dive_walk(b, nlist->x_root, path, 0);
+    freebytes(path, cap * sizeof(t_atom));
+    int ac = binbuf_getnatom(b), start = 0;
+    t_atom *av = binbuf_getvec(b);
+    for(int i = 0; i < ac; i++){
+        if(av[i].a_type == A_SEMI){
+            outlet_list(x->x_obj.ob_outlet, &s_list, i - start, av + start);
+            start = i + 1;
+        }
+    }
+    binbuf_free(b);
 }
 
 static void *nl_dive_new(t_symbol *s, int ac, t_atom *av){
