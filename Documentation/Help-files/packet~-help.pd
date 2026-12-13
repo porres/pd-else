@@ -138,7 +138,7 @@
 #X obj 26 235 else/formfm~;
 #X obj 26 255 else/paf~;
 #X text 239 322 center/formant frequency, f 43;
-#X text 210 423 - formant frequency ratio (default 0);
+#X text 210 423 - center/formant frequency in hertz (default 0);
 #X text 242 377 packet oscillator signal(s);
 #X obj 201 189 else/packet~ 100 470 2.3;
 #X text 239 344 bandwidth as a ratio of the fundamental, f 43;
