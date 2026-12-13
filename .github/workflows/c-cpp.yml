@@ -207,6 +207,10 @@ jobs:
           cmake --build build --parallel
           ccache -s
           rm -rf ./build/else/*.a
+      - name: Bundle Windows runtime dependencies
+        shell: msys2 {0}
+        run: |
+          cp -v /mingw64/bin/libz-1.dll /mingw64/bin/libogg-0.dll ./build/else/
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
@@ -215,8 +219,7 @@ jobs:
 
 #╭──────────────────────────────────────╮
 #│   Here an example to how publish a   │
-#│   release, uncomment the input or    │
-#│            remove the if             │
+#│               release                │
 #╰──────────────────────────────────────╯
   # publish-release:
   #   if: ${{ github.event.inputs.publish_release == 'true' }}
