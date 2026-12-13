@@ -37,7 +37,7 @@ static t_class *blsaw_class;
 
 double blsaw_wrap_phase(double phase){
     phase -= floor(phase);
-    return(phase < 1 ? phase : 0); // 0 for inf and NaN
+    return(phase < 1 ? phase : phase == 1 ? nextafter(1, 0) : 0); // just below 1 for tiny negatives, 0 for inf and NaN
 }
 
 static t_int *blsaw_perform(t_int *w){
@@ -69,11 +69,13 @@ static t_int *blsaw_perform(t_int *w){
                     dir[j] = 1;
                     phase[j] = blsaw_wrap_phase(phase_offset);
                     x->x_last_phase_offset[j] = phase_offset;
-                    x->x_last_slope[j] = -2 * step;
+                    x->x_last_slope[j] = 0;
+                    elliptic_blep_add(&blep[j], 1 - 2 * phase[j], 1, 0); // start from silence
                 }
                 if(trig > 0 && trig <= 1 && x->x_soft)
                     dir[j] = dir[j] == 1 ? -1 : 1;
                 double delta = step * dir[j] + phase_offset - x->x_last_phase_offset[j];
+                delta -= floor(phase_offset - x->x_last_phase_offset[j] + 0.5); // phase offset jumps take the shortest way round the cycle
                 x->x_last_phase_offset[j] = phase_offset;
                 double ph = blsaw_wrap_phase(phase[j] + delta);
                 double slope = -2 * delta;
@@ -118,6 +120,7 @@ static void blsaw_dsp(t_blsaw *x, t_signal **sp){
             x->x_last_phase_offset[i] = 0;
             x->x_dir[i] = 0;
         }
+        memset(x->x_elliptic_blep, 0, chs * sizeof(t_elliptic_blep)); // all channels restart from silence
         x->x_nchans = chs;
     }
     elliptic_blep_create(x->x_elliptic_blep, x->x_nchans, sp[0]->s_sr);
