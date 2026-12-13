@@ -5,6 +5,14 @@
  *
  * Syntax
  *   - `*` / `/` take a positive rational literal (3, 1.5, 0.25 ... parsed exactly)
+ *     A space may come before `*` / `/` after a step, a `[ ]` or `< >` group, or after another
+ *     `*` / `/` / `..` ("bd *2", "[a b] /2", "a *2 *3"), but not after `@` `!` `_` ("a@2 *3" is an
+ *     error, as in Strudel).
+ *   - `..` range: "0 .. 3" = 0 1 2 3 (also counting down, "3 .. 0"), squeezed into the step it
+ *     follows (Strudel's range op). The stop is a single step (a number; anything else gives no
+ *     values); at most 1024 values. Like `*`, it may follow spaces after a step or group. `a..c`
+ *     and `0..3` without spaces are plain words (as in Strudel), and a `..` with no step after it
+ *     stays a word. `[ ]` / `< >` as the stop are not supported (patterned argument: parse error).
  *   - `~` and `-` are rests, "a!" = a a, "a!3" = a a a, "a ! !" = a a a
  *   - `,` inside or outside [] is a stack. In Pd it must be typed as "\,"
  *   - `a@3` / `_` elongate a step: @w adds w-1, `_` adds 1 ("a _ b" = "a@2 b"; "a@3 _" = 4).
@@ -21,7 +29,7 @@
  *     `a.b`, `0.5`, `a.`, `.b`, `..` stay words. Each group needs >= 1 step, and one bracket
  *     level cannot mix `.` with `,` nor use `.` inside `<>` (parse errors, as in Strudel).
  *     After `*` or `/`, `2.` is the number 2 (as in Strudel), so `a*2. b` = `a*2 . b`.
- * Deferred: %  {}  patterned arguments  ?  (  ) euclid
+ * Deferred: %  {}  patterned arguments  ?  (  ) euclid  (a pattern after `..`)
  *
  * Messages:  list <mini...> | start | stop | reset | cps <f> | tick <ms>
  *            query <b> <e> [onsets]   (debug: prints haps to the Pd window;
@@ -36,6 +44,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 // ======================= rational time =======================
 
@@ -111,7 +120,7 @@ static void remap(t_haps *out, int from, t_rat src0, t_rat k, t_rat dst0){
 
 // ======================= pattern nodes =======================
 
-enum { PAT_SILENCE, PAT_PURE, PAT_FAST, PAT_SEQ, PAT_STACK, PAT_REPCYC };
+enum { PAT_SILENCE, PAT_PURE, PAT_FAST, PAT_SEQ, PAT_STACK, PAT_REPCYC, PAT_RANGE };
 
 typedef struct _pat t_pat;
 typedef void (*t_pat_query)(const t_pat *p, t_span q, t_haps *out);
@@ -123,6 +132,7 @@ struct _pat {
     union {
         struct { t_atom value; }                          pure;
         struct { t_pat *kid; t_rat factor; }              fast;   // factor > 0
+        struct { t_pat *kid; t_atom stop; }               range;  // "kid .. stop"
         struct { int n; t_pat **kid; t_rat *s, *w, *rw; } seq;    // start in [0,1), width, raw weight
         struct { int n; t_pat **kid; }                    stack;
     } u;
@@ -134,6 +144,7 @@ static void pat_unref(t_pat *p){
     if(!p || --p->rc > 0) return;
     switch(p->kind){
     case PAT_FAST: case PAT_REPCYC: pat_unref(p->u.fast.kid); break;
+    case PAT_RANGE: pat_unref(p->u.range.kid); break;
     case PAT_SEQ:
         for(int i = 0; i < p->u.seq.n; i++) pat_unref(p->u.seq.kid[i]);
         free(p->u.seq.kid); free(p->u.seq.s); free(p->u.seq.w); free(p->u.seq.rw);
@@ -190,6 +201,44 @@ static void repcyc_query(const t_pat *p, t_span q, t_haps *out){
     }
 }
 
+// Strudel's range op:  pat.squeezeBind(a => pure(b).bind(b => fastcat(...arrayRange(a, b)))).
+// Each hap of the kid (value a, whole W) is replaced by the values a, a+1 .. b (or a, a-1 .. b)
+// squeezed into W as equal steps. Non-numbers give no values (Strudel: length NaN -> fastcat() = silence).
+#define MAXRANGE 1024                                        // longest range accepted (Strudel has no limit)
+static int range_len(double a, double b){                    // Array.from({length: |b-a| + 1}): -1 = too long
+    double d = fabs(b - a) + 1;
+    if(d != d) return 0;                                     // NaN
+    if(d > MAXRANGE) return -1;
+    return (int)d;                                           // ToLength truncates: "0 .. 2.5" = 0 1 2
+}
+static void range_query(const t_pat *p, t_span q, t_haps *out){
+    t_haps in = {0};
+    p->u.range.kid->query(p->u.range.kid, q, &in);
+    if(p->u.range.stop.a_type == A_FLOAT){
+        double b = p->u.range.stop.a_w.w_float;
+        for(int k = 0; k < in.n && !g_rat_ovf; k++){
+            t_hap *h = &in.v[k];
+            if(!h->has_whole || h->value.a_type != A_FLOAT) continue;
+            double a = h->value.a_w.w_float;
+            int n = range_len(a, b);
+            if(n < 0){ g_rat_ovf = 1; break; }
+            t_rat wb = h->whole.b, w = rat_sub(h->whole.e, h->whole.b);
+            for(int i = 0; i < n && !g_rat_ovf; i++){
+                t_hap o;
+                o.whole.b = rat_add(wb, rat_div(rat_mul(w, rat_int(i)), rat_int(n)));
+                o.whole.e = rat_add(wb, rat_div(rat_mul(w, rat_int(i + 1)), rat_int(n)));
+                o.has_whole = 1;
+                o.part.b = rat_max(o.whole.b, h->part.b);
+                o.part.e = rat_min(o.whole.e, h->part.e);
+                if(rat_cmp(o.part.b, o.part.e) >= 0) continue;
+                SETFLOAT(&o.value, (t_float)(a < b ? a + i : a - i));
+                haps_push(out, o);
+            }
+        }
+    }
+    free(in.v);
+}
+
 static void stack_query(const t_pat *p, t_span q, t_haps *out){
     for(int i = 0; i < p->u.stack.n; i++)
         p->u.stack.kid[i]->query(p->u.stack.kid[i], q, out);
@@ -232,6 +281,11 @@ static t_pat *mk_pure(t_atom a){
 static t_pat *mk_fast(t_pat *kid, t_rat f){          // f > 0
     t_pat *p = pat_alloc(PAT_FAST, fast_query);
     p->u.fast.kid = kid; p->u.fast.factor = f;
+    return p;
+}
+static t_pat *mk_range(t_pat *kid, t_atom stop){
+    t_pat *p = pat_alloc(PAT_RANGE, range_query);
+    p->u.range.kid = kid; p->u.range.stop = stop;
     return p;
 }
 static t_pat *mk_repcyc(t_pat *kid, t_rat n){          // n > 0
@@ -295,8 +349,9 @@ static t_pat *mk_stack(t_plist *l){
 /* ======================= mini-notation parser ======================= */
 /*   stack := seq (',' seq)*  |  seq ('.' seq)+      (feet: equal-width groups, no ',' mixed in)
  *   seq   := step*
- *   step  := term ( '*' num | '/' num ) *   then any of  '!' num? | '@' num | '_'
- *            ('!' '@' '_' may also follow after spaces and apply to the previous step)
+ *   step  := term ( '*' num | '/' num | '..' word ) *   then any of  '!' num? | '@' num | '_'
+ *            ('!' '@' '_' may also follow after spaces and apply to the previous step;
+ *             so may '*' '/' '..', unless the last thing was '!' '@' or '_')
  *   term  := word | '[' stack ']' | '<' stack '>'     word '~' or '-' = rest
  *            '<' branch '>' = branch slowed by its total weight; each branch needs >= 1 step
  */
@@ -338,6 +393,7 @@ static int p_num_ex(t_parse *P, t_rat *out, int trail){
         i++;
     }
     else if(P->s[i] == '.' && nd && dot_ends(P->s[i + 1])) { /* "2. b": the '.' is a foot separator */ }
+    else if(P->s[i] == '.' && nd && P->s[i + 1] == '.') { /* "!2..3", "@2..3": the number ends, '..' is a range */ }
     else if(P->s[i] == '.'){
         i++;
         int nf = 0;
@@ -428,12 +484,19 @@ static t_pat *parse_term(t_parse *P){
 //   the replicate op *after* the ops written before it; ops written after the last '!'
 //   apply to the whole repeated step ("a!/3" = (a!)/3, not (a/3)!).
 //   weight = reps + extra; weight 0 counts as 1 (`weight || 1`); reps 0 = silence.
+// an op written after the last '!': a '*' '/' factor (range = 0) or '.. stop' (range = 1)
+typedef struct { int range; t_rat f; t_atom stop; } t_pop;
+static t_pat *pop_apply(t_pat *p, const t_pop *o){
+    return o->range ? mk_range(p, o->stop) : mk_fast(p, o->f);
+}
+
 typedef struct {
     t_pat *cur;
     t_rat reps, extra;
     int bang;                       // a '!' was seen
-    t_rat *post; int npost, cap;    // fast factors written after the last '!'
+    t_pop *post; int npost, cap;    // ops ('*' '/' '..') written after the last '!'
     int pzero;                      // a "*0" / "/..." gave silence after the last '!'
+    int wsok;                       // a space may come before '*' '/' '..' (see parse_seq)
 } t_step;
 
 static void st_clear(t_step *st){
@@ -442,21 +505,21 @@ static void st_clear(t_step *st){
 }
 static void st_begin(t_step *st, t_pat *cur){
     st->cur = cur; st->reps = rat_int(1); st->extra = rat_int(0); st->bang = 0;
-    st->npost = 0; st->pzero = 0;
+    st->npost = 0; st->pzero = 0; st->wsok = 1;
 }
 static void st_free(t_step *st){ if(st->cur) pat_unref(st->cur); st_clear(st); }
 
-static void st_post_push(t_step *st, t_rat f){
+static void st_post_push(t_step *st, t_pop o){
     if(st->npost == st->cap){
         st->cap = st->cap ? st->cap * 2 : 4;
-        st->post = (t_rat *)realloc(st->post, sizeof(t_rat) * st->cap);
+        st->post = (t_pop *)realloc(st->post, sizeof(t_pop) * st->cap);
     }
-    st->post[st->npost++] = f;
+    st->post[st->npost++] = o;
 }
 // apply the ops that follow the last '!' to cur (needed when another '!' comes)
 static void st_fold_post(t_step *st){
     if(st->pzero){ pat_unref(st->cur); st->cur = mk_silence(); }
-    else for(int i = 0; i < st->npost; i++) st->cur = mk_fast(st->cur, st->post[i]);
+    else for(int i = 0; i < st->npost; i++) st->cur = pop_apply(st->cur, &st->post[i]);
     st->npost = 0; st->pzero = 0;
 }
 
@@ -483,7 +546,7 @@ static int seq_flush(t_parse *P, t_plist *L, t_step *st){
     t_pat *child = mk_fast(mk_repcyc(cur, st->reps), st->reps);   // also for reps = 1: it splits at cycle edges
     st->cur = NULL;
     if(st->pzero){ pat_unref(child); child = mk_silence(); }
-    else for(int i = 0; i < st->npost; i++) child = mk_fast(child, st->post[i]);
+    else for(int i = 0; i < st->npost; i++) child = pop_apply(child, &st->post[i]);
     plist_pushw(L, child, total);
     st_clear(st);
     return 1;
@@ -494,6 +557,7 @@ static int step_stretch(t_parse *P, t_step *st){
     char m = P->s[P->i++];
     t_rat r;
     if(!p_num_ex(P, &r, 1)) return 0;
+    st->wsok = 1;                                            // Strudel: the argument eats the spaces after it
     if(r.n == 0){                                            // fast 0 = silence
         if(st->bang) st->pzero = 1;
         else { pat_unref(st->cur); st->cur = mk_silence(); }
@@ -502,14 +566,50 @@ static int step_stretch(t_parse *P, t_step *st){
     t_rat f = m == '*' ? r : rat_div(rat_int(1), r);
     if(g_rat_ovf) return p_fail(P, "rational overflow");
     if(st->pzero) return 1;
-    if(st->bang) st_post_push(st, f);
+    if(st->bang) st_post_push(st, (t_pop){0, f, {A_NULL}});
     else st->cur = mk_fast(st->cur, f);
+    return 1;
+}
+
+// '..' at P->i: Strudel's  op_range = ".." slice.  Only a single step is supported as the stop
+// ("0 .. 3", "0 ..3", "[0 1]..3"); the spaces before it are skipped here. If no step follows, the
+// '..' is not a range but a word of its own, as in Strudel's PEG (nothing is consumed: returns 0).
+// Returns 1 when applied, 0 when '..' is not a range here, -1 on error.
+static int step_range(t_parse *P, t_step *st){
+    int j = P->i + 2;
+    while(P->s[j] == ' ' || P->s[j] == '\t' || P->s[j] == '\n') j++;
+    int w0 = j;
+    if(P->s[j] == '[' || P->s[j] == '<'){
+        P->i = j; p_fail(P, "'..' only takes a single step (patterned arguments are not supported)");
+        return -1;
+    }
+    while(!is_delim(P->s[j])) j++;
+    int len = j - w0;
+    if(!len || (len == 1 && (P->s[w0] == '.' || P->s[w0] == '_'))) return 0;   // no step (a lone '.' / '_' is none)
+    char buf[MAXPDSTRING];
+    if(len >= MAXPDSTRING) len = MAXPDSTRING - 1;
+    memcpy(buf, P->s + w0, len); buf[len] = 0;
+    t_atom a;
+    char *end;
+    double f = strtod(buf, &end);
+    if(*end == 0 && end != buf && strcmp(buf, "-")) SETFLOAT(&a, (t_float)f);
+    else SETSYMBOL(&a, gensym(buf));                         // a word or '~' '-': no values
+    if(st->cur->kind == PAT_PURE && st->cur->u.pure.value.a_type == A_FLOAT && a.a_type == A_FLOAT
+       && range_len(st->cur->u.pure.value.a_w.w_float, a.a_w.w_float) < 0){
+        P->i = w0; p_fail(P, "range too long"); return -1;
+    }
+    P->i = j;
+    st->wsok = 1;                                            // the step eats the spaces after it
+    if(st->pzero) return 1;
+    if(st->bang) st_post_push(st, (t_pop){1, rat_int(0), a});
+    else st->cur = mk_range(st->cur, a);
     return 1;
 }
 
 // '@', '_' or '!' at P->i, applied to the current step
 static int step_op(t_parse *P, t_step *st){
     char m = P->s[P->i++];
+    st->wsok = 0;                                            // '@' '!' '_' leave no space for '*' '/' '..'
     char d = P->s[P->i];
     int digit = (d >= '0' && d <= '9');
     if(m == '_'){
@@ -541,6 +641,11 @@ static int step_attached(t_parse *P, t_step *st){
         char m = P->s[P->i];
         if(m == '*' || m == '/'){ if(!step_stretch(P, st)) return 0; }
         else if(m == '!' || m == '@'){ if(!step_op(P, st)) return 0; }
+        else if(m == '.' && P->s[P->i + 1] == '.'){
+            int r = step_range(P, st);
+            if(r < 0) return 0;
+            if(!r) return 1;                                 // a word of its own: parse_seq reads it
+        }
         else return 1;
     }
 }
@@ -558,6 +663,17 @@ static t_pat *parse_seq(t_parse *P, t_rat *total, int *nz){
             if(!st.cur){ char m[48]; snprintf(m, sizeof m, "'%c' with nothing before it", c); p_fail(P, m); goto fail; }
             if(!step_op(P, &st) || !step_attached(P, &st)) goto fail;
             continue;
+        }
+        // '*' '/' '..' after spaces: Strudel's step, '[]' and '<>' eat the spaces after them (and so do
+        // the argument of '*' '/' and the stop of '..'), but '@' '!' '_' and their numbers do not
+        if(st.cur && st.wsok && (c == '*' || c == '/')){
+            if(!step_stretch(P, &st)) goto fail;
+            continue;
+        }
+        if(st.cur && st.wsok && c == '.' && P->s[P->i + 1] == '.'){
+            int r = step_range(P, &st);
+            if(r < 0) goto fail;
+            if(r){ continue; }                               // else: '..' is a word, read below
         }
         if(!seq_flush(P, &L, &st)) goto fail_nocur;
         t_pat *t = parse_term(P);
@@ -788,6 +904,11 @@ static void pat_dump(const t_pat *p, int depth){
         for(int i = 0; i < p->u.seq.n; i++) pat_dump(p->u.seq.kid[i], depth + 1);
         break;
     }
+    case PAT_RANGE:
+        atom_string((t_atom *)&p->u.range.stop, v, sizeof v);
+        post("%*srange .. %s", ind, "", v);
+        pat_dump(p->u.range.kid, depth + 1);
+        break;
     case PAT_STACK:
         post("%*sstack[%d]", ind, "", p->u.stack.n);
         for(int i = 0; i < p->u.stack.n; i++) pat_dump(p->u.stack.kid[i], depth + 1);
