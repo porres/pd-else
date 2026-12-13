@@ -162,10 +162,13 @@ static t_int *ffdelay_perform(t_int *w){
                 del -= 1;
             else
                 lin = 1;
-            if(del > maxsize) // clamp again
-                del = maxsize;
+            int maxi = maxsize > 4 ? (int)maxsize - 4 : 0; // keeps all 4 interpolation points in the ring
+            if(del > maxi + 1.) // clamp again
+                del = maxi + 1.;
             int idel = (int)del;                    // integer part of delay time in samples
             t_sample frac = del - (t_sample)idel;   // fractional part
+            if(idel > maxi)
+                idel = maxi, frac = 1;
             if(!x->x_freeze) // write if not frozen
                 *wp = in;
             t_sample *rp = wp - idel; // read head behind write head
