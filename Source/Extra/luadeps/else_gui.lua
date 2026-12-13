@@ -324,7 +324,7 @@ function else_gui.setup(class, defs, flags)
 
         -- save what the flags set in place of the flags, once Pd has made the box
         if #positional < #atoms then
-            self._save_clock = pd.Clock:new():register(self, "save_args")
+            self._save_clock = pd.Clock:new():register(self, "_save_flags")
             self._save_clock:delay(0)
         end
 
@@ -439,6 +439,19 @@ function else_gui.setup(class, defs, flags)
         -- escaped, so they would be escaped twice.
         if self.extra_args then self:extra_args(out) end
         self:set_args(out)
+    end
+
+    -- the load-time flag rewrite, skipped over a $n that save_args would bake in
+    class._save_flags = function(self)
+        if not self._typed then capture_typed(self) end
+        local typed = {}
+        for _, t in pairs(self._typed) do typed[t] = true end
+        local args = self:get_args()
+        for _, a in ipairs(type(args) == "table" and args or {}) do
+            a = type(a) == "string" and a:gsub("\\(.)", "%1") or a
+            if type(a) == "string" and a:find("$", 1, true) and not typed[a] then return end
+        end
+        self:save_args()
     end
 
     -- Repaint redirect so that value arguments don't get passed as the optional "layer" argument
