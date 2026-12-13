@@ -325,35 +325,28 @@ static int sfload_update_arrays(t_sfload* x, int threaded){
         t_word *old;
         if(!garray || !garray_getfloatwords(garray, &oldsize, &old))
             continue;
-
-        int target = arraysize > 0 ? arraysize : 1;
-
-        // Let Pd do the real resize: it reallocs, refits the graph bounds,
-        // updates gl_n, and redraws. Works for grow, shrink, and no-op.
-        if(oldsize != target)
-            garray_resize_long(garray, target);
-
-        int n = 0;
-        t_word *w = NULL;
-        if(!garray_getfloatwords(garray, &n, &w) || n < target){
-            pd_error(x, "[sfload]: could not resize destination array");
-            garray_redraw(garray);
-            return(0);
+        if(!arraysize){
+            garray_resize_long(garray, 1);
+            ((t_word *)garray_vec(garray))->w_float = 0;
         }
-
-        if(threaded && x->x_words[ch]){
-            int rd = x->x_word_count < target ? x->x_word_count : target;
-            for(int i = 0; i < rd; i++)
-                w[i].w_float = x->x_words[ch][i].w_float;
-            if(rd < target)
-                memset(w + rd, 0, (target - rd) * sizeof(*w));
-            freebytes(x->x_words[ch], (x->x_word_count + 1) * sizeof(t_word));
+        else if(!threaded && oldsize == arraysize)
+            sfload_copy_samples(x, ch, arraysize, start, old);
+        else{
+            t_word *words = threaded ? x->x_words[ch] : sfload_copy_samples(x, ch, arraysize, start, NULL);
+            if(!words)
+                return(0);
+            t_glist *glist = garray_getglist(garray);
+            if(glist_isvisible(glist)) // Pd's plot tags contain the vector address, so erase before swapping it
+                gobj_vis((t_gobj *)garray, glist, 0);
+            t_array *a = garray_getarray(garray);
+            // The spare word (zeroed, kept if the shrink fails) makes Pd resize, refit
+            // the graph, redraw and refresh DSP readers, even on a same-length replacement.
+            a->a_vec = (char *)words;
+            a->a_n = arraysize + 1;
+            garray_resize_long(garray, arraysize);
             x->x_words[ch] = NULL;
+            freebytes(old, oldsize * sizeof(*old));
         }
-        else
-            sfload_copy_samples(x, ch, target, start, w);
-
-        canvas_update_dsp();   // DSP readers re-fetch pointer + length
         garray_redraw(garray);
     }
     return(1);
