@@ -325,35 +325,35 @@ static int sfload_update_arrays(t_sfload* x, int threaded){
         t_word *old;
         if(!garray || !garray_getfloatwords(garray, &oldsize, &old))
             continue;
-        if(!arraysize)
-            garray_resize_long(garray, 1);
-        else if(!threaded && oldsize == arraysize)
-            sfload_copy_samples(x, ch, arraysize, start, old);
-        else{
-            t_word *words = threaded ? x->x_words[ch] : sfload_copy_samples(x, ch, arraysize, start, NULL);
-            if(!words)
-                return(0);
-            t_array *a = garray_getarray(garray);
-            // The spare word forces Pd to refit the graph, invalidate pointers
-            // and refresh DSP readers even on a same-length replacement.
-            a->a_vec = (char *)words;
-            a->a_n = arraysize + 1;
-            garray_resize_long(garray, arraysize);
-            if(a->a_n != arraysize){
-                // Even a shrinking realloc can fail. Restore the vector and
-                // refresh any DSP readers that saw the temporary storage.
-                a->a_vec = (char *)old;
-                a->a_n = oldsize;
-                canvas_update_dsp();
-                if(!threaded)
-                    freebytes(words, (arraysize + 1) * sizeof(*words));
-                pd_error(x, "[sfload]: could not resize destination array");
-                garray_redraw(garray);
-                return(0);
-            }
-            x->x_words[ch] = NULL;
-            freebytes(old, oldsize * sizeof(*old));
+
+        int target = arraysize > 0 ? arraysize : 1;
+
+        // Let Pd do the real resize: it reallocs, refits the graph bounds,
+        // updates gl_n, and redraws. Works for grow, shrink, and no-op.
+        if(oldsize != target)
+            garray_resize_long(garray, target);
+
+        int n = 0;
+        t_word *w = NULL;
+        if(!garray_getfloatwords(garray, &n, &w) || n < target){
+            pd_error(x, "[sfload]: could not resize destination array");
+            garray_redraw(garray);
+            return(0);
         }
+
+        if(threaded && x->x_words[ch]){
+            int rd = x->x_word_count < target ? x->x_word_count : target;
+            for(int i = 0; i < rd; i++)
+                w[i].w_float = x->x_words[ch][i].w_float;
+            if(rd < target)
+                memset(w + rd, 0, (target - rd) * sizeof(*w));
+            freebytes(x->x_words[ch], (x->x_word_count + 1) * sizeof(t_word));
+            x->x_words[ch] = NULL;
+        }
+        else
+            sfload_copy_samples(x, ch, target, start, w);
+
+        canvas_update_dsp();   // DSP readers re-fetch pointer + length
         garray_redraw(garray);
     }
     return(1);
