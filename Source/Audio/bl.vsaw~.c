@@ -59,13 +59,26 @@ static double blvsaw_corner(double width){
     return(2 / width + 2 / (1 - width));
 }
 
-// Output slope per sample when the phase moves by delta and the width by dwidth
-static double blvsaw_slope(double phase, t_float width, double delta, double dwidth){
+// Output slope per sample when the phase moves by delta
+static double blvsaw_slope(double phase, t_float width, double delta){
     if(blvsaw_is_saw(width))
         return(width <= 0.01f ? -2 * delta : 2 * delta);
-    if(phase < width)
-        return(2 * (delta - phase * dwidth / width) / width);
-    return(-2 * (delta - (1 - phase) * dwidth / (1 - width)) / (1 - width));
+    return(phase < width ? 2 * delta / width : -2 * delta / (1 - width));
+}
+
+// Adds the corners (or the saw's jump) crossed at a fixed width during the len samples that ended 'end' samples ago
+static void blvsaw_corners(t_elliptic_blep *b, double phase, double delta, t_float width, float end, float len){
+    float t = elliptic_blep_crossing(phase, delta * len, 0);
+    if(blvsaw_is_saw(width)){
+        if(t >= 0)
+            elliptic_blep_add(b, (width <= 0.01f) == (delta > 0) ? 2 : -2, 1, end + t * len);
+        return;
+    }
+    if(t >= 0)
+        elliptic_blep_add(b, blvsaw_corner(width) * fabs(delta), 2, end + t * len);
+    t = elliptic_blep_crossing(phase - width, delta * len, 0);
+    if(t >= 0)
+        elliptic_blep_add(b, -blvsaw_corner(width) * fabs(delta), 2, end + t * len);
 }
 
 static t_int *blvsaw_perform(t_int *w){
@@ -99,7 +112,7 @@ static t_int *blvsaw_perform(t_int *w){
                     dir[j] = 1;
                     phase[j] = blvsaw_wrap_phase(phase_offset);
                     x->x_last_phase_offset[j] = phase_offset;
-                    x->x_last_slope[j] = blvsaw_slope(phase[j], pulse_width, step, 0);
+                    x->x_last_slope[j] = blvsaw_slope(phase[j], pulse_width, step);
                     x->x_last_width[j] = pulse_width;
                 }
                 if(trig > 0 && trig <= 1 && x->x_soft)
@@ -107,27 +120,22 @@ static t_int *blvsaw_perform(t_int *w){
                 double delta = step * dir[j] + phase_offset - x->x_last_phase_offset[j];
                 x->x_last_phase_offset[j] = phase_offset;
                 double ph = blvsaw_wrap_phase(phase[j] + delta);
-                double dwidth = pulse_width - x->x_last_width[j];
-                double slope = blvsaw_slope(phase[j], x->x_last_width[j], delta, dwidth);
+                t_float last_width = x->x_last_width[j];
+                double slope = blvsaw_slope(phase[j], last_width, delta);
                 if(slope != x->x_last_slope[j]) // the slope changed at the last sample
                     elliptic_blep_add(&blep[j], slope - x->x_last_slope[j], 2, 0);
                 elliptic_blep_step(&blep[j]);
-                float t = elliptic_blep_crossing(phase[j], delta, 0);
-                if(blvsaw_is_saw(pulse_width)){
-                    if(t >= 0)
-                        elliptic_blep_add(&blep[j], (pulse_width <= 0.01f) == (delta > 0) ? 2 : -2, 1, t);
-                }
-                else{ // corners scale with the width at the time they're crossed
-                    if(t >= 0)
-                        elliptic_blep_add(&blep[j], blvsaw_corner(pulse_width - dwidth * t) * fabs(delta), 2, t);
-                    // The peak moves with the width, so detect it relative to its own motion
-                    double rel = delta - dwidth;
-                    t = elliptic_blep_crossing(phase[j] - x->x_last_width[j], rel, 0);
-                    if(t >= 0)
-                        elliptic_blep_add(&blep[j], -blvsaw_corner(pulse_width - dwidth * t) * fabs(rel), 2, t);
+                if(pulse_width == last_width)
+                    blvsaw_corners(&blep[j], phase[j], delta, pulse_width, 0, 1);
+                else{ // the width jumps halfway between the samples
+                    double mid = blvsaw_wrap_phase(phase[j] + delta / 2);
+                    blvsaw_corners(&blep[j], phase[j], delta, last_width, 0.5, 0.5);
+                    elliptic_blep_add(&blep[j], blvsaw_value(mid, pulse_width) - blvsaw_value(mid, last_width), 1, 0.5);
+                    elliptic_blep_add(&blep[j], blvsaw_slope(mid, pulse_width, delta) - blvsaw_slope(mid, last_width, delta), 2, 0.5);
+                    blvsaw_corners(&blep[j], mid, delta, pulse_width, 0, 0.5);
                 }
                 x->x_last_width[j] = pulse_width;
-                x->x_last_slope[j] = blvsaw_slope(ph, pulse_width, delta, dwidth);
+                x->x_last_slope[j] = blvsaw_slope(ph, pulse_width, delta);
                 if(trig > 0 && trig <= 1 && !x->x_soft){
                     double synced = blvsaw_wrap_phase(trig);
                     elliptic_blep_add(&blep[j], blvsaw_value(synced, pulse_width) - blvsaw_value(ph, pulse_width), 1, 0);
