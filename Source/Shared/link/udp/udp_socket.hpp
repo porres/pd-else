@@ -120,17 +120,18 @@ protected:
 #endif
     }
 
-#ifdef WIN32
     ~_socket_base()
     {
+#ifdef WIN32
+      closesocket(m_socket);
       if(! --s_count)
       {
         WSACleanup();
       }
-    }
 #else
-    ~_socket_base() = default;
+      close(m_socket);
 #endif
+    }
 
     SOCKET m_socket;
     sockaddr_in m_addr;

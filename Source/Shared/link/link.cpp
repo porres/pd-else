@@ -60,12 +60,12 @@ public:
         parameters.set_send_timeout_ms(1500);
         parameters.set_discovered_peer_ttl_ms(10000);
 
-        socket_thread = std::thread(&t_link::process_sockets, this);
-
         if (!peer.Start(parameters, identifier)) {
             std::cerr << "Failed to start peer!" << std::endl;
             throw std::runtime_error("Peer start failed");
         }
+
+        socket_thread = std::thread(&t_link::process_sockets, this);
     }
 
     ~t_link()
@@ -337,8 +337,9 @@ public:
             data.hostname[token.length()] = '\0';
         }
 
-        // Extract IP
+        // Extract IP. Unless local, use the sender's address: the advertised IP can be another interface's (e.g. cellular on iOS)
         if (std::getline(iss, token, '\x1F')) {
+            if (token != "127.0.0.1") token = udpdiscovery::IpToString(peer_front->ip_port().ip());
             data.ip = (char*)malloc(token.length() + 1);
             memcpy(data.ip, token.c_str(), token.length());
             data.ip[token.length()] = '\0';
