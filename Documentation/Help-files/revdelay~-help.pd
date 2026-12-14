@@ -32,14 +32,11 @@
 #X obj 192 132 else/play.file~ bubul.mp3 1 1;
 #X obj 192 218 else/revdelay~ 500;
 #N canvas 458 159 450 300 multichannel 0;
-#X obj 153 129 snake~ in 2;
 #X obj 153 204 out.mc~;
-#X obj 153 101 else/play.file~ didge.flac 1 1;
 #X obj 153 167 else/revdelay~ 1500;
 #X text 136 58 There's support for multichannels.;
-#X connect 0 0 3 0;
-#X connect 2 0 0 0;
-#X connect 2 1 0 1;
+#X obj 153 101 else/play.file~ -mc didge.flac 1 1;
+#X connect 1 0 0 0;
 #X connect 3 0 1 0;
 #X restore 424 263 pd multichannel;
 #X text 167 315 signal(s) - signal input into the delay line, f 48;

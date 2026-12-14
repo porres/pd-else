@@ -63,5 +63,13 @@ set(MESSAGE_QUIET OFF)
 
 message(STATUS "Configuring Vorbis")
 set(MESSAGE_QUIET ON)
+if(APPLE)
+  set(ELSE_OGG_SOURCE_DIR "${CMAKE_SOURCE_DIR}/Source/Audio/sfont~/FluidLite/libogg-1.3.2")
+  add_library(else_ogg STATIC
+      "${ELSE_OGG_SOURCE_DIR}/src/bitwise.c"
+      "${ELSE_OGG_SOURCE_DIR}/src/framing.c")
+  target_include_directories(else_ogg PUBLIC "${ELSE_OGG_SOURCE_DIR}/include")
+  add_library(Ogg::ogg ALIAS else_ogg)
+endif()
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/Source/Shared/vorbis EXCLUDE_FROM_ALL)
 set(MESSAGE_QUIET OFF)
