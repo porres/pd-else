@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include <iostream>
+#include <set>
 #include <vector>
 
 #include "udp_discovery_protocol.hpp"
@@ -13,10 +14,13 @@
 #define NOMINMAX
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <iphlpapi.h>
 typedef SOCKET SocketType;
 typedef int AddressLenType;
 const SocketType kInvalidSocket = INVALID_SOCKET;
 #else
+#include <ifaddrs.h>
+#include <net/if.h>
 #include <netinet/in.h>
 #include <stdlib.h>
 #include <sys/socket.h>
@@ -71,6 +75,39 @@ static void CloseSocket(SocketType sock) {
 #else
   close(sock);
 #endif
+}
+
+// IPv4 addresses (network byte order) of all multicast-capable interfaces that are up, loopback excluded
+static std::vector<uint32_t> GetMulticastInterfaces() {
+  std::vector<uint32_t> result;
+#if defined(_WIN32)
+  ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+  ULONG size = 0;
+  GetAdaptersAddresses(AF_INET, flags, NULL, NULL, &size);
+  std::vector<char> buffer(size);
+  IP_ADAPTER_ADDRESSES* adapters = (IP_ADAPTER_ADDRESSES*)buffer.data();
+  if (!size || GetAdaptersAddresses(AF_INET, flags, NULL, adapters, &size) != NO_ERROR) {
+    return result;
+  }
+  for (IP_ADAPTER_ADDRESSES* a = adapters; a; a = a->Next) {
+    if (a->OperStatus != IfOperStatusUp || a->IfType == IF_TYPE_SOFTWARE_LOOPBACK || (a->Flags & IP_ADAPTER_NO_MULTICAST)) continue;
+    for (IP_ADAPTER_UNICAST_ADDRESS* u = a->FirstUnicastAddress; u; u = u->Next) {
+      result.push_back(((sockaddr_in*)u->Address.lpSockaddr)->sin_addr.s_addr);
+    }
+  }
+#else
+  ifaddrs* interfaces;
+  if (getifaddrs(&interfaces) != 0) {
+    return result;
+  }
+  for (ifaddrs* i = interfaces; i; i = i->ifa_next) {
+    if (!i->ifa_addr || i->ifa_addr->sa_family != AF_INET) continue;
+    if (!(i->ifa_flags & IFF_UP) || !(i->ifa_flags & IFF_MULTICAST) || (i->ifa_flags & IFF_LOOPBACK)) continue;
+    result.push_back(((sockaddr_in*)i->ifa_addr)->sin_addr.s_addr);
+  }
+  freeifaddrs(interfaces);
+#endif
+  return result;
 }
 
 static bool IsRightTime(long last_action_time, long now_time, long timeout,
@@ -571,14 +608,34 @@ class PeerEnv : public PeerEnvInterface {
       addr.sin_addr.s_addr = htonl(parameters_.multicast_group_address());
     }
 
-    sendto(sock_, packet_data.data(), packet_data.size(), 0,
-           (struct sockaddr*)&addr, sizeof(sockaddr_in));
+    // Send on, and listen to, every interface: the default one may not be the network the other peers are on
+    std::vector<uint32_t> interfaces = GetMulticastInterfaces();
+    if (interfaces.empty()) {
+      sendto(sock_, packet_data.data(), packet_data.size(), 0,
+             (struct sockaddr*)&addr, sizeof(sockaddr_in));
+    }
+    for (uint32_t interface_addr : interfaces) {
+      setsockopt(sock_, IPPROTO_IP, IP_MULTICAST_IF, (const char*)&interface_addr,
+                 sizeof(interface_addr));
+      sendto(sock_, packet_data.data(), packet_data.size(), 0,
+             (struct sockaddr*)&addr, sizeof(sockaddr_in));
+
+      if (binding_sock_ != kInvalidSocket && parameters_.can_use_multicast() &&
+          joined_interfaces_.insert(interface_addr).second) {
+        struct ip_mreq mreq;
+        mreq.imr_multiaddr.s_addr = htonl(parameters_.multicast_group_address());
+        mreq.imr_interface.s_addr = interface_addr;
+        setsockopt(binding_sock_, IPPROTO_IP, IP_ADD_MEMBERSHIP,
+                   (const char*)&mreq, sizeof(mreq));
+      }
+    }
   }
 
  private:
   PeerParameters parameters_;
   uint32_t peer_id_;
   SocketType binding_sock_;
+  std::set<uint32_t> joined_interfaces_;
   SocketType sock_;
   uint64_t packet_index_;
 

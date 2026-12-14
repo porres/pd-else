@@ -99,9 +99,10 @@ static void elliptic_blep_add(t_elliptic_blep *b, float amount, int order, float
 
 // If moving the phase by delta from phase crosses edge, returns how many samples ago that happened, else -1
 static float elliptic_blep_crossing(double phase, double delta, double edge){
-    double dist = delta > 0 ? edge - phase : phase - edge, d = fabs(delta);
-    dist -= floor(dist);
-    if(delta > 0 ? dist > 0 && dist <= d : dist < d)
-        return((d - dist) / d);
+    double a = floor(phase - edge), b = phase + delta - edge, d = fabs(delta); // b rounds like the caller's phase + delta
+    if(delta > 0 && floor(b) > a)
+        return((b - floor(b)) / d);
+    if(delta < 0 && floor(b) < a)
+        return((a - b) / d);
     return(-1);
 }

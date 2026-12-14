@@ -73,7 +73,7 @@
 #X text 249 203 1;
 #X floatatom 290 135 5 0 0 0 - - - 0;
 #X floatatom 355 135 5 0 0 0 - - - 0;
-#X obj 109 102 else/play.file~ loop.wav 1 1, f 15;
+#X obj 109 102 else/play.file~ drum-loop2.flac 1 1, f 15;
 #X text 294 114 up;
 #X text 359 114 down;
 #X obj 226 161 else/follow~ -f 10 150;

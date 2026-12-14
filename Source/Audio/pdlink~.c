@@ -438,8 +438,6 @@ static void pdlink_tilde_update_dsp(t_pdlink_tilde *x)
 
 static void pdlink_tilde_set(t_pdlink_tilde *x, t_symbol *s)
 {
-    x->x_name = s;
-
     // Get pd platform identifier (only what's known at compile time, so any external will report pure-data)
     char pd_platform[MAXPDSTRING];
     char os[16];
@@ -469,10 +467,15 @@ static void pdlink_tilde_set(t_pdlink_tilde *x, t_symbol *s)
     snprintf(pd_platform, MAXPDSTRING, "pure-data %i.%i-%i - %s", major, minor, bugfix, os);
 #endif
 
-    if(x->x_link) link_free(x->x_link);
-    x->x_link = link_init(x->x_name->s_name, pd_platform, x->x_local, 7680413);
-    if(!x->x_link)
+    t_link_handle link = link_init(s->s_name, pd_platform, x->x_local, 7680413);
+    if(!link)
+    {
         pd_error(x, "[pdlink~]: failed to bind server socket");
+        return;
+    }
+    if(x->x_link) link_free(x->x_link);
+    x->x_link = link;
+    x->x_name = s;
 }
 
 static void *pdlink_tilde_new(t_symbol *s, int argc, t_atom *argv)

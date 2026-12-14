@@ -29,7 +29,6 @@ typedef struct _packet {
     double     *x_fund_phase;
     float       x_sr_inv;
     t_glist    *x_glist;
-    t_float    *x_sigscalar1;
     t_float    *x_sigscalar2;
     t_float    *x_sigscalar3;
     t_symbol   *x_ignore;
@@ -47,7 +46,6 @@ static void packet_f0(t_packet *x, t_symbol *s, int ac, t_atom *av){
         x->x_f0_list_size = ac;
         canvas_update_dsp();
     }
-    else_magic_setnan(x->x_sigscalar1);
 }
 
 static void packet_cf(t_packet *x, t_symbol *s, int ac, t_atom *av){
@@ -93,15 +91,6 @@ static t_int *packet_perform(t_int *w){
     int n = x->x_n;
 	float sr_inv = x->x_sr_inv;
     double *fund_phase = x->x_fund_phase;
-    if(!x->x_sig1){
-        t_float *scalar = x->x_sigscalar1;
-        if(!else_magic_isnan(*x->x_sigscalar1)){
-            t_float f0 = *scalar;
-            for(int j = 0; j < x->x_nchs; j++)
-                x->x_f0_list[j] = f0;
-            else_magic_setnan(x->x_sigscalar1);
-        }
-    }
     if(!x->x_sig2){
         t_float *scalar = x->x_sigscalar2;
         if(!else_magic_isnan(*x->x_sigscalar2)){
@@ -233,8 +222,6 @@ static void *packet_new(t_symbol *s, int ac, t_atom *av){
     inlet_new((t_object *)x, (t_pd *)x, &s_signal, &s_signal);
     outlet_new(&x->x_obj, gensym("signal"));
     x->x_glist = canvas_getcurrent();
-    x->x_sigscalar1 = obj_findsignalscalar((t_object *)x, 0);
-    else_magic_setnan(x->x_sigscalar1);
     x->x_sigscalar2 = obj_findsignalscalar((t_object *)x, 1);
     else_magic_setnan(x->x_sigscalar2);
     x->x_sigscalar3 = obj_findsignalscalar((t_object *)x, 2);

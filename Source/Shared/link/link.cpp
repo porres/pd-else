@@ -35,7 +35,7 @@ public:
     moodycamel::ReaderWriterQueue<std::string, 1024> receive_queue;
     std::mutex client_lock;
     std::thread socket_thread;
-    std::atomic<bool> quit;
+    std::atomic<bool> quit{false};
 
     t_link(std::string identifier, std::string platform, bool local, uint64_t application_id) : port(0), server(port) {
         ip = local ? std::string("127.0.0.1") : get_ip();
@@ -43,6 +43,9 @@ public:
         // Try to bind our server UDP socket
         socket_bound = try_bind();
         if(!socket_bound) throw std::runtime_error("Socket bind failed");
+#ifdef _WIN32
+        if(!server.enable_activity_event()) throw std::runtime_error("Socket event setup failed");
+#endif
 
         // Create identifier for UDP discovery. This should contain all the necessary info to establish a socket connection
         identifier += std::string("\x1F") + platform + std::string("\x1F") + get_hostname() + std::string("\x1F") + ip + std::string("\x1F") + std::to_string(port);
@@ -60,18 +63,21 @@ public:
         parameters.set_send_timeout_ms(1500);
         parameters.set_discovered_peer_ttl_ms(10000);
 
-        socket_thread = std::thread(&t_link::process_sockets, this);
-
         if (!peer.Start(parameters, identifier)) {
             std::cerr << "Failed to start peer!" << std::endl;
             throw std::runtime_error("Peer start failed");
         }
+
+        socket_thread = std::thread(&t_link::process_sockets, this);
     }
 
     ~t_link()
     {
         peer.Stop();
         quit = true;
+#ifdef _WIN32
+        server.wake_worker();
+#endif
         socket_thread.join();
     }
 
@@ -83,9 +89,12 @@ public:
     void process_sockets()
     {
         while(!quit) {
+#ifdef _WIN32
+            if(!server.wait_for_activity() || quit) return;
+#else
             using namespace std::chrono;
-            auto interval = microseconds(200);
-            auto next_time = high_resolution_clock::now() + interval;
+            auto next_time = high_resolution_clock::now() + microseconds(200);
+#endif
 
             std::string message;
             while(server.receive_data(message))
@@ -100,8 +109,9 @@ public:
                     client->send_data(message);
                 }
             }
+#ifndef _WIN32
             std::this_thread::sleep_until(next_time);
-            next_time += interval;
+#endif
         }
     }
 
@@ -251,7 +261,7 @@ public:
 
     void ping(void* object, void(*connection_lost_callback)(void*, int))
     {
-        send_queue.enqueue(std::string("#PING#") + std::to_string(port));
+        send(std::string("#PING#") + std::to_string(port));
 
         auto current_time = get_current_time_ms();
         for(const auto& [port_num, ping] : client_ping)
@@ -285,9 +295,12 @@ public:
     }
 
     // Send data from client to connected server
-    void send(const std::string& data)
+    void send(std::string data)
     {
-        send_queue.enqueue(data);
+        send_queue.enqueue(std::move(data));
+#ifdef _WIN32
+        server.wake_worker();
+#endif
     }
 
     // Update discoverable devices
@@ -337,8 +350,9 @@ public:
             data.hostname[token.length()] = '\0';
         }
 
-        // Extract IP
+        // Extract IP. Unless local, use the sender's address: the advertised IP can be another interface's (e.g. cellular on iOS)
         if (std::getline(iss, token, '\x1F')) {
+            if (token != "127.0.0.1") token = udpdiscovery::IpToString(peer_front->ip_port().ip());
             data.ip = (char*)malloc(token.length() + 1);
             memcpy(data.ip, token.c_str(), token.length());
             data.ip[token.length()] = '\0';
