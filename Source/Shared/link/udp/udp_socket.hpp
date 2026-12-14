@@ -186,12 +186,47 @@ public:
 class udp_server : public _socket_base
 {
     std::string message_buffer;
+#ifdef _WIN32
+    WSAEVENT activity_event = WSA_INVALID_EVENT;
+#endif
 public:
     udp_server(u_short port, const std::string& ip_address = "0.0.0.0") : _socket_base(SocketType::TYPE_DGRAM)
     {
         set_port(port);
         set_address(ip_address);
     }
+
+#ifdef _WIN32
+    ~udp_server()
+    {
+        if (activity_event != WSA_INVALID_EVENT) {
+            WSAEventSelect(m_socket, nullptr, 0);
+            WSACloseEvent(activity_event);
+        }
+    }
+
+    bool enable_activity_event()
+    {
+        activity_event = WSACreateEvent();
+        return activity_event != WSA_INVALID_EVENT &&
+               WSAEventSelect(m_socket, activity_event, FD_READ) == 0;
+    }
+
+    void wake_worker()
+    {
+        WSASetEvent(activity_event);
+    }
+
+    bool wait_for_activity()
+    {
+        if (WSAWaitForMultipleEvents(1, &activity_event, FALSE, WSA_INFINITE, FALSE) != WSA_WAIT_EVENT_0)
+            return false;
+
+        // Reset before draining the queues so a concurrent enqueue wakes the next wait.
+        WSANETWORKEVENTS events;
+        return WSAEnumNetworkEvents(m_socket, activity_event, &events) == 0;
+    }
+#endif
 
     int socket_bind()
     {
