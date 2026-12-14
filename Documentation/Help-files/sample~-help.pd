@@ -112,14 +112,14 @@
 #X text 268 197 <-- click to open;
 #X text 411 223 The [tabplayer~] is specially nicely integrated with [sample~] because it is automatically aware of the sample rate of the loaded file and adjusts accordingly., f 58;
 #X text 411 344 Hence \, all of them can also access single channel arrays specified with a [table] or [array] object!, f 58;
-#X obj 72 237 else/initmess read -resize loop.wav vanilla_\$0;
 #X msg 93 93 show;
 #X text 435 396 The [player~] object from ELSE is kinda like integrating [sample~] and [tabplayer~] altogether., f 33;
 #X obj 658 406 else/player~;
 #X text 134 126 or shift+click below:;
-#X obj 93 149 else/sample~ else_\$0 loop.wav;
-#X connect 16 0 1 0;
-#X connect 17 0 21 0;
+#X obj 93 149 else/sample~ else_\$0 IR.wav;
+#X obj 72 237 else/initmess read -resize IR.wav vanilla_\$0;
+#X connect 16 0 20 0;
+#X connect 21 0 1 0;
 #X restore 429 285 pd related-objects;
 #X text 147 661 -sr <float> - sets sample rate to save to (default Pd's), f 62;
 #X text 129 676 -depth <float> - sets bit-depth to save to (default 16), f 65;
