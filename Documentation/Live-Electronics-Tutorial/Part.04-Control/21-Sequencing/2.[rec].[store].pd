@@ -1,7 +1,7 @@
 #N canvas 397 68 912 422 12;
 #X declare -path else;
 #X obj 332 37 declare -path else;
-#X msg 107 175 record;
+#X msg 107 175 rec;
 #X msg 162 175 stop \, play;
 #X text 33 189 recording;
 #X text 42 175 start =>;

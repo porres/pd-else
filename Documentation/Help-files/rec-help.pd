@@ -110,7 +110,7 @@
 #X obj 244 228 bng 17 250 50 0 empty empty empty 17 7 0 10 #dfdfdf #000000 #000000;
 #X floatatom 244 168 5 0 0 0 - - - 0;
 #X floatatom 199 229 5 0 0 0 - - - 0;
-#X msg 148 142 record;
+#X msg 148 142 rec;
 #X msg 199 142 stop \, play;
 #X text 84 156 recording;
 #X text 93 142 start =>;
