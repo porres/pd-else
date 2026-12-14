@@ -95,6 +95,10 @@ static void eq_db(t_eq *x, t_symbol *s, int ac, t_atom *av){
 }
 
 static void update_coeffs(t_eq *x, double f, double reson, double db){
+    if(f < 0.000001)
+        f = 0.000001;
+    if(f > x->x_nyq - 0.000001)
+        f = x->x_nyq - 0.000001;
     x->x_f = f;
     x->x_reson = reson;
     x->x_db = db;
@@ -107,15 +111,21 @@ static void update_coeffs(t_eq *x, double f, double reson, double db){
     }
     else
         q = reson;
-    double amp = pow(10, x->x_db / 40);
-    double alphaQ = sin(omega) / (2*q);
-    double cos_w = cos(omega);
-    double b0 = alphaQ/amp + 1;
-    x->x_a0 = (1 + alphaQ*amp) / b0;
-    x->x_a1 = -2*cos_w / b0;
-    x->x_a2 = (1 - alphaQ*amp) / b0;
-    x->x_b1 = -x->x_a1;
-    x->x_b2 = (alphaQ/amp - 1) / b0;
+    if(q < 0.000001){
+        x->x_a0 = 1;
+        x->x_a1 = x->x_a2 = x->x_b1 = x->x_b2 = 0;
+    }
+    else{
+        double amp = pow(10, x->x_db / 40);
+        double alphaQ = sin(omega) / (2*q);
+        double cos_w = cos(omega);
+        double b0 = alphaQ/amp + 1;
+        x->x_a0 = (1 + alphaQ*amp) / b0;
+        x->x_a1 = -2*cos_w / b0;
+        x->x_a2 = (1 - alphaQ*amp) / b0;
+        x->x_b1 = -x->x_a1;
+        x->x_b2 = (alphaQ/amp - 1) / b0;
+    }
 }
 
 static t_int *eq_perform(t_int *w){
