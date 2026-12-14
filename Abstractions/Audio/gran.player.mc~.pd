@@ -121,7 +121,7 @@
 #X msg 427 493 set \$1;
 #X obj 304 408 t f f;
 #X msg 304 473 load \$2 \$1;
-#X obj 428 524 else/sfload -t;
+#X obj 428 524 else/sfload;
 #X obj 428 545 t f;
 #X obj 428 571 s \$0-size;
 #X obj 427 464 list store;
