@@ -110,10 +110,9 @@
 #X obj 244 228 bng 17 250 50 0 empty empty empty 17 7 0 10 #dfdfdf #000000 #000000;
 #X floatatom 244 168 5 0 0 0 - - - 0;
 #X floatatom 199 229 5 0 0 0 - - - 0;
-#X msg 148 142 record;
 #X msg 199 142 stop \, play;
-#X text 84 156 recording;
-#X text 93 142 start =>;
+#X text 104 156 recording;
+#X text 113 142 start =>;
 #X text 271 141 <= stop recording and start playing;
 #X text 282 168 <-- message to record;
 #X text 126 217 recorded message -->, f 11;
@@ -130,8 +129,9 @@
 #X text 166 270 rec -;
 #X text 202 270 records in all tracks, f 57;
 #X text 202 298 stops (rec/play) all tracks;
+#X msg 168 142 rec;
 #X connect 40 0 43 0;
 #X connect 40 1 41 0;
 #X connect 42 0 40 1;
 #X connect 44 0 40 0;
-#X connect 45 0 40 0;
+#X connect 63 0 40 0;
