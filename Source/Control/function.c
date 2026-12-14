@@ -401,8 +401,37 @@ static void function_create_dot(t_function *x, t_glist *glist, int dot_x,int dot
 }
 
 static int function_click(t_function *x, t_glist *gl, int xpos, int ypos, int shift, int alt, int dbl, int doit){
-    alt = dbl = 0; // remove warning
+    alt = 0; // remove warning
     if(doit){
+        if(dbl){ // double-click: delete nearest interior dot within threshold
+            float tval, minval = 100000000000000000000.0; // stupidly high number
+            int grabbed = -1;
+            float range = x->x_max - x->x_min;
+            float min = x->x_min;
+            float xp = (float)text_xpix(&x->x_obj, gl), yp = (float)text_ypix(&x->x_obj, gl);
+            float xscale = x->x_width / x->x_dur[x->x_n_states];
+            float yscale = x->x_height;
+            for(int i = 0; i <= x->x_n_states; i++){
+                float dx2 = (xp + (x->x_dur[i] * xscale)) - xpos;
+                float dy2 = (yp + yscale - ((x->x_points[i] - min) / range * yscale)) - ypos;
+                tval = sqrt(dx2*dx2 + dy2*dy2);
+                if(tval <= minval){
+                    minval = tval;
+                    grabbed = i;
+                }
+            }
+            if(minval <= 8 && grabbed > 0 && grabbed < x->x_n_states){
+                for(int i = grabbed; i < x->x_n_states; i++){
+                    x->x_dur[i] = x->x_dur[i+1];
+                    x->x_points[i] = x->x_points[i+1];
+                }
+                x->x_n_states--;
+                x->x_grabbed = -1;
+                function_update(x, gl);
+                function_bang(x);
+            }
+            return(1);
+        }
         if(x->x_n_states + 1 > MAX_SIZE){
             pd_error(x, "[function]: too many lines, maximum is %d", MAX_SIZE);
             return(0);

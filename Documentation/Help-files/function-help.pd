@@ -43,7 +43,7 @@
 #X obj 208 269 else/display 0 100 0 0 0 224 224 224 74 79 81 64 64 64 12 0;
 #X obj 209 127 bng 17 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
 #X text 231 571 - nonzero sets to init mode, f 45;
-#X obj 209 159 else/function 200 100 empty empty 0 1 220 220 220 50 50 50 0 0 0 0 0 500 1 500 0;
+#X obj 209 159 else/function 200 100 empty empty 0 1 220 220 220 50 50 50 0 0 0 0 0 390 1 610 0;
 #X text 161 346 set <list>;
 #X text 231 346 - sets breakpoints function, f 45;
 #X text 125 374 duration <float>;
@@ -287,7 +287,7 @@
 #X text 96 645 -height <float> (default 100) | -width <float> (default 200) | -send <symbol> (default none) | -receive <symbol> (default none) | -bgcolor <f \, f \, f> | -fgcolor <f \, f \, f> | -resize <float> | -min <float> (default 0) | -max <float> (default 1) | -savestate | -noloadbang | -theme | -transparent | -set <list> (default 0 1000 0), f 68;
 #X text 143 487 theme <float>;
 #X text 231 487 - non zero sets to theme mode, f 45;
-#X text 15 162 Right click for properties Click on a dot to move it. If shift is pressed \, it moves with fine tuning. If you click anywhere else than a dot \, a new dot/line is created. You can delete a dot if you click on a dot and press delete/backspace key., f 27;
+#X text 15 162 Right click for properties Click on a dot to move it. If shift is pressed \, it moves with fine tuning. If you click anywhere else than a dot \, a new dot/line is created. You can delete a dot if you click on a dot and press delete/backspace key \, or double click., f 27;
 #X connect 36 0 40 0;
 #X connect 38 0 40 0;
 #X connect 40 0 37 0;
