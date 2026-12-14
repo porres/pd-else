@@ -25,6 +25,7 @@ typedef struct _sfload{
     AVPacket       *x_pkt;
     AVFrame        *x_frm;
     AVFormatContext *x_ic;
+    t_glist        *x_glist;
     unsigned int    x_nchans;
     int             x_ch;
     t_sample       *x_all_out[64];
@@ -676,7 +677,7 @@ void sfload_threaded(t_sfload* x, t_floatarg f){
 }
 
 void sfload_set(t_sfload* x, t_symbol* s){
-    x->x_arr_name = s;
+    x->x_arr_name = canvas_realizedollar(x->x_glist, s);
 }
 
 static void sfload_free(t_sfload *x){
@@ -695,6 +696,7 @@ static void *sfload_new(t_symbol *s, int ac, t_atom *av){
 #ifdef PDINSTANCE
     x->x_pdinstance = pd_this;
 #endif
+    x->x_glist = (t_glist *)canvas_getcurrent();
     x->x_arr_name = NULL;
     x->x_threaded = 0;
     if(ac && atom_getsymbol(av) == gensym("-t")){
