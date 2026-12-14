@@ -66,7 +66,7 @@ if(HAVE_LIBM)
 endif()
 
 # Find ogg dependency
-if(NOT TARGET Ogg::ogg)
+if(NOT APPLE AND NOT TARGET Ogg::ogg)
     find_package(Ogg REQUIRED)
 endif()
 

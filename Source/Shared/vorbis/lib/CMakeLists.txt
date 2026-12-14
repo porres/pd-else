@@ -109,10 +109,14 @@ if (NOT BUILD_FRAMEWORK)
             $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
     )
 
-    target_link_libraries(vorbis
-        PUBLIC Ogg::ogg
-        PRIVATE $<$<BOOL:${HAVE_LIBM}>:m>
-    )
+    if(APPLE)
+        target_link_libraries(vorbis PRIVATE $<$<BOOL:${HAVE_LIBM}>:m>)
+    else()
+        target_link_libraries(vorbis
+            PUBLIC Ogg::ogg
+            PRIVATE $<$<BOOL:${HAVE_LIBM}>:m>
+        )
+    endif()
     target_link_libraries(vorbisenc PUBLIC vorbis)
     target_link_libraries(vorbisfile PUBLIC vorbis)
 
