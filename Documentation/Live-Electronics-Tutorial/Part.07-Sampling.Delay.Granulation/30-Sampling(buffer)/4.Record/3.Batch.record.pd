@@ -1,4 +1,4 @@
-#N canvas 323 38 1043 496 12;
+#N canvas 323 38 1041 514 12;
 #X declare -path else;
 #X obj 844 50 declare -path else;
 #X obj 147 301 bng 19 250 50 0 empty empty empty 17 7 0 10 #dcdcdc #000000 #000000;
@@ -33,6 +33,8 @@
 #X text 643 185 click -->;
 #X text 36 228 record 10 seconds -->, f 11;
 #X obj 714 185 sample~ \$0-batch -ch 2 -size 2000;
+#X obj 812 466 batch.write.mc~;
+#X text 603 428 Note that [batch.rec~] also supports multichannel and for multichannel signals into arrays we have:, f 36;
 #X connect 3 0 7 0;
 #X connect 4 0 3 0;
 #X connect 5 0 4 0;
