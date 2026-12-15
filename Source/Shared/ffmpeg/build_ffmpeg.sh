@@ -3,10 +3,11 @@
 # Variables
 FFMPEG_DIR="ffmpeg-7.0.1"
 OS=$(uname)
+MACOS_TARGET="${MACOSX_DEPLOYMENT_TARGET:-10.9}"
 
 # Define platform-specific configurations
 if [[ "$OS" == "Darwin" ]]; then
-    ffmpeg_config="--enable-securetransport --extra-cflags=-mmacosx-version-min=10.9 --extra-ldflags=-mmacosx-version-min=10.9"
+    ffmpeg_config="--enable-securetransport --extra-cflags=-mmacosx-version-min=$MACOS_TARGET --extra-ldflags=-mmacosx-version-min=$MACOS_TARGET"
     ffmpeg_cc="clang -arch x86_64 -arch arm64"
 elif [[ "$OS" == "Linux" ]]; then
     if [[ "${CC:-}" == *"aarch64"* ]]; then
@@ -45,10 +46,16 @@ make distclean || true
             --enable-network --enable-protocol=http,https \
             --enable-swresample \
             --disable-htmlpages --disable-manpages --disable-podpages \
-#            --enable-swscale \
-#            --enable-libvorbis --enable-libopus
+            --enable-decoder=vorbis,opus --enable-demuxer=ogg \
             $ffmpeg_config
 
+# Vorbis and Opus support is essential, never build without it
+for component in VORBIS_DECODER OPUS_DECODER OGG_DEMUXER; do
+    grep -q "CONFIG_$component 1" config_components.h || { echo "ffmpeg: $component is disabled"; exit 1; }
+done
+
+# SecIdentityCreate is private before macOS 10.12 and only used for client certificates
+[[ "$OS" == "Darwin" ]] && echo "libavformat/tls_securetransport.o: CFLAGS += -Wno-error=unguarded-availability" >> ffbuild/config.mak
 
 if [[ "${CC:-}" == *"aarch64"* ]]; then
     make V=1 CC="$ffmpeg_cc" AR="aarch64-linux-gnu-ar" RANLIB="aarch64-linux-gnu-ranlib" LD="aarch64-linux-gnu-ld"

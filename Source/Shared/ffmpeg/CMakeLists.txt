@@ -19,7 +19,7 @@ file(REMOVE ${FFMPEG_OUT_DIR}/VERSION) # Causes problems, because there is some 
 
 add_custom_command(
     OUTPUT ${FFMPEG_LIBS}
-    COMMAND bash -c "${CMAKE_CURRENT_SOURCE_DIR}/build_ffmpeg.sh ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_C_COMPILER_LAUNCHER}"
+    COMMAND bash -c "MACOSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET} ${CMAKE_CURRENT_SOURCE_DIR}/build_ffmpeg.sh ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_C_COMPILER_LAUNCHER}"
     WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
     COMMENT "Building FFmpeg libraries..."
     VERBATIM
@@ -44,6 +44,10 @@ endif()
 
 target_include_directories(ffmpeg INTERFACE ${FFMPEG_OUT_DIR})
 add_dependencies(ffmpeg ffmpeg_deps)
+
+if(APPLE)
+    target_link_libraries(ffmpeg INTERFACE "-framework CoreFoundation" "-framework Security" "-framework AudioToolbox")
+endif()
 
 if(WIN32)
     target_link_libraries(ffmpeg INTERFACE bcrypt ws2_32 secur32)
