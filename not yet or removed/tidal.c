@@ -29,7 +29,21 @@
  *     `a.b`, `0.5`, `a.`, `.b`, `..` stay words. Each group needs >= 1 step, and one bracket
  *     level cannot mix `.` with `,` nor use `.` inside `<>` (parse errors, as in Strudel).
  *     After `*` or `/`, `2.` is the number 2 (as in Strudel), so `a*2. b` = `a*2 . b`.
- * Deferred: %  {}  patterned arguments  ?  (  ) euclid  (a pattern after `..`)
+ *   - euclid `bd(3,8)` / `bd(3,8,2)`: pulses, steps, optional rotation (Strudel's bjorklund op, i.e.
+ *     euclid / euclidRot of Strudel 1.2.6). The arguments are plain integers (optional `-`, 1 to 9
+ *     digits); a patterned argument (`bd(<3 5>,8)`, `bd([3 5],8)`, `bd(3*2,8)`) or any other word is a
+ *     parse error. Spaces are allowed inside the parentheses; as in Strudel's grammar the comma before
+ *     the rotation is optional (`bd(3,8 2)`) and a trailing comma is allowed (`bd(3,8,)`). A space
+ *     may come before `(` like before `*` (after a step, a `[ ]` / `< >` group, or the argument of
+ *     `*` `/` `..`), but not after `@` `!` `_` or after another `(...)`. Ops apply in the order
+ *     written: `bd(3,8)*2` is (bd(3,8))*2, `bd*2(3,8)` is (bd*2)(3,8), `bd(3,8)!2` repeats the
+ *     euclid step. Each pulse is a hap whose whole is its step, played from the step pattern
+ *     (`[a b](3,5)` can split a pulse into two haps with the same whole).
+ *     Negative pulses invert the rhythm. Pulses > steps spread over ceil(|pulses|/|steps|)
+ *     cycles. Pulses 0 or steps 0 give silence. Negative steps = euclidLegato (every pulse is held
+ *     until the next one). A rotation outside -steps..steps does not rotate (JS slice rules, as
+ *     in Strudel). At most 1024 steps in total (Strudel has no limit).
+ * Deferred: %  {}  patterned arguments  ?  (a pattern after `..`)
  *
  * Messages:  list <mini...> | start | stop | reset | cps <f> | tick <ms>
  *            query <b> <e> [onsets]   (debug: prints haps to the Pd window;
@@ -120,7 +134,7 @@ static void remap(t_haps *out, int from, t_rat src0, t_rat k, t_rat dst0){
 
 // ======================= pattern nodes =======================
 
-enum { PAT_SILENCE, PAT_PURE, PAT_FAST, PAT_SEQ, PAT_STACK, PAT_REPCYC, PAT_RANGE };
+enum { PAT_SILENCE, PAT_PURE, PAT_FAST, PAT_SEQ, PAT_STACK, PAT_REPCYC, PAT_RANGE, PAT_EUCLID };
 
 typedef struct _pat t_pat;
 typedef void (*t_pat_query)(const t_pat *p, t_span q, t_haps *out);
@@ -135,6 +149,7 @@ struct _pat {
         struct { t_pat *kid; t_atom stop; }               range;  // "kid .. stop"
         struct { int n; t_pat **kid; t_rat *s, *w, *rw; } seq;    // start in [0,1), width, raw weight
         struct { int n; t_pat **kid; }                    stack;
+        struct { t_pat *kid; int n; t_rat *b, *e; t_rat period; long long pulses, steps, rot; } euc;
     } u;
 };
 
@@ -145,6 +160,7 @@ static void pat_unref(t_pat *p){
     switch(p->kind){
     case PAT_FAST: case PAT_REPCYC: pat_unref(p->u.fast.kid); break;
     case PAT_RANGE: pat_unref(p->u.range.kid); break;
+    case PAT_EUCLID: pat_unref(p->u.euc.kid); free(p->u.euc.b); free(p->u.euc.e); break;
     case PAT_SEQ:
         for(int i = 0; i < p->u.seq.n; i++) pat_unref(p->u.seq.kid[i]);
         free(p->u.seq.kid); free(p->u.seq.s); free(p->u.seq.w); free(p->u.seq.rw);
@@ -239,6 +255,34 @@ static void range_query(const t_pat *p, t_span q, t_haps *out){
     free(in.v);
 }
 
+// Strudel's euclid = pat.fast(C).struct(steps).slow(C) (keepif.out / appRight): for every pulse (a
+// whole [B+c*C, E+c*C)) the kid is queried over that whole, each hap gets the pulse as its whole
+// and the part is clipped to the pulse and the query. The fast(C) and slow(C) cancel, so the kid
+// keeps its own time and only the pulses are stretched by the period C.
+static void euclid_query(const t_pat *p, t_span q, t_haps *out){
+    t_rat C = p->u.euc.period;
+    int64_t c0 = rat_floor(rat_div(q.b, C)) - 2, c1 = rat_floor(rat_div(q.e, C)) + 1;
+    for(int64_t c = c0; c <= c1 && !g_rat_ovf; c++){
+        t_rat base = rat_mul(rat_int(c), C);
+        for(int i = 0; i < p->u.euc.n && !g_rat_ovf; i++){
+            t_span w = { rat_add(p->u.euc.b[i], base), rat_add(p->u.euc.e[i], base) };
+            t_span sect = { rat_max(w.b, q.b), rat_min(w.e, q.e) };
+            if(rat_cmp(sect.b, sect.e) >= 0) continue;
+            int from = out->n, m = from;
+            p->u.euc.kid->query(p->u.euc.kid, w, out);
+            for(int j = from; j < out->n; j++){
+                t_hap h = out->v[j];
+                h.part.b = rat_max(h.part.b, sect.b);
+                h.part.e = rat_min(h.part.e, sect.e);
+                if(rat_cmp(h.part.b, h.part.e) >= 0) continue;
+                h.whole = w; h.has_whole = 1;
+                out->v[m++] = h;
+            }
+            out->n = m;
+        }
+    }
+}
+
 static void stack_query(const t_pat *p, t_span q, t_haps *out){
     for(int i = 0; i < p->u.stack.n; i++)
         p->u.stack.kid[i]->query(p->u.stack.kid[i], q, out);
@@ -291,6 +335,105 @@ static t_pat *mk_range(t_pat *kid, t_atom stop){
 static t_pat *mk_repcyc(t_pat *kid, t_rat n){          // n > 0
     t_pat *p = pat_alloc(PAT_REPCYC, repcyc_query);
     p->u.fast.kid = kid; p->u.fast.factor = n;
+    return p;
+}
+// ---- euclid: Strudel's bjorklund (euclid.mjs), step by step ----
+#define MAXEUCLID 1024                                       // most steps accepted (Strudel has no limit)
+typedef struct { unsigned char *v; int len; } t_bg;           // a group of bits
+static unsigned char *bg_cat(t_bg a, t_bg b){
+    unsigned char *v = (unsigned char *)malloc(a.len + b.len);
+    memcpy(v, a.v, a.len); memcpy(v + a.len, b.v, b.len);
+    return v;
+}
+// bjorklund(ons, steps): array of `steps` 0/1 (negative ons invert)
+static unsigned char *bjorklund(int64_t ons, int64_t steps){
+    int64_t absOns = ons < 0 ? -ons : ons, offs = steps - absOns;
+    int nx = (int)absOns, ny = (int)offs;
+    t_bg *xs = (t_bg *)malloc(sizeof(t_bg) * (nx + 1)), *ys = (t_bg *)malloc(sizeof(t_bg) * (ny + 1));
+    for(int i = 0; i < nx; i++){ xs[i].v = (unsigned char *)malloc(1); xs[i].v[0] = 1; xs[i].len = 1; }
+    for(int i = 0; i < ny; i++){ ys[i].v = (unsigned char *)malloc(1); ys[i].v[0] = 0; ys[i].len = 1; }
+    while((nx < ny ? nx : ny) > 1){
+        if(nx > ny){                                          // left: zip the first `offs` xs with ys
+            for(int i = 0; i < ny; i++){
+                unsigned char *v = bg_cat(xs[i], ys[i]);
+                int len = xs[i].len + ys[i].len;
+                free(xs[i].v); free(ys[i].v);
+                xs[i].v = v; xs[i].len = len;
+            }
+            t_bg *nys = (t_bg *)malloc(sizeof(t_bg) * (nx - ny + 1));
+            for(int i = ny; i < nx; i++) nys[i - ny] = xs[i];
+            free(ys); ys = nys;
+            int nnx = ny; ny = nx - ny; nx = nnx;
+        }
+        else {                                                // right: zip xs with the first `ons` ys
+            for(int i = 0; i < nx; i++){
+                unsigned char *v = bg_cat(xs[i], ys[i]);
+                int len = xs[i].len + ys[i].len;
+                free(xs[i].v); free(ys[i].v);
+                xs[i].v = v; xs[i].len = len;
+            }
+            t_bg *nys = (t_bg *)malloc(sizeof(t_bg) * (ny - nx + 1));
+            for(int i = nx; i < ny; i++) nys[i - nx] = ys[i];
+            free(ys); ys = nys;
+            ny = ny - nx;
+        }
+    }
+    unsigned char *r = (unsigned char *)malloc(steps > 0 ? steps : 1);
+    int pos = 0;
+    for(int i = 0; i < nx; i++){ memcpy(r + pos, xs[i].v, xs[i].len); pos += xs[i].len; free(xs[i].v); }
+    for(int i = 0; i < ny; i++){ memcpy(r + pos, ys[i].v, ys[i].len); pos += ys[i].len; free(ys[i].v); }
+    free(xs); free(ys);
+    if(ons < 0) for(int i = 0; i < steps; i++) r[i] = 1 - r[i];
+    return r;
+}
+// Strudel's  rotate(arr, m) = arr.slice(m).concat(arr.slice(0, m))  (JS slice rules): out[i] = arr[(q + i) % len]
+static int js_rot_start(int64_t len, int64_t m){
+    int64_t q = m < 0 ? (len + m > 0 ? len + m : 0) : (m < len ? m : len);
+    return (int)q;
+}
+// total steps of euclid(pulses, steps) after spreading over cycles (negative = legato); 0 = silence
+static int64_t euclid_cycles(int64_t pulses, int64_t steps){
+    int64_t ap = pulses < 0 ? -pulses : pulses, as = steps < 0 ? -steps : steps;
+    return (ap + as - 1) / as;
+}
+
+static t_pat *mk_euclid(t_pat *kid, int64_t pulses, int64_t steps, int64_t rot){
+    if(pulses == 0 || steps == 0){ pat_unref(kid); return mk_silence(); }
+    int64_t C = euclid_cycles(pulses, steps), total = C * steps;       // euclid.mjs _euclid
+    int legato = total < 0;
+    int n = (int)(legato ? -total : total);
+    unsigned char *bin = bjorklund(pulses, n);
+    t_rat *B = (t_rat *)malloc(sizeof(t_rat) * (n + 1)), *E = (t_rat *)malloc(sizeof(t_rat) * (n + 1));
+    int k = 0;
+    t_rat Cr = rat_int(C);
+    if(!legato){                                                       // struct(_euclidRot(pulses, total, rot))
+        int q = rot ? js_rot_start(n, -rot) : 0;
+        for(int i = 0; i < n; i++){
+            if(!bin[(q + i) % n]) continue;
+            B[k] = rat_mul(Cr, rat_make(i, n)); E[k] = rat_mul(Cr, rat_make(i + 1, n)); k++;
+        }
+    }
+    else {                                                             // _euclidLegato: gapless timeCat, late
+        int first = -1;
+        for(int i = 0; i < n; i++) if(bin[i]){ first = i; break; }
+        if(first >= 0){
+            t_rat d = rat_make(rot + first, n);
+            t_rat dm = rat_sub(d, rat_int(rat_floor(d)));              // the structure has period 1
+            int *pos = (int *)malloc(sizeof(int) * (n + 1)), np = 0;
+            for(int i = 0; i < n; i++) if(bin[(first + i) % n]) pos[np++] = i;
+            pos[np] = n;
+            for(int j = 0; j < np; j++){
+                B[k] = rat_mul(Cr, rat_add(dm, rat_make(pos[j], n)));
+                E[k] = rat_mul(Cr, rat_add(dm, rat_make(pos[j + 1], n))); k++;
+            }
+            free(pos);
+        }
+    }
+    free(bin);
+    if(!k || g_rat_ovf){ free(B); free(E); pat_unref(kid); return mk_silence(); }   // (ovf: reported by the parser)
+    t_pat *p = pat_alloc(PAT_EUCLID, euclid_query);
+    p->u.euc.kid = kid; p->u.euc.n = k; p->u.euc.b = B; p->u.euc.e = E; p->u.euc.period = Cr;
+    p->u.euc.pulses = pulses; p->u.euc.steps = steps; p->u.euc.rot = rot;
     return p;
 }
 typedef struct { t_pat **v; t_rat *w; int n, cap; int nz; } t_plist;   // nz: some step has a non-zero raw weight   // w: step weights (seq only)
@@ -349,9 +492,10 @@ static t_pat *mk_stack(t_plist *l){
 /* ======================= mini-notation parser ======================= */
 /*   stack := seq (',' seq)*  |  seq ('.' seq)+      (feet: equal-width groups, no ',' mixed in)
  *   seq   := step*
- *   step  := term ( '*' num | '/' num | '..' word ) *   then any of  '!' num? | '@' num | '_'
+ *   step  := term ( '*' num | '/' num | '..' word | '(' int ',' int [','] [int] ')' ) *
+ *            then any of  '!' num? | '@' num | '_'
  *            ('!' '@' '_' may also follow after spaces and apply to the previous step;
- *             so may '*' '/' '..', unless the last thing was '!' '@' or '_')
+ *             so may '*' '/' '..' '(', unless the last thing was '!' '@' '_' or a ')')
  *   term  := word | '[' stack ']' | '<' stack '>'     word '~' or '-' = rest
  *            '<' branch '>' = branch slowed by its total weight; each branch needs >= 1 step
  */
@@ -367,7 +511,8 @@ static int p_fail(t_parse *P, const char *msg){
 static void p_ws(t_parse *P){ while(P->s[P->i] == ' ' || P->s[P->i] == '\t' || P->s[P->i] == '\n') P->i++; }
 static int is_delim(char c){
     return c == 0 || c == ' ' || c == '\t' || c == '\n' || c == '[' || c == ']'
-        || c == '<' || c == '>' || c == ',' || c == '*' || c == '/' || c == '!' || c == '@';
+        || c == '<' || c == '>' || c == ',' || c == '*' || c == '/' || c == '!' || c == '@'
+        || c == '(' || c == ')';
 }
 
 // '.' as a foot separator, tested where a new term would start: a '.' followed by whitespace,
@@ -389,7 +534,7 @@ static int p_num_ex(t_parse *P, t_rat *out, int trail){
     int nd = 0;
     while(P->s[i] >= '0' && P->s[i] <= '9'){ n = n * 10 + (P->s[i] - '0'); i++; nd++; if(nd > 15) return p_fail(P, "number too long"); }
     if(trail && P->s[i] == '.' && nd && !(P->s[i + 1] >= '0' && P->s[i + 1] <= '9')){   // "2." = 2
-        if(!dot_ends(P->s[i + 1]) && !strchr(",*/!@", P->s[i + 1])) return p_fail(P, "invalid number");
+        if(!dot_ends(P->s[i + 1]) && !strchr(",*/!@(", P->s[i + 1])) return p_fail(P, "invalid number");
         i++;
     }
     else if(P->s[i] == '.' && nd && dot_ends(P->s[i + 1])) { /* "2. b": the '.' is a foot separator */ }
@@ -484,10 +629,11 @@ static t_pat *parse_term(t_parse *P){
 //   the replicate op *after* the ops written before it; ops written after the last '!'
 //   apply to the whole repeated step ("a!/3" = (a!)/3, not (a/3)!).
 //   weight = reps + extra; weight 0 counts as 1 (`weight || 1`); reps 0 = silence.
-// an op written after the last '!': a '*' '/' factor (range = 0) or '.. stop' (range = 1)
-typedef struct { int range; t_rat f; t_atom stop; } t_pop;
+// an op written after the last '!': a '*' '/' factor (kind 0), '.. stop' (kind 1) or '(p,s,r)' (kind 2)
+typedef struct { int kind; t_rat f; t_atom stop; long long ep, es, er; } t_pop;
 static t_pat *pop_apply(t_pat *p, const t_pop *o){
-    return o->range ? mk_range(p, o->stop) : mk_fast(p, o->f);
+    if(o->kind == 2) return mk_euclid(p, o->ep, o->es, o->er);
+    return o->kind ? mk_range(p, o->stop) : mk_fast(p, o->f);
 }
 
 typedef struct {
@@ -566,7 +712,7 @@ static int step_stretch(t_parse *P, t_step *st){
     t_rat f = m == '*' ? r : rat_div(rat_int(1), r);
     if(g_rat_ovf) return p_fail(P, "rational overflow");
     if(st->pzero) return 1;
-    if(st->bang) st_post_push(st, (t_pop){0, f, {A_NULL}});
+    if(st->bang) st_post_push(st, (t_pop){0, f, {A_NULL}, 0, 0, 0});
     else st->cur = mk_fast(st->cur, f);
     return 1;
 }
@@ -601,9 +747,70 @@ static int step_range(t_parse *P, t_step *st){
     P->i = j;
     st->wsok = 1;                                            // the step eats the spaces after it
     if(st->pzero) return 1;
-    if(st->bang) st_post_push(st, (t_pop){1, rat_int(0), a});
+    if(st->bang) st_post_push(st, (t_pop){1, rat_int(0), a, 0, 0, 0});
     else st->cur = mk_range(st->cur, a);
     return 1;
+}
+
+// one euclid argument: a plain integer ('-'? digits, at most 9). Anything else (a pattern, a word,
+// a number with a '.' or an exponent, '~') is an error: patterned arguments are not supported.
+static int euclid_arg(t_parse *P, long long *out){
+    p_ws(P);
+    int st = P->i;
+    char c = P->s[st];
+    if(c == '[' || c == '<' || c == '{'){ return p_fail(P, "euclid: patterned arguments are not supported"); }
+    int j = st;
+    while(!is_delim(P->s[j])) j++;
+    if(j == st){
+        if(c == '*' || c == '/' || c == '!' || c == '@') return p_fail(P, "euclid: patterned arguments are not supported");
+        return p_fail(P, "euclid: integer expected");
+    }
+    int k = st;
+    if(P->s[k] == '-') k++;
+    int nd = 0;
+    while(P->s[k] >= '0' && P->s[k] <= '9'){ k++; nd++; }
+    if(k != j || !nd){
+        P->i = st;
+        return p_fail(P, "euclid: arguments must be plain integers (patterned arguments are not supported)");
+    }
+    if(nd > 9){ P->i = st; return p_fail(P, "euclid: number too long"); }
+    *out = strtoll(P->s + st, NULL, 10);
+    P->i = j;
+    return 1;
+}
+
+// '(' at P->i: Strudel's  op_bjorklund = "(" ws p ws comma ws s ws comma? ws r? ws ")"  (plain integers only)
+static int step_euclid(t_parse *P, t_step *st){
+    long long p, s, r = 0;
+    P->i++;                                                  // '('
+    if(!euclid_arg(P, &p)) return 0;
+    p_ws(P);
+    if(P->s[P->i] != ','){
+        if(P->s[P->i] == '*' || P->s[P->i] == '/' || P->s[P->i] == '!' || P->s[P->i] == '@' || P->s[P->i] == '_')
+            return p_fail(P, "euclid: patterned arguments are not supported");
+        return p_fail(P, "euclid: ',' expected");
+    }
+    P->i++;
+    if(!euclid_arg(P, &s)) return 0;
+    p_ws(P);
+    if(P->s[P->i] == ','){ P->i++; p_ws(P); }                // the comma before the rotation is optional
+    if(P->s[P->i] != ')'){
+        if(!euclid_arg(P, &r)) return 0;
+        p_ws(P);
+    }
+    if(P->s[P->i] != ')'){
+        if(P->s[P->i] == '*' || P->s[P->i] == '/' || P->s[P->i] == '!' || P->s[P->i] == '@' || P->s[P->i] == '_')
+            return p_fail(P, "euclid: patterned arguments are not supported");
+        return p_fail(P, "euclid: missing ')'");
+    }
+    if(p && s && euclid_cycles(p, s) * (s < 0 ? -s : s) > MAXEUCLID)
+        return p_fail(P, "euclid: too many steps");
+    P->i++;                                                  // ')'
+    st->wsok = 0;                                            // ')' eats no spaces
+    if(st->pzero) return 1;
+    if(st->bang) st_post_push(st, (t_pop){2, rat_int(0), {A_NULL}, p, s, r});
+    else st->cur = mk_euclid(st->cur, p, s, r);
+    return !g_rat_ovf || p_fail(P, "rational overflow");
 }
 
 // '@', '_' or '!' at P->i, applied to the current step
@@ -641,6 +848,7 @@ static int step_attached(t_parse *P, t_step *st){
         char m = P->s[P->i];
         if(m == '*' || m == '/'){ if(!step_stretch(P, st)) return 0; }
         else if(m == '!' || m == '@'){ if(!step_op(P, st)) return 0; }
+        else if(m == '('){ if(!step_euclid(P, st)) return 0; }
         else if(m == '.' && P->s[P->i + 1] == '.'){
             int r = step_range(P, st);
             if(r < 0) return 0;
@@ -668,6 +876,10 @@ static t_pat *parse_seq(t_parse *P, t_rat *total, int *nz){
         // the argument of '*' '/' and the stop of '..'), but '@' '!' '_' and their numbers do not
         if(st.cur && st.wsok && (c == '*' || c == '/')){
             if(!step_stretch(P, &st)) goto fail;
+            continue;
+        }
+        if(st.cur && st.wsok && c == '('){
+            if(!step_euclid(P, &st) || !step_attached(P, &st)) goto fail;   // ')' eats no spaces: ops stick to it
             continue;
         }
         if(st.cur && st.wsok && c == '.' && P->s[P->i + 1] == '.'){
@@ -904,6 +1116,10 @@ static void pat_dump(const t_pat *p, int depth){
         for(int i = 0; i < p->u.seq.n; i++) pat_dump(p->u.seq.kid[i], depth + 1);
         break;
     }
+    case PAT_EUCLID:
+        post("%*seuclid %lld %lld %lld", ind, "", p->u.euc.pulses, p->u.euc.steps, p->u.euc.rot);
+        pat_dump(p->u.euc.kid, depth + 1);
+        break;
     case PAT_RANGE:
         atom_string((t_atom *)&p->u.range.stop, v, sizeof v);
         post("%*srange .. %s", ind, "", v);
