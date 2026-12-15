@@ -140,7 +140,7 @@
 #X text 201 232 or just "receive";
 #X text 33 19 When in edit mode \, [button] shows its inlet/outlet. The inlet will always be hidden if you have a receive symbol \, same with the outlet if you have a send symbol. You can set a send symbol above to send messages to a matching [receive] object. A receive symbol makes [send] objects communicate to it., f 69;
 #X text 33 87 If you set send/receive names to "empty" then the symbols are cleared and inlet/outlet are shown again (same if you give an actual empty symbol). Note you need to escape dollar signs with backslashes to set send receive names via messages or flags., f 69;
-#X obj 99 269 else/button 100 50 #FFFFFF #808080 0 1 0 0 0 1003-button \$0-button-set;
+#X obj 99 269 else/button 100 50 #FFFFFF #808080 0 1 0 0 0 \$0-button \$0-button-set;
 #X msg 46 163 send \\\$0-button;
 #X msg 99 209 receive \\\$0-button-set;
 #X obj 148 332 r \$0-button;
