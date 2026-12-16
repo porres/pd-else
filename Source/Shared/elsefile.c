@@ -432,7 +432,7 @@ void elsefile_editor_open(t_elsefile *f, char *title, char *owner){
     char buf[256];
     if(owner){
         snprintf(buf, sizeof(buf),
-            "else_editor_open .%lx %dx%d {%s: %s} %d #%06X #%06X #%06X %s %i",
+            "else_editor_open .%lx %dx%d {%s: %s} %d #%06X #%06X #%06X {%s} %i",
             (unsigned long)f,
             600, 340,
             owner, title,
@@ -443,7 +443,7 @@ void elsefile_editor_open(t_elsefile *f, char *title, char *owner){
     }
     else{
         snprintf(buf, sizeof(buf),
-            "else_editor_open .%lx %dx%d {%s} %d #%06X #%06X #%06X %s %i",
+            "else_editor_open .%lx %dx%d {%s} %d #%06X #%06X #%06X {%s} %i",
             (unsigned long)f,
             600, 340,
             (title ? title : "Untitled"),
@@ -464,8 +464,8 @@ static void else_editor_tick(t_elsefile *f){
 
 void else_editor_close(t_elsefile *f, int ask){
     if(ask && f->f_editorfn)
-	// hack: deferring modal dialog creation in order to allow for
-	// a message box redraw to happen -- LATER investigate
+    // hack: deferring modal dialog creation in order to allow for
+    // a message box redraw to happen -- LATER investigate
         clock_delay(f->f_editorclock, 0);
     else{
         char buf[64];
@@ -544,7 +544,7 @@ static void else_editor_addline(t_elsefile *f, t_symbol *s, int ac, t_atom *av){
 static void else_editor_end(t_elsefile *f){
     if(f->f_editorfn){
         (*f->f_editorfn)(f->f_master, 0, binbuf_getnatom(f->f_binbuf), binbuf_getvec(f->f_binbuf));
-	binbuf_clear(f->f_binbuf);
+    binbuf_clear(f->f_binbuf);
     }
 }
 
@@ -680,7 +680,7 @@ static void else_embed_gc(t_pd *x, t_symbol *s, int expected){
     while((garbage = pd_findbyclass(s, *x)))
         pd_unbind(garbage, s), count++;
     if(count != expected)
-	bug("embed_gc (%d garbage bindings)", count);
+    bug("embed_gc (%d garbage bindings)", count);
 }
 
 static void else_embed_restore(t_pd *master){
