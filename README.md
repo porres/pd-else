@@ -6,7 +6,7 @@
 
 ### Version: 1.0-0 RC-15 (release candidate #15) With Live Electronics Tutorial!
 
-### Scheduled Release: Abril 9th 2026
+### Releases: December 20th 2026
 
 Copyright © 2017-2026 Alexandre Torres Porres and others
 
@@ -29,7 +29,7 @@ For copies of the licenses and the terms, please check the 'license' subfolder.
 
 ###   About ELSE
 
-This version of ELSE needs **Pd 0.56-2** or above.
+This version of ELSE needs **Pd 0.57-1** or above.
 
 ELSE is a big library of externals that extends the performance Pure Data (Pd) - Miller S. Puckette's realtime computer music environment (download Pd from: http://msp.ucsd.edu/software.html).
 
