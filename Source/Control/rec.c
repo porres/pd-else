@@ -386,9 +386,14 @@ static void rec_stop(t_rec *x){
     rec_calltracks(x, rec_track_stop, &s_, 0, 0);
 }
 
-static void rec_record(t_rec *x){
+static void rec_rec(t_rec *x){
     rec_calltracks(x, rec_track_clear, &s_, 0, 0);
     rec_calltracks(x, rec_track_record, &s_, 0, 0);
+}
+
+static void rec_record(t_rec *x){
+    pd_error(x, "[rec]: please use 'rec' instead of 'record'");
+    rec_rec(x);
 }
 
 static void rec_mute(t_rec *x, t_symbol *s, int ac, t_atom *av){
@@ -653,7 +658,8 @@ void rec_setup(void){
     class_addanything(rec_track_class, rec_track_anything);
     rec_class = class_new(gensym("rec"), (t_newmethod)rec_new,
         (t_method)rec_free, sizeof(t_rec), 0, A_GIMME, 0);
-    class_addmethod(rec_class, (t_method)rec_record, gensym("rec"), 0);
+    class_addmethod(rec_class, (t_method)rec_rec, gensym("rec"), 0);
+    class_addmethod(rec_class, (t_method)rec_record, gensym("record"), 0);
     class_addmethod(rec_class, (t_method)rec_play, gensym("play"), 0);
     class_addmethod(rec_class, (t_method)rec_stop, gensym("stop"), 0);
     class_addmethod(rec_class, (t_method)rec_mute, gensym("mute"), A_GIMME, 0);
