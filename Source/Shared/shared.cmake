@@ -7,6 +7,21 @@ add_subdirectory(Source/Shared/ffmpeg)
 
 add_library(else_shared SHARED ${SOURCES})
 
+if(UNIX
+   AND NOT APPLE
+   AND NOT EMSCRIPTEN)
+  string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" ELSE_LINUX_PROCESSOR)
+  if(ELSE_LINUX_PROCESSOR MATCHES "^(x86_64|amd64)$")
+    set(ELSE_LINUX_ARCH "amd64")
+  elseif(ELSE_LINUX_PROCESSOR MATCHES "^(aarch64|arm64)$")
+    set(ELSE_LINUX_ARCH "arm64")
+  else()
+    set(ELSE_LINUX_ARCH "${ELSE_LINUX_PROCESSOR}")
+  endif()
+  set_target_properties(else_shared PROPERTIES
+                        OUTPUT_NAME "else_shared-${ELSE_LINUX_ARCH}")
+endif()
+
 target_include_directories(else_shared PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/Source/Shared)
 
