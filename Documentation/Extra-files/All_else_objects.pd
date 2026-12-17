@@ -802,7 +802,7 @@
 #X obj 50 186 else/eqdiv;
 #X obj 50 294 else/frac2dec;
 #X obj 50 363 else/midi2freq;
-#X obj 50 44 else/scales;
+#X obj 50 22 else/scales;
 #X obj 50 250 else/cents2frac;
 #X obj 50 272 else/frac2cents;
 #X obj 50 207 else/scale2cents;
@@ -821,6 +821,7 @@
 #X obj 50 604 else/bpm2hz;
 #X obj 50 529 else/beat2ms;
 #X obj 50 554 else/ms2beat;
+#X obj 50 45 else/scales2;
 #X restore 367 211 pd Tuning/notes/CAC;
 #X connect 41 0 1 0;
 #X connect 42 0 43 0;

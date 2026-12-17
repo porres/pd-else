@@ -46,6 +46,7 @@ Enhancements/fixes/other changes:
 - [sfload] fixed loading files with different sample rates and fixes threaded mode.
 - [op] made it a compiled object, added "!-" and "!/".
 - [op~] allow lists as arguments and added "log", "min", "max", "pow", "*", "-", "+", "/", "!-" and "!/".
+- [scales] fixed a bug and added support for scale names.
 - [compress~] fixed setting size.
 - [flanger~] / [flanger.m~] added new paramneters (delay, width) and more refactoring.
 - [drive~] added 6 new more soft clipping modes.
@@ -153,12 +154,12 @@ M.E.R.D.A:
 
 NEW OBJECTS:
 
-- 84 new objects: [formlet~] (similar to an old [resonant2~] object that was deleted earlier), [formant~], [paf~], [vosim~], [formfm~], [packet~], [batch.write.mc~], [ping.pong.mc~], [tabreader.mc~], [player.mc~], [pvoc.player.mc~], [gran.player.mc~], [bassdrum~], [limit~], [conv.filt~], [moog~], [lop2~], [bp2~], [hip2~], [bp2bank~], [eqbank~], [dcblock~], [svfilter2~], [pvretune~], [gatenorm], [gatenorm~], [tanh], [atan2~], [hz2bpm], [bpm2hz], [sign], [sign~], [keytrack], [keytrack2], [keytrack~], [keytrack2~], [shark~], [fbdelay2~], [streamin~], [streamout~], [gatemin~], [gatemin], [closebang], [intervals], [beat2ms], [ms2beat], [notes.on], [sortnote], [unique], [filter], [reorder], [elapsed], [robin], [listspread], [shift], [fonts], [lsystem], [messcoll], [mutli.hsl], [range.vsl], [incdec], [nlist.insert], [nlist.delete], [nlist.append], [nlist.prepend], [nlist.define], [nlist.depth], [nlist.flat], [nlist.get], [nlist.iter], [nlist.len], [nlist.set], [nlist.sweep], [nlist.dive], [nlist.walk], [dict.define], [dict.add], [dict.delete], [dict.get], [dict.has], [dict.keys], [dict.set] and [dict.size]. Plus [seq.m~].
+- 85 new objects: [formlet~] (similar to an old [resonant2~] object that was deleted earlier), [formant~], [paf~], [vosim~], [formfm~], [packet~], [batch.write.mc~], [ping.pong.mc~], [tabreader.mc~], [player.mc~], [pvoc.player.mc~], [gran.player.mc~], [bassdrum~], [limit~], [conv.filt~], [moog~], [lop2~], [bp2~], [hip2~], [bp2bank~], [eqbank~], [dcblock~], [svfilter2~], [pvretune~], [gatenorm], [gatenorm~], [tanh], [atan2~], [hz2bpm], [bpm2hz], [sign], [sign~], [keytrack], [keytrack2], [keytrack~], [keytrack2~], [shark~], [fbdelay2~], [streamin~], [streamout~], [gatemin~], [gatemin], [closebang], [scales2], [intervals], [beat2ms], [ms2beat], [notes.on], [sortnote], [unique], [filter], [reorder], [elapsed], [robin], [listspread], [shift], [fonts], [lsystem], [messcoll], [mutli.hsl], [range.vsl], [incdec], [nlist.insert], [nlist.delete], [nlist.append], [nlist.prepend], [nlist.define], [nlist.depth], [nlist.flat], [nlist.get], [nlist.iter], [nlist.len], [nlist.set], [nlist.sweep], [nlist.dive], [nlist.walk], [dict.define], [dict.add], [dict.delete], [dict.get], [dict.has], [dict.keys], [dict.set] and [dict.size]. Plus [seq.m~].
 
-Objects count: total of 669 (364 signal objects [286 of which are MC aware] and 305 control objects)! 
+Objects count: total of 670 (364 signal objects [286 of which are MC aware] and 306 control objects)! 
 
 - 394 coded objects (235 signal objects / 157 control objects [including lua])
-- 250 abstractions objects (105 signal objects / 145 control objects)
+- 251 abstractions objects (105 signal objects / 146 control objects)
 - 25 MERDA modular abstractions (24 audio / 1 control)
 
 --------------------------------------
