@@ -7,6 +7,7 @@ static t_class *sr_class;
 
 typedef struct _sr{
     t_object    x_obj;
+    t_clock    *x_clock;
     float       x_sr;
     float       x_new_sr;
     int         x_khz;
@@ -62,8 +63,12 @@ static void sr_loadbang(t_sr *x, t_floatarg action){
 static void sr_dsp(t_sr *x, t_signal **sp){
     if(x->x_new_sr != (float)sp[0]->s_sr){
         x->x_new_sr = (float)sp[0]->s_sr;
-        sr_bang(x);
+        clock_delay(x->x_clock, 0); // output once the DSP chain is built
     }
+}
+
+static void sr_free(t_sr *x){
+    clock_free(x->x_clock);
 }
 
 static void *sr_new(t_symbol *s, int ac, t_atom *av){
@@ -88,6 +93,7 @@ static void *sr_new(t_symbol *s, int ac, t_atom *av){
         else
             goto errstate;
     }
+    x->x_clock = clock_new(x, (t_method)sr_bang);
     outlet_new(&x->x_obj, &s_float);
     return(x);
     errstate:
@@ -96,8 +102,8 @@ static void *sr_new(t_symbol *s, int ac, t_atom *av){
 }
 
 void sr_tilde_setup(void){
-    sr_class = class_new(gensym("sr~"), (t_newmethod)(void*)sr_new, 0,
-        sizeof(t_sr), 0, A_GIMME, 0);
+    sr_class = class_new(gensym("sr~"), (t_newmethod)(void*)sr_new,
+        (t_method)sr_free, sizeof(t_sr), 0, A_GIMME, 0);
     class_addmethod(sr_class, nullfn, gensym("signal"), 0);
     class_addmethod(sr_class, (t_method)sr_dsp, gensym("dsp"), A_CANT, 0);
     class_addmethod(sr_class, (t_method)sr_loadbang, gensym("loadbang"), A_DEFFLOAT, 0);

@@ -8,6 +8,7 @@ static t_class *blocksize_class;
 
 typedef struct _blocksize{
     t_object    x_obj;
+    t_clock    *x_clock;
     float       x_size;
     float       x_sr;
     int         x_mode;
@@ -60,12 +61,16 @@ static void blocksize_loadbang(t_blocksize *x, t_floatarg action){
 static void blocksize_dsp(t_blocksize *x, t_signal **sp){
     if(x->x_size != (float)sp[0]->s_n){
         x->x_size = (float)sp[0]->s_n;
-        blocksize_bang(x);
+        clock_delay(x->x_clock, 0); // output once the DSP chain is built
     }
     if(x->x_mode && x->x_sr != (float)sp[0]->s_sr){
         x->x_sr = (float)sp[0]->s_sr;
-        blocksize_bang(x);
+        clock_delay(x->x_clock, 0);
     }
+}
+
+static void blocksize_free(t_blocksize *x){
+    clock_free(x->x_clock);
 }
 
 static void *blocksize_new(t_symbol *s, int ac, t_atom *av){
@@ -91,6 +96,7 @@ static void *blocksize_new(t_symbol *s, int ac, t_atom *av){
         else
             goto errstate;
     }
+    x->x_clock = clock_new(x, (t_method)blocksize_bang);
     outlet_new(&x->x_obj, &s_float);
     return(x);
 errstate:
@@ -100,7 +106,7 @@ errstate:
 
 void blocksize_tilde_setup(void){
     blocksize_class = class_new(gensym("blocksize~"), (t_newmethod)(void*)blocksize_new,
-        0, sizeof(t_blocksize), 0, A_GIMME, 0);
+        (t_method)blocksize_free, sizeof(t_blocksize), 0, A_GIMME, 0);
     class_addmethod(blocksize_class, nullfn, gensym("signal"), 0);
     class_addmethod(blocksize_class, (t_method)blocksize_dsp, gensym("dsp"), A_CANT, 0);
     class_addmethod(blocksize_class, (t_method)blocksize_loadbang, gensym("loadbang"), A_DEFFLOAT, 0);
