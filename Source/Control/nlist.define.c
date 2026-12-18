@@ -174,7 +174,7 @@ static void nlist_list(t_nlist *x, t_symbol *s, int ac, t_atom *av){
     nlist_dirty(x); // no-op while loading (restore), see nlist_dirty
 }
 
-static void nlist_style(t_nlist *x, t_symbol *s){
+/*static void nlist_style(t_nlist *x, t_symbol *s){
     int mode;
     if(s == gensym("auto"))
         mode = NLIST_STYLE_AUTO;
@@ -192,7 +192,7 @@ static void nlist_style(t_nlist *x, t_symbol *s){
     if(x->x_is_opened)
         nlist_do_update(x);
     nlist_dirty(x);
-}
+}*/
 
 static void nlist_keep(t_nlist *x, t_float f){
     if(x->x_filearg){
@@ -259,12 +259,12 @@ static void *nlist_do_new(t_class *c, int ac, t_atom *av){
         if(av->a_type == A_SYMBOL){
             if(atom_getsymbol(av) == gensym("-k") && arg == 0)
                 x->x_keep = 1;
-            else if(atom_getsymbol(av) == gensym("-a") && arg == 0)
+/*            else if(atom_getsymbol(av) == gensym("-a") && arg == 0)
                 x->x_mode = NLIST_STYLE_AUTO;
             else if(atom_getsymbol(av) == gensym("-b") && arg == 0)
                 x->x_mode = x->x_style = NLIST_STYLE_BRACKETS;
             else if(atom_getsymbol(av) == gensym("-p") && arg == 0)
-                x->x_mode = x->x_style = NLIST_STYLE_PARENS;
+                x->x_mode = x->x_style = NLIST_STYLE_PARENS;*/
             else if(name == NULL && arg == 0){
                 name = atom_getsymbol(av);
                 arg = 1;
@@ -316,7 +316,7 @@ static void nlist_class_setup(t_class *c){
         A_FLOAT, A_FLOAT, A_FLOAT, A_FLOAT, A_FLOAT, 0);
     class_addmethod(c, (t_method)nlist_is_opened, gensym("_is_opened"), A_FLOAT, 0);
     class_addmethod(c, (t_method)nlist_keep, gensym("keep"), A_FLOAT, 0);
-    class_addmethod(c, (t_method)nlist_style, gensym("style"), A_SYMBOL, 0);
+//    class_addmethod(c, (t_method)nlist_style, gensym("style"), A_SYMBOL, 0);
     class_addmethod(c, (t_method)nlist_read, gensym("read"), A_DEFSYM, 0);
     class_addmethod(c, (t_method)nlist_write, gensym("write"), A_DEFSYM, 0);
     elsefile_setup(c, 1);
