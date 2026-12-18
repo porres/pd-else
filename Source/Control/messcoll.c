@@ -484,6 +484,9 @@ static void coll_keephook(t_pd *z, t_binbuf *bb, t_symbol *bindsym){
                 SETSYMBOL(ap, ep->e_symkey);
             else
                 SETFLOAT(ap, ep->e_numkey);
+            ap++;
+            SETSYMBOL(ap, gensym(",")); // address , data (a symbol: a bare comma would split the saved line)
+            cnt = 4;
             binbuf_add(bb, cnt, at);
             for(int i = 0; i < ep->e_size; i++){
                 if(ep->e_data[i].a_type == A_COMMA){
@@ -870,25 +873,43 @@ static void coll_symbol(t_messcoll *x, t_symbol *s){
     }
 }
 
+// the address/data separator: a comma that arrived as a symbol (from a message
+// box, a saved patch or a text file) or as a real comma atom
+static int coll_iscomma(t_atom *a){
+    return(a->a_type == A_COMMA ||
+        (a->a_type == A_SYMBOL && a->a_w.w_symbol == gensym(",")));
+}
+
+// store <address> , <data...>   (the address is a float or a symbol)
 static void coll_store(t_messcoll *x, t_symbol *s, int ac, t_atom *av){
     if(!ac)
         return;
-    if(ac >= 2){
-        // A 'store' arriving while x's canvas is loading is a restore from the
-        // saved patch (the '#C store ...' lines), not an edit: it must not
-        // dirty any canvas, even if the common's keep flag is already set by
-        // another instance that shares it.
-        t_messcollcommon *cc = x->x_common;
-        int restoring = (x->x_canvas && x->x_canvas->gl_loading);
-        int saved = cc->c_increation;
-        if(restoring)
-            cc->c_increation = 1;
-        coll_tokey(x, av, ac-1, av+1, 1, s);
-        cc->c_increation = saved;
-        coll_update(x);
+    // A 'store' arriving while x's canvas is loading is a restore from the
+    // saved patch (the '#C store ...' lines), not an edit: it must not
+    // dirty any canvas, even if the common's keep flag is already set by
+    // another instance that shares it.
+    int restoring = (x->x_canvas && x->x_canvas->gl_loading);
+    t_atom *data = av + 2;
+    int ndata = ac - 2;
+    if(ac < 3 || coll_iscomma(av) || !coll_iscomma(av + 1)){
+        // patches saved before the comma was required have no separator;
+        // keep restoring those (only while loading, never for a live message)
+        if(restoring && ac >= 2 && !coll_iscomma(av) && !coll_iscomma(av + 1)){
+            data = av + 1;
+            ndata = ac - 1;
+        }
+        else{
+            pd_error(x, "[messcoll]: the address must be followed by a comma (<address> , <data>)");
+            return;
+        }
     }
-    else
-        pd_error(x, "[messcoll]: bad arguments for 'store'");
+    t_messcollcommon *cc = x->x_common;
+    int saved = cc->c_increation;
+    if(restoring)
+        cc->c_increation = 1;
+    coll_tokey(x, av, ndata, data, 1, s);
+    cc->c_increation = saved;
+    coll_update(x);
 }
 
 static void coll_import(t_messcoll *x, t_symbol *s, int ac, t_atom *av){
