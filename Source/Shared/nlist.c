@@ -312,7 +312,9 @@ void nlist_editor_show_nodes(t_elsefile *fh, t_nlist_node *node, int depth, int 
 }
 
 void nlist_dirty(t_nlist *x){
-    if(x->x_keep && x->x_canvas)
+    // while the canvas is loading, messages are a restore from the saved patch
+    // ('#C style', '#C list', ...), not an edit: don't mark the patch dirty
+    if(x->x_keep && x->x_canvas && !x->x_canvas->gl_loading)
         canvas_dirty(x->x_canvas, 1);
 }
 

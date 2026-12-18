@@ -125,13 +125,13 @@ static void dict_keephook(t_pd *z, t_binbuf *bb, t_symbol *bindsym){
     obj_saveformat((t_object *)x, bb);
 }
 
-static void dict_editorhook(t_pd *z, t_symbol *s, int ac, t_atom *av){
-    (void)s;
-    t_dict *x = (t_dict *)z;
-    if(!ac)
-        return;
-    char buf[MAXPDSTRING * 16];
-    size_t pos = 0;
+// Joins atoms into one growing, NUL-terminated string (caller frees with free()).
+// 'editor' also keeps commas and semicolons, as typed in the text window.
+static char *dict_atoms_to_text(int ac, t_atom *av, int editor){
+    size_t cap = 1024, pos = 0;
+    char *buf = (char *)malloc(cap);
+    if(!buf)
+        return(NULL);
     buf[0] = 0;
     for(int i = 0; i < ac; i++){
         char tmp[MAXPDSTRING];
@@ -139,27 +139,48 @@ static void dict_editorhook(t_pd *z, t_symbol *s, int ac, t_atom *av){
             snprintf(tmp, sizeof(tmp), "%g", atom_getfloat(av + i));
         else if(av[i].a_type == A_SYMBOL)
             snprintf(tmp, sizeof(tmp), "%s", atom_getsymbol(av + i)->s_name);
-        else if(av[i].a_type == A_COMMA)
+        else if(editor && av[i].a_type == A_COMMA)
             snprintf(tmp, sizeof(tmp), ",");
-        else if(av[i].a_type == A_SEMI)
+        else if(editor && av[i].a_type == A_SEMI)
             snprintf(tmp, sizeof(tmp), ";");
         else
             continue;
         size_t len = strlen(tmp);
-        if(pos + len + 1 >= sizeof(buf))
-            break;
+        if(pos + len + 2 > cap){
+            while(pos + len + 2 > cap)
+                cap *= 2;
+            char *nb = (char *)realloc(buf, cap);
+            if(!nb){
+                free(buf);
+                return(NULL);
+            }
+            buf = nb;
+        }
         memcpy(buf + pos, tmp, len);
         pos += len;
         buf[pos++] = ' ';
         buf[pos] = 0;
     }
+    return(buf);
+}
+
+static void dict_editorhook(t_pd *z, t_symbol *s, int ac, t_atom *av){
+    (void)s;
+    t_dict *x = (t_dict *)z;
+    if(!ac)
+        return;
+    char *buf = dict_atoms_to_text(ac, av, 1);
+    if(!buf)
+        return;
     cJSON *root = cJSON_Parse(buf);
     if(!root){
         const char *err = cJSON_GetErrorPtr();
         post("[dict.define] parse error at: %s", err ? err : "(null)");
         post("[dict.define] input: %s", buf);
+        free(buf);
         return;
     }
+    free(buf);
     if(x->x_root)
         cJSON_Delete(x->x_root);
     x->x_root = root;
@@ -200,32 +221,18 @@ static void dict_list(t_dict *x, t_symbol *s, int ac, t_atom *av){
     (void)s;
     if(!ac)
         return;
-    char buf[MAXPDSTRING * 16];
-    size_t pos = 0;
-    buf[0] = 0;
-    for(int i = 0; i < ac; i++){
-        char tmp[MAXPDSTRING];
-        if(av[i].a_type == A_FLOAT)
-            snprintf(tmp, sizeof(tmp), "%g", atom_getfloat(av + i));
-        else if(av[i].a_type == A_SYMBOL)
-            snprintf(tmp, sizeof(tmp), "%s", atom_getsymbol(av + i)->s_name);
-        else
-            continue;
-        size_t len = strlen(tmp);
-        if(pos + len + 1 >= sizeof(buf))
-            break;
-        memcpy(buf + pos, tmp, len);
-        pos += len;
-        buf[pos++] = ' ';
-        buf[pos] = 0;
-    }
+    char *buf = dict_atoms_to_text(ac, av, 0);
+    if(!buf)
+        return;
     cJSON *root = cJSON_Parse(buf);
     if(!root){
         const char *err = cJSON_GetErrorPtr();
         post("[dict.define] parse error at: %s", err ? err : "(null)");
         post("[dict.define] input: %s", buf);
+        free(buf);
         return;
     }
+    free(buf);
     if(x->x_root)
         cJSON_Delete(x->x_root);
     x->x_root = root;

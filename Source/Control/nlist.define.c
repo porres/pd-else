@@ -171,6 +171,7 @@ static void nlist_list(t_nlist *x, t_symbol *s, int ac, t_atom *av){
     x->x_root = nlist_parse_all(x, ac, av);
     if(x->x_is_opened)
         nlist_do_update(x);
+    nlist_dirty(x); // no-op while loading (restore), see nlist_dirty
 }
 
 static void nlist_style(t_nlist *x, t_symbol *s){

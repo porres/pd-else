@@ -8,7 +8,9 @@
 #include <stdio.h>
 
 void dict_dirty(t_dict *x){
-    if(x->x_keep && x->x_canvas)
+    // while the canvas is loading, messages are a restore from the saved patch
+    // ('#C list ...'), not an edit: don't mark the patch dirty
+    if(x->x_keep && x->x_canvas && !x->x_canvas->gl_loading)
         canvas_dirty(x->x_canvas, 1);
 }
 
