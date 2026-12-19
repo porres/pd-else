@@ -93,7 +93,6 @@ added a sine wave with waveshaping.
 - [sfont~] fixed some crashes when trying to load invalid programs
 - [mix~] added flag and message to set control gain values in dB (signal input is still only linear)
 - [phaser~] added signal inlets to set Q and wet.
-
 - [adsr~] fixed a bug when jumping to the release phase before the sustain phase. 
 - [adsr~]/[asr~]: fixed initialization with flags. Added 'minsustain' / 'maxsustain' for advanced control of sustain time and to allow the object to be triggered as a one shot envelope via impulses. 
 - [adsr~], [decay~], [asr~] and [envgen~]: add 'normalization' method
@@ -158,8 +157,8 @@ NEW OBJECTS:
 
 Objects count: total of 670 (364 signal objects [286 of which are MC aware] and 306 control objects)! 
 
-- 394 coded objects (235 signal objects / 157 control objects [including lua])
-- 251 abstractions objects (105 signal objects / 146 control objects)
+- 395 coded objects (236 signal objects / 159 control objects [including lua])
+- 250 abstractions objects (104 signal objects / 146 control objects)
 - 25 MERDA modular abstractions (24 audio / 1 control)
 
 --------------------------------------
