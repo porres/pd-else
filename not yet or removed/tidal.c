@@ -4,23 +4,29 @@
  * rational time. '*' and '/' wrap the query (time * f) and the haps (time / f).
  *
  * Syntax
- *   - `*` / `/` take a positive rational literal (3, 1.5, 0.25 ... parsed exactly) or, as in Strudel,
- *     a pattern: `a*<2 3>`, `a/[1 2]`, `a*~`, `[a b]*<2 3>`, `a*<2 3>*<1 2>`. The argument is a
- *     step (a word, `~`, `-`), a `[ ]` or a `< >`; a space may come before a `[ ]` / `< >` argument
- *     (`a* <2 3>`). Each value of the argument pattern is the factor for the part of the cycle where
- *     it holds (Strudel's innerJoin): `a*[2 3]` plays a*2 in the first half and a*3 in the second, a
- *     hap is cut where the argument changes (`a/<2>` gives parts 0-1 and 1-2 of the whole 0-2; a
- *     literal `a/2` does not), and its whole stays the whole of `a` at that factor. A factor of 0, a
- *     negative one, Infinity and `~` give silence. A word or NaN is Strudel's "Invalid argument":
- *     a plain one (`a*b`) is a parse error, inside a pattern (`a*<b 2>`) it is an error when the
- *     query reaches it. Strudel then returns no haps for that query window; so does tidal.c
- *     ("window dropped"), except that a step of a sequence of 2+ steps, a branch of `<>` and a
- *     branch of `,` is dropped alone (Strudel's timeCat / stack catch the error). Values are
- *     turned into times like fraction.js does (0.1 = 1/10). Literals keep their old rules (`a* 2`,
- *     `a*-1` are errors).
+ *   - `*` / `/` take a step (a number or a word), a `[ ]` or a `< >` as the factor (Strudel's slice): `a*2`,
+ *     `a*1.5`, `a*<2 3>`, `a/[1 2]`, `a*~`, `[a b]*<2 3>`, `a*<2 3>*<1 2>`. A space may come before a
+ *     `[ ]` / `< >` argument (`a* <2 3>`). Each value of a patterned argument is the factor for the part of
+ *     the cycle where it holds (Strudel's innerJoin): `a*[2 3]` plays a*2 in the first half and a*3 in the
+ *     second, a hap is cut where the argument changes (`a/<2>` gives parts 0-1 and 1-2 of the whole 0-2; a
+ *     plain `a/2` does not). Values are turned into times like fraction.js does (0.1 = 1/10, a word such as
+ *     `1_0` is read as the string 10, `x` throws). A factor of 0 and `~` give silence; a negative factor
+ *     reverses the query span, so `a*-1` is silent and `a*-1/-1` is `a` (only another `*` `/` or a stack
+ *     passes a reversed span on). Infinity, NaN or a word that is no number is Strudel's error: for a plain
+ *     argument (`a*b`, `a*Infinity`) a parse error, inside a pattern (`a*<b 2>`) an error when the query
+ *     reaches it. Strudel then returns no haps for that query window; so does tidal.c ("window dropped"),
+ *     except that a step of a weighted sequence of 2+ steps, a branch of `<>` and a branch of `,` is
+ *     dropped alone (Strudel's timeCat / stack catch the error). A factor that fraction.js reads as 0
+ *     (`a*0_`, `a*1e-30`) throws when the pattern has a hap at the start of the query.
  *     A space may come before `*` / `/` after a step, a `[ ]` or `< >` group, or after another
  *     `*` / `/` / `..` ("bd *2", "[a b] /2", "a *2 *3"), but not after `@` `!` `_` ("a@2 *3" is an
  *     error, as in Strudel).
+ *   - A step is made of letters, digits and `~ - # . ^ _` only (krill's step_char); any other character is a
+ *     parse error, and the operators of the grammar that are not implemented yet (`? : | % { }`) say so.
+ *     A word is a number as JS `Number()` reads it (so `inf`, `nan`, `0x1p3`, `1_0` are words; `Infinity`,
+ *     `1e3`, `.5`, `5.`, `0x10`, `0b11`, `0o7` are numbers). A pattern needs at least one step ( `[]`, `a,`,
+ *     an empty message are parse errors). `^` at the start of a sequence is Strudel's steps marker and is
+ *     ignored. `\r` and U+00A0 are spaces.
  *   - `..` range: "0 .. 3" = 0 1 2 3 (also counting down, "3 .. 0"), squeezed into the step it
  *     follows (Strudel's range op). The stop is a single step (a number; a word, `~`, `-` give no
  *     values; 2.5 counts as 2) or, as in Strudel, a pattern: `0 .. <3 5>`, `[0 1] .. [2 3]`. Inner cycle
@@ -33,8 +39,11 @@
  *   - `,` inside or outside [] is a stack. In Pd it must be typed as "\,"
  *   - `a@3` / `_` elongate a step: @w adds w-1, `_` adds 1 ("a _ b" = "a@2 b"; "a@3 _" = 4).
  *     `!` resets the elongation and the extra length is shared by the copies:
- *     "a!2@2 b" = widths 3:3:2, "a@2!2 b" = thirds. @0 counts as 1.
- *     (these rules were taken from running Strudel 1.1.0, not from mini.mjs alone)
+ *     "a!2@2 b" = widths 3:3:2, "a@2!2 b" = thirds. @0 counts as 1 (and if every step has weight 0 the
+ *     sequence is a plain one). The number after `@` `!` `_` follows krill's grammar (`-?(0|[1-9][0-9]*)(.[0-9]+)?([eE][-+]?[0-9]+)?`,
+ *     optional: `a@` = `a@2`) and the weights are summed as JS doubles, as Strudel does; negative weights and
+ *     repeats work as in Strudel (a step whose span falls outside the cycle is silent).
+ *     (these rules were checked by running Strudel (1.4 sources), not from mini.mjs alone)
  *   - `<a b c>` alternation: one step per cycle. Each comma-separated branch is a
  *     sequence slowed by its total weight ("<a@3 b>" = a for 3 cycles, then b), the
  *     branches are stacked ("<a b, c d e>"). It is a term like `[ ]`: it takes
@@ -63,8 +72,7 @@
  *     euclid. `~` or `-` in any slot (also the rotation) gives silence. A rotation outside -steps..steps
  *     does not rotate (JS slice rules, as in Strudel); a fractional one truncates toward zero, but on the
  *     legato path it shifts exactly (a rational). A word, NaN or Infinity as rotation does not rotate on
- *     the normal path; on the legato path a word / NaN is an error and Infinity gives silence (Strudel 1.1.0:
- *     its fraction.js turns Infinity into a NaN fraction; the 1.2.6 sources with fraction.js 5 throw instead).
+ *     the normal path; on the legato path (negative steps) they are errors, as Fraction() throws.
  *     A word, NaN, Infinity, or a number that makes Array(n) fail in bjorklund (fractional pulses, or steps that
  *     give a fractional total: `bd(3,7.5)`, but not `bd(15,7.5)` = 15 steps over 2 cycles) is Strudel's
  *     "Invalid array length": a parse error if all arguments are plain steps, an error when the query reaches it
@@ -76,8 +84,8 @@
  *     pulses hap and the parts are intersected, so a hap is cut where an argument's haps end (`bd/4(3,-8,<1 1>)`
  *     splits a whole 7/8-9/8 at 1; the plain form does not). The sign of steps can change per hap
  *     (`bd(3,<8 -8>)`: normal and legato).
- *     Like before, the kid is only queried on the pulses (Strudel's struct also queries it on the empty steps,
- *     which matters only if the kid throws: `bd*[2 x](1,8)`).
+ *     As in Strudel's struct, the kid is also queried on the empty steps (its haps are dropped), so a kid that
+ *     throws throws there too: `bd*[2 x](1,8)` is an error although the pulse is in the first half.
  * Deferred: %  {}  ?  :  |
  *
  * Messages:  list <mini...> | start | stop | reset | cps <f> | tick <ms>
@@ -220,10 +228,10 @@ struct _pat {
     union {
         struct { t_atom value; double dval; }             pure;
         struct { t_pat *kid; t_rat factor; }              fast;   // factor > 0
-        struct { t_pat *kid; t_atom stop; t_pat *arg; }   range;  // "kid .. stop"; arg != NULL: the stop is a pattern (stop unused)
+        struct { t_pat *kid; t_atom stop; double stopd; t_pat *arg; }   range;  // "kid .. stop"; arg != NULL: the stop is a pattern (stop unused)
         struct { int n; t_pat **kid; t_rat *s, *w, *rw; int guard; } seq;    // start in [0,1), width, raw weight; guard: see seq_query
         struct { int n; t_pat **kid; }                    stack;
-        struct { t_pat *kid; int n; t_rat *b, *e; t_rat period; long long pulses, steps, rot; } euc;
+        struct { t_pat *kid; int n; t_rat *b, *e; t_rat period; long long pulses, steps, rot; unsigned char *on; } euc;
         struct { t_pat *arg, *kid; int mode; }            inner;  // patterned argument: innerJoin(arg.fmap(v -> f(v, kid)))
         struct { t_pat *kid; t_pat *arg[3]; }             eup;    // euclid with patterned arguments (arg[2] NULL: no rotation)
     } u;
@@ -238,7 +246,7 @@ static void pat_unref(t_pat *p){
     case PAT_RANGE: pat_unref(p->u.range.kid); pat_unref(p->u.range.arg); break;
     case PAT_INNER: pat_unref(p->u.inner.arg); pat_unref(p->u.inner.kid); break;
     case PAT_EUCLIDP: pat_unref(p->u.eup.kid); for(int i = 0; i < 3; i++) pat_unref(p->u.eup.arg[i]); break;
-    case PAT_EUCLID: pat_unref(p->u.euc.kid); free(p->u.euc.b); free(p->u.euc.e); break;
+    case PAT_EUCLID: pat_unref(p->u.euc.kid); free(p->u.euc.b); free(p->u.euc.e); free(p->u.euc.on); break;
     case PAT_SEQ:
         for(int i = 0; i < p->u.seq.n; i++) pat_unref(p->u.seq.kid[i]);
         free(p->u.seq.kid); free(p->u.seq.s); free(p->u.seq.w); free(p->u.seq.rw);
@@ -259,6 +267,7 @@ static void silence_query(const t_pat *p, t_span q, t_haps *out){
 }
 
 static void pure_query(const t_pat *p, t_span q, t_haps *out){
+    if(rat_cmp(q.b, q.e) > 0) return;                        // a reversed span (negative factor): nothing, as spanCycles gives none
     for(t_rat b = q.b; rat_cmp(b, q.e) < 0 && !g_rat_ovf; ){
         int64_t c = rat_floor(b);
         t_rat e = rat_min(q.e, rat_int(c + 1));
@@ -274,7 +283,16 @@ static void pure_query(const t_pat *p, t_span q, t_haps *out){
 static void fast_query(const t_pat *p, t_span q, t_haps *out){
     t_rat f = p->u.fast.factor, z = rat_int(0);
     int from = out->n;
-    t_span iq = { rat_mul(q.b, f), rat_mul(q.e, f) };        /* query time * f */
+    if(f.n == 0){                                            // Fraction factor 0 (not the number 0): the query is squeezed to the
+        t_haps ph = {0};                                     // instant 0 and the hap times are divided by 0: a throw if a hap is there
+        t_span zq = { rat_int(0), rat_make(1, 1 << 20) };
+        p->u.fast.kid->query(p->u.fast.kid, zq, &ph);
+        if(ph.n) qerr("Division by Zero");
+        free(ph.v);
+        return;
+    }
+    t_span iq = { rat_mul(q.b, f), rat_mul(q.e, f) };        /* query time * f (reversed if f < 0: only another fast can flip it back) */
+    if(rat_cmp(iq.b, iq.e) > 0 && p->u.fast.kid->kind != PAT_FAST && p->u.fast.kid->kind != PAT_STACK) return;
     p->u.fast.kid->query(p->u.fast.kid, iq, out);
     remap(out, from, z, rat_div(rat_int(1), f), z);           /* hap time / f   */
 }
@@ -282,6 +300,7 @@ static void fast_query(const t_pat *p, t_span q, t_haps *out){
 // Strudel's repeatCycles(n): cycle c plays the kid's cycle floor(c/n), n > 0 rational.
 // ('!' is repeatCycles(n) followed by fast(n))
 static void repcyc_query(const t_pat *p, t_span q, t_haps *out){
+    if(rat_cmp(q.b, q.e) > 0) return;                        // a reversed span (negative factor): nothing, as spanCycles gives none
     t_rat n = p->u.fast.factor;
     for(t_rat b = q.b; rat_cmp(b, q.e) < 0 && !g_rat_ovf; ){
         t_rat cc = rat_int(rat_floor(b)), e = rat_min(q.e, rat_add(cc, rat_int(1)));
@@ -299,22 +318,25 @@ static void repcyc_query(const t_pat *p, t_span q, t_haps *out){
 // Each hap of the kid (value a, whole W) is replaced by the values a, a+1 .. b (or a, a-1 .. b)
 // squeezed into W as equal steps. Non-numbers give no values (Strudel: length NaN -> fastcat() = silence).
 #define MAXRANGE 1024                                        // longest range accepted (Strudel has no limit)
-static int range_len(double a, double b){                    // Array.from({length: |b-a| + 1}): -1 = too long
-    double d = fabs(b - a) + 1;
+static int range_len(double a, double b){                    // Array.from({length: |b-a| + 1}): -1 = beyond our cap,
+    double d = fabs(b - a) + 1;                              // -2 = Array.from throws RangeError (Infinity, or > 2^32-1)
     if(d != d) return 0;                                     // NaN
+    if(d >= 4294967296.0) return -2;
     if(d > MAXRANGE) return -1;
     return (int)d;                                           // ToLength truncates: "0 .. 2.5" = 0 1 2
 }
 static void range_query(const t_pat *p, t_span q, t_haps *out){
+    if(rat_cmp(q.b, q.e) > 0) return;                        // a reversed span (negative factor): nothing, as spanCycles gives none
     t_haps in = {0};
     p->u.range.kid->query(p->u.range.kid, q, &in);
     if(p->u.range.stop.a_type == A_FLOAT){
-        double b = p->u.range.stop.a_w.w_float;
+        double b = p->u.range.stopd;
         for(int k = 0; k < in.n && !g_rat_ovf; k++){
             t_hap *h = &in.v[k];
             if(!h->has_whole || h->value.a_type != A_FLOAT) continue;
-            double a = h->value.a_w.w_float;
+            double a = h->dv;
             int n = range_len(a, b);
+            if(n == -2){ qerr("Invalid array length"); break; }
             if(n < 0){ g_rat_ovf = 1; break; }
             t_rat wb = h->whole.b, w = rat_sub(h->whole.e, h->whole.b);
             for(int i = 0; i < n && !g_rat_ovf; i++){
@@ -325,8 +347,8 @@ static void range_query(const t_pat *p, t_span q, t_haps *out){
                 o.part.b = rat_max(o.whole.b, h->part.b);
                 o.part.e = rat_min(o.whole.e, h->part.e);
                 if(rat_cmp(o.part.b, o.part.e) >= 0) continue;
-                SETFLOAT(&o.value, (t_float)(a < b ? a + i : a - i));
-                o.dv = (double)o.value.a_w.w_float;
+                o.dv = a < b ? a + i : a - i;
+                SETFLOAT(&o.value, (t_float)o.dv);
                 haps_push(out, o);
             }
         }
@@ -344,6 +366,7 @@ static void range_query(const t_pat *p, t_span q, t_haps *out){
 // and part to P. A start or stop that is not a number makes the array length NaN: no values (not an error).
 // Too long a range is reported like the literal one (g_rat_ovf, at query time); Strudel would throw RangeError.
 static void range_arg_query(const t_pat *p, t_span q, t_haps *out){
+    if(rat_cmp(q.b, q.e) > 0) return;                        // a reversed span (negative factor): nothing, as spanCycles gives none
     t_haps in = {0};
     p->u.range.kid->query(p->u.range.kid, q, &in);
     for(int k = 0; k < in.n && !g_rat_ovf && !g_qerr; k++){
@@ -363,6 +386,7 @@ static void range_arg_query(const t_pat *p, t_span q, t_haps *out){
             if(!B->has_whole) continue;
             double b = B->value.a_type == A_FLOAT ? B->dv : NAN;
             int n = range_len(a, b);
+            if(n == -2){ qerr("Invalid array length"); break; }
             if(n < 0){ g_rat_ovf = 1; break; }
             if(n == 0) continue;                             // fastcat() = silence
             // the steps of fastcat in cycle s that meet B's part: step i is [s + i/n, s + (i+1)/n)
@@ -396,8 +420,10 @@ static void range_arg_query(const t_pat *p, t_span q, t_haps *out){
 // Strudel's euclid = pat.fast(C).struct(steps).slow(C) (keepif.out / appRight): for every pulse (a
 // whole [B+c*C, E+c*C)) the kid is queried over that whole, each hap gets the pulse as its whole
 // and the part is clipped to the pulse and the query. The fast(C) and slow(C) cancel, so the kid
-// keeps its own time and only the pulses are stretched by the period C.
+// keeps its own time and only the pulses are stretched by the period C. Like Strudel's struct (appRight), the kid is
+// also queried over the empty steps and the result dropped: only a kid that throws shows it.
 static void euclid_query(const t_pat *p, t_span q, t_haps *out){
+    if(rat_cmp(q.b, q.e) > 0) return;                        // a reversed span (negative factor): nothing, as spanCycles gives none
     t_rat C = p->u.euc.period;
     int64_t c0 = rat_floor(rat_div(q.b, C)) - 2, c1 = rat_floor(rat_div(q.e, C)) + 1;
     for(int64_t c = c0; c <= c1 && !g_rat_ovf; c++){
@@ -408,6 +434,7 @@ static void euclid_query(const t_pat *p, t_span q, t_haps *out){
             if(rat_cmp(sect.b, sect.e) >= 0) continue;
             int from = out->n, m = from;
             p->u.euc.kid->query(p->u.euc.kid, w, out);
+            if(p->u.euc.on && !p->u.euc.on[i]){ out->n = from; continue; }
             for(int j = from; j < out->n; j++){
                 t_hap h = out->v[j];
                 h.part.b = rat_max(h.part.b, sect.b);
@@ -437,6 +464,7 @@ static void stack_query(const t_pat *p, t_span q, t_haps *out){
 // compressed steps, and a stack drops a step whose query throws (g_qerr); the feet of "a b . c d" are a plain
 // fastcat, which lets the throw reach the root.
 static void seq_query(const t_pat *p, t_span q, t_haps *out){
+    if(rat_cmp(q.b, q.e) > 0) return;                        // a reversed span (negative factor): nothing, as spanCycles gives none
     int base = out->n, nseg = 0, capseg = 0, failed = 0;
     int (*seg)[3] = NULL;                                    // guard: {from, to, step} of every step query
     char *fail = p->u.seq.guard ? (char *)calloc(p->u.seq.n, 1) : NULL;
@@ -488,14 +516,14 @@ static t_pat *mk_pure_d(t_atom a, double d){
     return p;
 }
 static t_pat *mk_pure(t_atom a){ return mk_pure_d(a, a.a_type == A_FLOAT ? (double)a.a_w.w_float : 0); }
-static t_pat *mk_fast(t_pat *kid, t_rat f){          // f > 0
+static t_pat *mk_fast(t_pat *kid, t_rat f){          // f != 0 (or 0: the probe node), a negative f reverses the span
     t_pat *p = pat_alloc(PAT_FAST, fast_query);
     p->u.fast.kid = kid; p->u.fast.factor = f;
     return p;
 }
-static t_pat *mk_range(t_pat *kid, t_atom stop){
+static t_pat *mk_range(t_pat *kid, t_atom stop, double stopd){
     t_pat *p = pat_alloc(PAT_RANGE, range_query);
-    p->u.range.kid = kid; p->u.range.stop = stop;
+    p->u.range.kid = kid; p->u.range.stop = stop; p->u.range.stopd = stopd;
     return p;
 }
 static t_pat *mk_range_arg(t_pat *kid, t_pat *arg){       // steals kid and arg
@@ -513,13 +541,37 @@ static t_pat *mk_repcyc(t_pat *kid, t_rat n){          // n > 0
 // is queried over the query, the inner pattern f(v, kid) over the PART of each argument hap, and a result
 // hap keeps the inner whole and part. So parts are split wherever the argument's haps are (e.g. at cycle
 // edges for <>), unlike the fast path for a pure argument (PAT_FAST etc.), which does not split.
+// JS  Fraction(string)  (fraction.js) for a word: underscores are dropped, then  -? digits [. digits] | -? . digits ,
+// and "-" alone is 0. Anything else throws (returns 0). Exact decimal, as fraction.js reads strings.
+static int frac_from_string(const char *w, t_rat *out){
+    char b[96]; int n = 0;
+    for(const char *p = w; *p; p++){ if(*p == '_') continue; if(n >= 90) return 0; b[n++] = *p; }
+    b[n] = 0;
+    const char *p = b; int neg = 0;
+    if(*p == '-'){ neg = 1; p++; if(!*p){ *out = rat_int(0); return 1; } }
+    __int128 num = 0, den = 1; int nd = 0, nf = 0;
+    while(*p >= '0' && *p <= '9'){ num = num * 10 + (*p - '0'); p++; nd++; if(nd > 24) return 0; }
+    if(*p == '.'){
+        p++;
+        while(*p >= '0' && *p <= '9'){ num = num * 10 + (*p - '0'); den *= 10; p++; nd++; nf++; if(nd > 24) return 0; }
+    }
+    if(*p || !nd) return 0;
+    if(num > (__int128)9e18 || den > (__int128)9e18){ g_rat_ovf = 1; return 0; }
+    *out = rat_make(neg ? -num : num, den);
+    return 1;
+}
 enum { INNER_FAST, INNER_SLOW };
 // the inner pattern for one argument hap, as a shallow node in *tmp; 0 = silence
 static int inner_derive(const t_pat *p, const t_hap *a, t_pat *tmp){
     t_rat r, f;
-    if(a->value.a_type != A_FLOAT || a->dv != a->dv){ qerr("Invalid argument"); return 0; }   // Fraction('word' / NaN) throws
-    if(a->dv == 0) return 0;                                 // fast(0) / slow(0) = silence
-    if(!rat_from_double(a->dv, &r)) return 0;
+    if(a->value.a_type == A_SYMBOL){                         // a word: Fraction(string) may still read it ("1_0")
+        if(!frac_from_string(a->value.a_w.w_symbol->s_name, &r)){ if(!g_rat_ovf) qerr("Invalid argument"); return 0; }
+    }
+    else {
+        if(a->value.a_type != A_FLOAT || a->dv != a->dv || a->dv - a->dv != 0){ qerr("Invalid argument"); return 0; }   // NaN / Infinity throw
+        if(a->dv == 0) return 0;                             // fast(0) / slow(0) = silence
+        if(!rat_from_double(a->dv, &r)) return 0;
+    }
     if(r.n == 0){                                            // Fraction(1e-9) = 0
         if(p->u.inner.mode == INNER_SLOW){ qerr("Division by Zero"); return 0; }
         // fast: the query is squeezed to the instant 0 and the hap times are divided by 0: Strudel throws
@@ -532,13 +584,14 @@ static int inner_derive(const t_pat *p, const t_hap *a, t_pat *tmp){
         return 0;
     }
     f = p->u.inner.mode == INNER_SLOW ? rat_div(rat_int(1), r) : r;
-    if(g_rat_ovf || f.n < 0) return 0;                       // a negative factor queries an empty span
+    if(g_rat_ovf) return 0;
     memset(tmp, 0, sizeof *tmp);
     tmp->kind = PAT_FAST; tmp->rc = 1; tmp->query = fast_query;
     tmp->u.fast.kid = p->u.inner.kid; tmp->u.fast.factor = f;
     return 1;
 }
 static void inner_query(const t_pat *p, t_span q, t_haps *out){
+    if(rat_cmp(q.b, q.e) > 0) return;                        // a reversed span (negative factor): nothing, as spanCycles gives none
     t_haps ob = {0};
     p->u.inner.arg->query(p->u.inner.arg, q, &ob);
     for(int k = 0; k < ob.n && !g_rat_ovf; k++){
@@ -608,7 +661,7 @@ static int js_rot_start(int64_t len, int64_t m){
 }
 // ---- euclid parameters: Strudel's _euclid(pulses, steps, rotation, pat) (euclid.mjs), in JS number semantics ----
 // An argument is a JS value: a number (num = 1, d) or a word (num = 0; every arithmetic on it is NaN).
-typedef struct { int num; double d; } t_jsv;
+typedef struct { int num; double d; const char *w; } t_jsv;   // w: the word (num = 0)
 enum { EU_OK, EU_SILENCE, EU_THROW, EU_OVF };
 typedef struct {
     int st;                                                  // EU_*
@@ -616,6 +669,7 @@ typedef struct {
     int n, legato;                                           // steps per structure (C * |steps|), steps < 0
     double rot;                                              // finite: the rotation (0 = none)
     long long dp, ds, dr;                                    // for dump only
+    int rotrat; t_rat rr;                                    // legato: a word rotation read by Fraction(word + firstOnset)
 } t_eup;
 static int jsv_len_ok(double x){                             // Array(x) does not throw
     return x == x && x >= 0 && x <= 4294967295.0 && x == floor(x);
@@ -629,11 +683,20 @@ static void euclid_derive(t_jsv p, t_jsv s, t_jsv r, t_eup *e){
     double tot = legato ? -total : total, ons = fabs(pd), offs = tot - ons;
     if(!jsv_len_ok(ons) || !jsv_len_ok(offs)){ e->st = EU_THROW; return; }        // bjorklund: Array(n) RangeError
     if(legato){                                              // late(Fraction(rotation + firstOnset).div(steps))
-        if(!r.num || r.d != r.d){ e->st = EU_THROW; return; }                      // word / NaN: Fraction throws
-        if(r.d - r.d != 0){ e->st = EU_SILENCE; return; }                          // Infinity: silence (1.1.0; 1.2.6 sources throw)
+        if((!r.num && !r.w) || (r.num && r.d - r.d != 0)){ e->st = EU_THROW; return; }   // NaN, Infinity: Fraction throws
     }
     if(tot > MAXEUCLID){ e->st = EU_OVF; return; }
     e->C = (int64_t)cycles; e->n = (int)tot; e->legato = legato; e->pulses = (int64_t)pd;
+    if(legato && !r.num && r.w){                             // Fraction("1_" + firstOnset): the string may still be a number
+        unsigned char *bin = bjorklund(e->pulses, e->n);
+        int first = -1;
+        for(int i = 0; i < e->n; i++) if(bin[i]){ first = i; break; }
+        free(bin);
+        char buf[160];
+        snprintf(buf, sizeof buf, "%s%d", r.w, first);
+        if(!frac_from_string(buf, &e->rr)){ e->st = EU_THROW; return; }
+        e->rotrat = 1;
+    }
     if(r.num && r.d == r.d && r.d - r.d == 0) e->rot = r.d;  // normal path: a word, NaN, Infinity do not rotate
     e->dp = (long long)pd; e->ds = (long long)sd; e->dr = (long long)e->rot;
     e->st = EU_OK;
@@ -653,11 +716,12 @@ static t_pat *mk_euclid_e(t_pat *kid, const t_eup *e){       // steals kid
     unsigned char *bin = bjorklund(e->pulses, n);
     t_rat *B = (t_rat *)malloc(sizeof(t_rat) * (n + 1)), *E = (t_rat *)malloc(sizeof(t_rat) * (n + 1));
     int k = 0;
+    unsigned char *on = (unsigned char *)calloc(n + 1, 1);
     t_rat Cr = rat_int(C);
     if(!legato){                                                       // struct(_euclidRot(pulses, total, rot))
         int q = e->rot != 0 ? js_rot_start_d(n, e->rot) : 0;
         for(int i = 0; i < n; i++){
-            if(!bin[(q + i) % n]) continue;
+            on[k] = bin[(q + i) % n];
             B[k] = rat_mul(Cr, rat_make(i, n)); E[k] = rat_mul(Cr, rat_make(i + 1, n)); k++;
         }
     }
@@ -666,13 +730,15 @@ static t_pat *mk_euclid_e(t_pat *kid, const t_eup *e){       // steals kid
         for(int i = 0; i < n; i++) if(bin[i]){ first = i; break; }
         if(first >= 0){
             t_rat rr = rat_int(0);
-            if(!rat_from_double(e->rot + (double)first, &rr)) rr = rat_int(0);     // (ovf: reported by the caller)
+            if(e->rotrat) rr = e->rr;
+            else if(!rat_from_double(e->rot + (double)first, &rr)) rr = rat_int(0);     // (ovf: reported by the caller)
             t_rat d = rat_div(rr, rat_int(n));
             t_rat dm = rat_sub(d, rat_int(rat_floor(d)));              // the structure has period 1
             int *pos = (int *)malloc(sizeof(int) * (n + 1)), np = 0;
             for(int i = 0; i < n; i++) if(bin[(first + i) % n]) pos[np++] = i;
             pos[np] = n;
             for(int j = 0; j < np; j++){
+                on[k] = 1;
                 B[k] = rat_mul(Cr, rat_add(dm, rat_make(pos[j], n)));
                 E[k] = rat_mul(Cr, rat_add(dm, rat_make(pos[j + 1], n))); k++;
             }
@@ -680,10 +746,10 @@ static t_pat *mk_euclid_e(t_pat *kid, const t_eup *e){       // steals kid
         }
     }
     free(bin);
-    if(!k || g_rat_ovf){ free(B); free(E); pat_unref(kid); return mk_silence(); }   // (ovf: reported by the parser / the query)
+    if(!k || g_rat_ovf){ free(B); free(E); free(on); pat_unref(kid); return mk_silence(); }
     t_pat *p = pat_alloc(PAT_EUCLID, euclid_query);
     p->u.euc.kid = kid; p->u.euc.n = k; p->u.euc.b = B; p->u.euc.e = E; p->u.euc.period = Cr;
-    p->u.euc.pulses = e->dp; p->u.euc.steps = e->ds; p->u.euc.rot = e->dr;
+    p->u.euc.on = on; p->u.euc.pulses = e->dp; p->u.euc.steps = e->ds; p->u.euc.rot = e->dr;
     return p;
 }
 
@@ -694,12 +760,13 @@ static t_pat *mk_euclid_e(t_pat *kid, const t_eup *e){       // steals kid
 // combination whose part is not empty (a throw there is a query error); innerJoin queries the euclid pattern
 // over that part, so haps are cut where the arguments' haps are. arg[2] NULL = euclid (no rotation).
 typedef struct { t_span part; t_span whole; t_jsv v[3]; } t_etri;
-static t_jsv jsv_of(const t_hap *h){ t_jsv v; v.num = h->value.a_type == A_FLOAT; v.d = v.num ? h->dv : 0; return v; }
+static t_jsv jsv_of(const t_hap *h){ t_jsv v; v.num = h->value.a_type == A_FLOAT; v.d = v.num ? h->dv : 0; v.w = v.num ? NULL : h->value.a_w.w_symbol->s_name; return v; }
 static int span_isect(t_span a, t_span b, t_span *o){
     o->b = rat_max(a.b, b.b); o->e = rat_min(a.e, b.e);
     return rat_cmp(o->b, o->e) < 0;
 }
 static void euclidp_query(const t_pat *p, t_span q, t_haps *out){
+    if(rat_cmp(q.b, q.e) > 0) return;                        // a reversed span (negative factor): nothing, as spanCycles gives none
     t_etri *tr = NULL; int nt = 0, ct = 0;
     t_haps h0 = {0};
     p->u.eup.arg[0]->query(p->u.eup.arg[0], q, &h0);
@@ -716,7 +783,7 @@ static void euclidp_query(const t_pat *p, t_span q, t_haps *out){
             if(!p->u.eup.arg[2]){
                 if(nt == ct){ ct = ct ? ct * 2 : 16; tr = (t_etri *)realloc(tr, sizeof(t_etri) * ct); }
                 tr[nt].part = s1; tr[nt].whole = W;
-                tr[nt].v[0] = jsv_of(a); tr[nt].v[1] = jsv_of(&h1.v[j]); tr[nt].v[2] = (t_jsv){1, 0};
+                tr[nt].v[0] = jsv_of(a); tr[nt].v[1] = jsv_of(&h1.v[j]); tr[nt].v[2] = (t_jsv){1, 0, NULL};
                 nt++;
                 continue;
             }
@@ -752,7 +819,7 @@ static t_pat *mk_euclid_pat(t_pat *kid, t_pat *a0, t_pat *a1, t_pat *a2){      /
     p->u.eup.kid = kid; p->u.eup.arg[0] = a0; p->u.eup.arg[1] = a1; p->u.eup.arg[2] = a2;
     return p;
 }
-typedef struct { t_pat **v; t_rat *w; int n, cap; int nz; } t_plist;   // nz: some step has a non-zero raw weight   // w: step weights (seq only)
+typedef struct { t_pat **v; t_rat *w; int n, cap; int nz; int sh; t_rat sw; } t_plist;   // nz: some step has a non-zero raw weight   // w: step weights (seq only)
 static void plist_pushw(t_plist *l, t_pat *p, t_rat w){
     if(l->n == l->cap){
         l->cap = l->cap ? l->cap * 2 : 8;
@@ -818,14 +885,67 @@ static t_pat *mk_stack(t_plist *l){
 
 #define MAXDEPTH 64
 
-typedef struct { const char *s; int i, depth; int np; int dry; char err[160]; } t_parse;   // np: the last term is not pure (see parse_term)
+typedef struct { const char *s; int i, depth; int np; int dry; char err[160];
+                 int tw_has; t_rat tw;      // the term just parsed has Strudel's pat.__weight (a [ ] with weighted steps) = tw
+                 int sq_has; t_rat sq_w;    // same for the sequence just parsed by parse_seq
+               } t_parse;   // np: the last term is not pure (see parse_term)
 
 static int p_fail(t_parse *P, const char *msg){
     if(!P->err[0]) snprintf(P->err, sizeof(P->err), "%s (at char %d)", msg, P->i);
     return 0;
 }
 static void p_ws(t_parse *P){ while(P->s[P->i] == ' ' || P->s[P->i] == '\t' || P->s[P->i] == '\n') P->i++; }
+// krill.pegjs step_char: a letter, a digit, ~ - # . ^ _  (any non-ASCII byte is taken as a letter). Anything else in a step is a
+// parse error; the operators of the grammar that are not implemented yet are named.
+static int is_step_char(unsigned char c){
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '~' || c == '-' || c == '#'
+        || c == '.' || c == '^' || c == '_' || c >= 0x80;
+}
+static int p_word_ok(t_parse *P, int start, int len){
+    for(int k = 0; k < len; k++){
+        unsigned char c = (unsigned char)P->s[start + k];
+        if(is_step_char(c)) continue;
+        char m[48];
+        if(strchr("{}?:|%", c)) snprintf(m, sizeof m, "'%c' is not supported yet", c);
+        else snprintf(m, sizeof m, "unexpected '%c'", c);
+        P->i = start + k;
+        return p_fail(P, m);
+    }
+    return 1;
+}
 static t_pat *parse_slice_arg(t_parse *P, int *pure);
+// JS  Number(str)  for a step token (mini.mjs: a step is a number iff !isNaN(Number(source))): decimal literals,
+// "Infinity" / "-Infinity", and the unsigned 0x / 0b / 0o forms. Anything else (inf, nan, 0x1p3, 1_0, 1e) is a word.
+static int js_number(const char *s, double *out){
+    const char *p = s;
+    if(*p == '+' || *p == '-') p++;
+    if(!strcmp(p, "Infinity")){ *out = (*s == '-') ? -INFINITY : INFINITY; return 1; }
+    if(p == s && p[0] == '0' && p[1] && strchr("xXbBoO", p[1])){
+        int base = (p[1] == 'x' || p[1] == 'X') ? 16 : (p[1] == 'b' || p[1] == 'B') ? 2 : 8;
+        const char *q = p + 2;
+        if(!*q) return 0;
+        double v = 0;
+        for(; *q; q++){
+            int d = (*q >= '0' && *q <= '9') ? *q - '0' : (*q >= 'a' && *q <= 'f') ? *q - 'a' + 10 : (*q >= 'A' && *q <= 'F') ? *q - 'A' + 10 : 99;
+            if(d >= base) return 0;
+            v = v * base + d;
+        }
+        *out = v; return 1;
+    }
+    const char *q = p; int nd = 0;
+    while(*q >= '0' && *q <= '9'){ q++; nd++; }
+    if(*q == '.'){ q++; while(*q >= '0' && *q <= '9'){ q++; nd++; } }
+    if(!nd) return 0;
+    if(*q == 'e' || *q == 'E'){
+        q++; if(*q == '+' || *q == '-') q++;
+        if(!(*q >= '0' && *q <= '9')) return 0;
+        while(*q >= '0' && *q <= '9') q++;
+    }
+    if(*q) return 0;
+    *out = strtod(s, NULL);
+    return 1;
+}
+
 static int is_delim(char c){
     return c == 0 || c == ' ' || c == '\t' || c == '\n' || c == '[' || c == ']'
         || c == '<' || c == '>' || c == ',' || c == '*' || c == '/' || c == '!' || c == '@'
@@ -842,34 +962,27 @@ static int is_lone_dot(const t_parse *P){
 }
 
 // exact decimal -> rational, no floats. digits[.digits]
-static int p_num_ex(t_parse *P, t_rat *out, int trail);
-static int p_num(t_parse *P, t_rat *out){ return p_num_ex(P, out, 0); }
-// trail (for '*' '/', as Strudel's grammar): "2." is the number 2; "1.5." is an error
-static int p_num_ex(t_parse *P, t_rat *out, int trail){
-    int i = P->i;
-    __int128 n = 0, d = 1;
-    int nd = 0;
-    while(P->s[i] >= '0' && P->s[i] <= '9'){ n = n * 10 + (P->s[i] - '0'); i++; nd++; if(nd > 15) return p_fail(P, "number too long"); }
-    if(trail && P->s[i] == '.' && nd && !(P->s[i + 1] >= '0' && P->s[i + 1] <= '9')){   // "2." = 2
-        if(!dot_ends(P->s[i + 1]) && !strchr(",*/!@(", P->s[i + 1])) return p_fail(P, "invalid number");
-        i++;
+// krill.pegjs:  number = minus? int frac? exp?  with  int = "0" / [1-9][0-9]*,  frac = "." [0-9]+,
+// exp = [eE] [-+]? [0-9]+, read with parseFloat. Returns 0 (nothing consumed) when there is no number here.
+static int p_gnum(t_parse *P, double *out){
+    const char *s = P->s + P->i;
+    int i = 0;
+    if(s[i] == '-') i++;
+    if(s[i] == '0') i++;
+    else if(s[i] >= '1' && s[i] <= '9'){ while(s[i] >= '0' && s[i] <= '9') i++; }
+    else return 0;
+    if(s[i] == '.' && s[i + 1] >= '0' && s[i + 1] <= '9'){ i++; while(s[i] >= '0' && s[i] <= '9') i++; }
+    if(s[i] == 'e' || s[i] == 'E'){
+        int j = i + 1;
+        if(s[j] == '-' || s[j] == '+') j++;
+        if(s[j] >= '0' && s[j] <= '9'){ while(s[j] >= '0' && s[j] <= '9') j++; i = j; }
     }
-    else if(P->s[i] == '.' && nd && dot_ends(P->s[i + 1])) { /* "2. b": the '.' is a foot separator */ }
-    else if(P->s[i] == '.' && nd && P->s[i + 1] == '.') { /* "!2..3", "@2..3": the number ends, '..' is a range */ }
-    else if(P->s[i] == '.'){
-        i++;
-        int nf = 0;
-        while(P->s[i] >= '0' && P->s[i] <= '9'){
-            n = n * 10 + (P->s[i] - '0'); d *= 10; i++; nf++; nd++;
-            if(nf > 9) return p_fail(P, "too many decimals");
-        }
-        if(!nf) return p_fail(P, "digits expected after '.'");
-        if(trail && P->s[i] == '.') return p_fail(P, "invalid number");
-    }
-    if(!nd) return p_fail(P, "number expected");
-    P->i = i;
-    *out = rat_make(n, d);
-    return P->dry || !g_rat_ovf;
+    char buf[80];
+    if(i >= (int)sizeof buf) return p_fail(P, "number too long") - 1;   // (never 1)
+    memcpy(buf, s, i); buf[i] = 0;
+    *out = strtod(buf, NULL);
+    P->i += i;
+    return 1;
 }
 
 static t_pat *parse_stack(t_parse *P);
@@ -877,12 +990,14 @@ static t_pat *parse_seq(t_parse *P, t_rat *total, int *nz);
 
 static t_pat *parse_term(t_parse *P){
     char c = P->s[P->i];
+    P->tw_has = 0;
     if(c == '['){
         P->i++;
         if(++P->depth > MAXDEPTH){ p_fail(P, "nesting too deep"); return NULL; }
         t_pat *p = parse_stack(P);
         P->depth--;
         if(!p) return NULL;
+        P->tw_has = P->sq_has; P->tw = P->sq_w;
         P->np = 1;                      // Strudel: a [ ] is never pure (even around one step: timeCat -> withSteps copies it)
         p_ws(P);
         if(P->s[P->i] != ']'){ pat_unref(p); p_fail(P, "missing ']'"); return NULL; }
@@ -903,15 +1018,15 @@ static t_pat *parse_term(t_parse *P){
                 p_fail(P, "empty branch in '<>'");
                 return NULL;
             }
-            if(!nz){                                     // every weight 0: Strudel has no weight to slow by
-                pat_unref(s); plist_free(&L); P->depth--;
-                p_fail(P, "all steps in '<>' have weight 0");
-                return NULL;
+            if(!nz){                                     // every weight 0: a plain sequence, which has no __weight to slow by ...
+                if(P->sq_has) tot = P->sq_w;             // ... unless it is one step that is itself a weighted [ ] (sequence(x) is x)
+                else {
+                    pat_unref(s); plist_free(&L); P->depth--;
+                    p_fail(P, "all steps in '<>' have weight 0");
+                    return NULL;
+                }
             }
-            if(tot.n < 0){                               // _slow(negative) queries an empty span: silence
-                pat_unref(s); s = mk_silence();
-            }
-            else if(tot.n != 1 || tot.d != 1) s = mk_fast(s, rat_div(rat_int(1), tot));   // _slow(weight sum)
+            if(tot.n != 1 || tot.d != 1) s = mk_fast(s, rat_div(rat_int(1), tot));   // _slow(weight sum); a negative one reverses the span
             plist_push(&L, s);
             p_ws(P);
             if(is_lone_dot(P)){ plist_free(&L); P->depth--; p_fail(P, "'.' not allowed inside '<>'"); return NULL; }
@@ -922,6 +1037,7 @@ static t_pat *parse_term(t_parse *P){
         if(P->s[P->i] != '>'){ plist_free(&L); p_fail(P, "missing '>'"); return NULL; }
         P->i++;
         P->np = 1;                                       // Strudel: <> is a stack of slowed branches (even one), never pure
+        P->tw_has = 0;                                   // and a stack has no __weight (the branches set it while parsing)
         return mk_stack(&L);
     }
     int st = P->i;
@@ -929,14 +1045,15 @@ static t_pat *parse_term(t_parse *P){
     int len = P->i - st;
     if(!len){ char m[40]; snprintf(m, sizeof m, "unexpected '%c'", c ? c : '$'); p_fail(P, m); return NULL; }
     P->np = 0;
+    if(!p_word_ok(P, st, len)) return NULL;
     char buf[MAXPDSTRING];
     if(len >= MAXPDSTRING) len = MAXPDSTRING - 1;
     memcpy(buf, P->s + st, len); buf[len] = 0;
     if(!strcmp(buf, "~") || !strcmp(buf, "-")){ P->np = 1; return mk_silence(); }
+    if(!strcmp(buf, ".") || !strcmp(buf, "_")){ P->i = st; p_fail(P, "unexpected '.'"); return NULL; }   // krill: a step is never just "." or "_"
     t_atom a;
-    char *end;
-    double f = strtod(buf, &end);
-    if(*end == 0 && end != buf){ SETFLOAT(&a, (t_float)f); return mk_pure_d(a, f); }
+    double f;
+    if(js_number(buf, &f)){ SETFLOAT(&a, (t_float)f); return mk_pure_d(a, f); }
     SETSYMBOL(&a, gensym(buf));
     return mk_pure(a);
 }
@@ -951,24 +1068,26 @@ static t_pat *parse_term(t_parse *P){
 // an op written after the last '!': a '*' '/' factor (kind 0), '.. stop' (kind 1) or '(p,s,r)' (kind 2);
 // kind 3: '*' '/' with a patterned argument; kind 4: '..' with a patterned stop (arg); kind 5: '(p,s[,r])' with
 // patterned arguments (arg, arg2, arg3 or NULL)
-typedef struct { int kind; t_rat f; t_atom stop; t_eup eu; t_pat *arg, *arg2, *arg3; int mode; } t_pop;
+typedef struct { int kind; t_rat f; t_atom stop; double stopd; t_eup eu; t_pat *arg, *arg2, *arg3; int mode; } t_pop;
 static void pop_release(t_pop *o){ pat_unref(o->arg); pat_unref(o->arg2); pat_unref(o->arg3); o->arg = o->arg2 = o->arg3 = NULL; }
 static t_pat *pop_apply(t_pat *p, t_pop *o){
     if(o->kind == 5){ t_pat *a = o->arg, *b = o->arg2, *c = o->arg3; o->arg = o->arg2 = o->arg3 = NULL; return mk_euclid_pat(p, a, b, c); }
     if(o->kind == 3){ t_pat *a = o->arg; o->arg = NULL; return mk_inner(o->mode, a, p); }
     if(o->kind == 4){ t_pat *a = o->arg; o->arg = NULL; return mk_range_arg(p, a); }
     if(o->kind == 2) return mk_euclid_e(p, &o->eu);
-    return o->kind ? mk_range(p, o->stop) : mk_fast(p, o->f);
+    return o->kind ? mk_range(p, o->stop, o->stopd) : mk_fast(p, o->f);
 }
 
 typedef struct {
     t_pat *cur;
-    t_rat reps, extra;
+    t_rat reps;
+    double wd, rd;                  // krill's options_.weight and options_.reps (JS doubles)
     int bang;                       // a '!' was seen
     t_pop *post; int npost, cap;    // ops ('*' '/' '..') written after the last '!'
     int pzero;                      // a "*0" / "/..." gave silence after the last '!'
     int zfrom;                      // post[zfrom..] are the (patterned) ops written after that silence
     int wsok;                       // a space may come before '*' '/' '..' (see parse_seq)
+    t_pat *t0; int tw_has; t_rat tw;   // the term, and its __weight (kept only while no op built a new pattern on it)
 } t_step;
 
 static void st_post_release(t_step *st){          // drop the argument patterns of ops that were never applied
@@ -980,8 +1099,9 @@ static void st_clear(t_step *st){
     memset(st, 0, sizeof *st);
 }
 static void st_begin(t_step *st, t_pat *cur){
-    st->cur = cur; st->reps = rat_int(1); st->extra = rat_int(0); st->bang = 0;
+    st->cur = cur; st->reps = rat_int(1); st->wd = 1; st->rd = 1; st->bang = 0;
     st->npost = 0; st->pzero = 0; st->zfrom = 0; st->wsok = 1;
+    st->t0 = cur; st->tw_has = 0; st->tw = rat_int(0);
 }
 static void st_free(t_step *st){ if(st->cur) pat_unref(st->cur); st_clear(st); }
 
@@ -1014,13 +1134,18 @@ static void st_fold_post(t_step *st){
 static int seq_flush(t_parse *P, t_plist *L, t_step *st){
     if(!st->cur) return 1;
     t_pat *cur = st->cur;
-    t_rat total = rat_add(st->reps, st->extra);              // Strudel's weight
+    t_rat total = rat_int(0);                                // Strudel's weight (a double, as Fraction() sees it)
+    if(st->wd != 0 && !rat_from_double(st->wd, &total)) g_rat_ovf = 1;
     if(g_rat_ovf){ st_free(st); return p_fail(P, "rational overflow"); }
     if(total.n != 0) L->nz = 1;
     if(total.n == 0) total = rat_int(1);                      // `weight || 1`
-    if(st->reps.n <= 0){                                      // "a!0": a silent slot (reps < 0 only via "!0!0")
+    // a single-step sequence is its step itself, so it keeps the step's __weight unless an op built a new pattern on it
+    L->sh = st->tw_has && cur == st->t0 && !st->bang && st->reps.n == 1; L->sw = st->tw;
+    if(st->reps.n == 0){                                      // "a!0": fast(0) is silence; a negative reps is a real (reversing) pattern
         pat_unref(cur); st->cur = NULL;
-        plist_pushw(L, mk_silence(), total);
+        t_pat *sil = mk_silence();
+        if(st->bang) sil = st_apply_post(st, sil);            // ops written after the '!0' still look at their arguments
+        plist_pushw(L, sil, total);
         st_clear(st);
         return 1;
     }
@@ -1066,18 +1191,7 @@ static int step_stretch(t_parse *P, t_step *st){
     int j = P->i;
     while(P->s[j] == ' ' || P->s[j] == '\t' || P->s[j] == '\n') j++;
     char c = P->s[j];
-    int patarg = c == '[' || c == '<' || c == '{';           // spaces before these are fine ("a* <2 3>")
-    if(!patarg && j == P->i){                                // a word right after the operator
-        int k = j;
-        while(!is_delim(P->s[k])) k++;
-        if(k - j == 1 && (c == '~' || c == '-')) patarg = 1;
-        else if(k > j && ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c & 0x80))) patarg = 1;
-    }
-    if(!patarg){
-        t_rat r;
-        if(!p_num_ex(P, &r, 1)) return 0;
-        return step_stretch_rat(P, st, m, r);
-    }
+    (void)c;                                                 // the argument is a slice: a step (any word or number), [ ] or < >
     int pure = 0;
     t_pat *arg = parse_slice_arg(P, &pure);
     if(!arg) return 0;
@@ -1088,15 +1202,20 @@ static int step_stretch(t_parse *P, t_step *st){
         const t_atom *a = &arg->u.pure.value;
         double v = arg->u.pure.dval;
         t_rat r = rat_int(0);
-        int bad = a->a_type != A_FLOAT || v != v;
-        int ok = !bad && v != 0 && rat_from_double(v, &r);   // 0, Infinity: silence
+        int bad, ok;
+        if(a->a_type != A_FLOAT){ bad = !frac_from_string(a->a_w.w_symbol->s_name, &r); ok = !bad; }   // Fraction("1_0") reads it
+        else { bad = v != v || (v - v != 0); ok = !bad && v != 0 && rat_from_double(v, &r); }   // NaN, Infinity throw; 0: silence
         pat_unref(arg);
         if(bad) return p_fail(P, "invalid argument");
         if(g_rat_ovf) return p_fail(P, "rational overflow");
-        if(!ok || r.n < 0) r = rat_int(0);                   // a negative factor queries an empty span
+        if(!ok) r = rat_int(0);                              // the number 0: silence (a negative factor reverses the span)
         else if(r.n == 0){                                   // Fraction(1e-9) = 0: Strudel divides by zero
             if(m == '/') return p_fail(P, "division by zero");
-            r = rat_int(0);                                  // (fast: the query throws; no haps are lost by silence)
+            st->wsok = 1;                                    // fast: Fraction 0, not the number 0: a pattern with a hap at 0 throws
+            if(P->dry || st->pzero) return 1;
+            if(st->bang) st_post_push(st, (t_pop){ .kind = 0, .f = rat_int(0) });
+            else st->cur = mk_fast(st->cur, rat_int(0));
+            return 1;
         }
         return step_stretch_rat(P, st, m, r);
     }
@@ -1130,23 +1249,23 @@ static int step_range(t_parse *P, t_step *st){
     while(!is_delim(P->s[j])) j++;
     int len = j - w0;
     if(!len || (len == 1 && (P->s[w0] == '.' || P->s[w0] == '_'))) return 0;   // no step (a lone '.' / '_' is none)
+    if(!p_word_ok(P, w0, len)) return -1;
     char buf[MAXPDSTRING];
     if(len >= MAXPDSTRING) len = MAXPDSTRING - 1;
     memcpy(buf, P->s + w0, len); buf[len] = 0;
     t_atom a;
-    char *end;
-    double f = strtod(buf, &end);
-    if(*end == 0 && end != buf && strcmp(buf, "-")) SETFLOAT(&a, (t_float)f);
+    double f;
+    if(js_number(buf, &f)) SETFLOAT(&a, (t_float)f);
     else SETSYMBOL(&a, gensym(buf));                         // a word or '~' '-': no values
     if(!P->dry && st->cur->kind == PAT_PURE && st->cur->u.pure.value.a_type == A_FLOAT && a.a_type == A_FLOAT
-       && range_len(st->cur->u.pure.value.a_w.w_float, a.a_w.w_float) < 0){
+       && range_len(st->cur->u.pure.dval, f) == -1){
         P->i = w0; p_fail(P, "range too long"); return -1;
     }
     P->i = j;
     st->wsok = 1;                                            // the step eats the spaces after it
     if(st->pzero) return 1;
-    if(st->bang) st_post_push(st, (t_pop){ .kind = 1, .f = rat_int(0), .stop = a });
-    else st->cur = mk_range(st->cur, a);
+    if(st->bang) st_post_push(st, (t_pop){ .kind = 1, .f = rat_int(0), .stop = a, .stopd = f });
+    else st->cur = mk_range(st->cur, a, f);
     return 1;
 }
 
@@ -1199,10 +1318,11 @@ static int step_euclid(t_parse *P, t_step *st){
         return 1;
     }
     if(pure[0] && pure[1] && (!a[2] || pure[2])){
-        t_jsv v[3] = {{1, 0}, {1, 0}, {1, 0}};
+        t_jsv v[3] = {{1, 0, NULL}, {1, 0, NULL}, {1, 0, NULL}};
         for(int i = 0; i < 3; i++) if(a[i]){
             v[i].num = a[i]->u.pure.value.a_type == A_FLOAT;
             v[i].d = v[i].num ? a[i]->u.pure.dval : 0;
+            v[i].w = v[i].num ? NULL : a[i]->u.pure.value.a_w.w_symbol->s_name;
         }
         t_eup e;
         euclid_derive(v[0], v[1], v[2], &e);
@@ -1230,32 +1350,23 @@ fail:
 static int step_op(t_parse *P, t_step *st){
     char m = P->s[P->i++];
     st->wsok = 0;                                            // '@' '!' '_' leave no space for '*' '/' '..'
-    char d = P->s[P->i];
-    int digit = (d >= '0' && d <= '9');
-    if(m == '_'){
-        t_rat r = rat_int(2);                                // plain '_' adds 1
-        if(digit && !p_num(P, &r)) return 0;                 // "_n" adds n-1
-        st->extra = rat_add(st->extra, rat_sub(r, rat_int(1)));
-        return P->dry || !g_rat_ovf;
+    double a = 2;                                            // krill: a ?? 2;  weight = (weight + a) - 1 in JS doubles
+    if(!p_gnum(P, &a)) a = 2;
+    if(m == '_' || m == '@'){
+        st->wd = (st->wd + a) - 1;
+        return 1;
     }
-    if(m == '@'){
-        t_rat r;
-        if(!p_num(P, &r)) return 0;
-        st->extra = rat_add(st->extra, rat_sub(r, rat_int(1)));
-        return P->dry || !g_rat_ovf;
-    }
-    t_rat n = rat_int(2);                                    // '!' = '!2'
-    if(digit && !p_num(P, &n)) return 0;
     st_fold_post(st);                                        // ops so far come before the repeat
-    st->reps = rat_add(st->reps, rat_sub(n, rat_int(1)));
+    st->rd = (st->rd + a) - 1;
+    st->wd = st->rd;                                         // options_.weight = reps
+    t_rat r = rat_int(0);
+    if(!rat_from_double(st->rd, &r)){ if(P->dry) return 1; return p_fail(P, "rational overflow"); }
+    st->reps = r;
     if(!P->dry && g_rat_ovf) return p_fail(P, "rational overflow");
     if(!P->dry && rat_cmp(st->reps, rat_int(1024)) > 0) return p_fail(P, "too many repeats");
     st->bang = 1;
-    st->extra = rat_int(0);
     return 1;
 }
-
-// ops written directly after a term (or after another op): * / ! @
 static int step_attached(t_parse *P, t_step *st){
     for(;;){
         char m = P->s[P->i];
@@ -1333,6 +1444,12 @@ fail:
 static t_pat *parse_seq(t_parse *P, t_rat *total, int *nz){
     t_plist L = {0};
     t_step st = {0};
+    {   // krill: sequence = '^'? slice_with_ops+  (the marker only matters for steps counting; the spaces before it were
+        // eaten by the bracket / comma / foot that opened the sequence, except at the very start of the pattern)
+        int j = P->i;
+        while(P->s[j] == ' ' || P->s[j] == '\t' || P->s[j] == '\n') j++;
+        if(P->s[j] == '^' && (P->i != 0 || j == 0)) P->i = j + 1;
+    }
     for(;;){
         p_ws(P);
         char c = P->s[P->i];
@@ -1363,6 +1480,7 @@ static t_pat *parse_seq(t_parse *P, t_rat *total, int *nz){
         t_pat *t = parse_term(P);
         if(!t) goto fail;
         st_begin(&st, t);
+        st.tw_has = P->tw_has; st.tw = P->tw;
         if(!step_attached(P, &st)) goto fail;
     }
     if(!seq_flush(P, &L, &st)) goto fail_nocur;
@@ -1372,13 +1490,17 @@ static t_pat *parse_seq(t_parse *P, t_rat *total, int *nz){
         *total = t;
     }
     if(nz) *nz = L.nz;
+    P->sq_has = 0;                                       // the sequence's own __weight (see t_parse)
+    if(L.nz){ P->sq_has = 1; P->sq_w = rat_int(0); for(int i = 0; i < L.n; i++) P->sq_w = rat_add(P->sq_w, L.w[i]); }
+    else if(L.n == 1 && L.sh){ P->sq_has = 1; P->sq_w = L.sw; }
     st_clear(&st);
     if(L.n == 0){ plist_free(&L); return mk_silence(); }
     if(L.n == 1){ t_pat *p = L.v[0]; plist_detach(&L, 0); return p; }
     { t_rat t = rat_int(0);
       for(int i = 0; i < L.n; i++) t = rat_add(t, L.w[i]);
       if(t.n == 0){ plist_free(&L); p_fail(P, "step weights add up to 0"); return NULL; } }
-    { int guard = L.n >= 2; t_pat *sq = mk_seq(&L); sq->u.seq.guard = guard; return sq; }
+    { int guard = L.n >= 2 && L.nz;                      // weighted steps are a stack of compress (the stack catches); all weights 0: a plain fastcat
+      t_pat *sq = mk_seq(&L); sq->u.seq.guard = guard; return sq; }
 fail:
     st_free(&st);
     plist_free(&L);
@@ -1397,6 +1519,7 @@ static t_pat *parse_stack(t_parse *P){
         t_pat *s = parse_seq(P, &tot, NULL);
         if(!s){ plist_free(&L); return NULL; }
         p_ws(P);
+        if(tot.n == 0){ pat_unref(s); plist_free(&L); p_fail(P, "step expected"); return NULL; }   // krill: a sequence needs a step
         if(is_lone_dot(P) || feet){
             if(L.n && !feet){ pat_unref(s); plist_free(&L); p_fail(P, "'.' cannot be mixed with ','"); return NULL; }
             if(tot.n == 0){ pat_unref(s); plist_free(&L); p_fail(P, "empty group next to '.'"); return NULL; }
@@ -1410,6 +1533,7 @@ static t_pat *parse_stack(t_parse *P){
         break;
     }
     if(L.n == 1){t_pat *p = L.v[0]; plist_detach(&L, 0); return p;}
+    P->sq_has = 0;                              // a stack / feet has no __weight
     if(feet){                                   // Strudel: fastcat(...groups) = equal weights
         t_pat *p = mk_seq(&L);
         return p;
@@ -1418,7 +1542,12 @@ static t_pat *parse_stack(t_parse *P){
 }
 
 // returns NULL + err filled on failure
-static t_pat *mini_parse(const char *src, char *err, size_t errn){
+static t_pat *mini_parse(const char *src0, char *err, size_t errn){
+    char *src = strdup(src0);                                // krill's ws also has \r and U+00A0: same-length spaces (positions kept)
+    for(char *q = src; *q; q++){
+        if(*q == '\r') *q = ' ';
+        else if((unsigned char)q[0] == 0xC2 && (unsigned char)q[1] == 0xA0){ q[0] = ' '; q[1] = ' '; q++; }
+    }
     t_parse P; memset(&P, 0, sizeof P); P.s = src;
     g_rat_ovf = 0;
     t_pat *p = parse_stack(&P);
@@ -1433,6 +1562,7 @@ static t_pat *mini_parse(const char *src, char *err, size_t errn){
     if(p && g_rat_ovf){ p_fail(&P, "rational overflow"); pat_unref(p); p = NULL; }
     if(!p)
         snprintf(err, errn, "%s", P.err[0] ? P.err : "parse error");
+    free(src);
     return(p);
 }
 
@@ -1546,7 +1676,10 @@ static void tidal_set(t_tidal *x, t_symbol *s, int ac, t_atom *av){
         const char *str = tmp;
         if(av[i].a_type == A_SYMBOL) str = av[i].a_w.w_symbol->s_name;
         else if(av[i].a_type == A_COMMA) str = ",";
-        else if(av[i].a_type == A_FLOAT) atom_string(&av[i], tmp, MAXPDSTRING);
+        else if(av[i].a_type == A_FLOAT){                         // %g prints 1e+06: '+' is no step character, 1e06 is the same number
+            atom_string(&av[i], tmp, MAXPDSTRING);
+            char *w = tmp; for(char *r = tmp; ; r++){ if(*r != '+') *w++ = *r; if(!*r) break; }
+        }
         else { pd_error(x, "tidal: unsupported atom type"); return; }
         int n = (int)strlen(str);
         if(pos + n + 2 >= (int)sizeof(src)){ pd_error(x, "tidal: pattern too long"); return; }
