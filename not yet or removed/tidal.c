@@ -22,7 +22,7 @@
  *     `*` / `/` / `..` ("bd *2", "[a b] /2", "a *2 *3"), but not after `@` `!` `_` ("a@2 *3" is an
  *     error, as in Strudel).
  *   - A step is made of letters, digits and `~ - # . ^ _` only (krill's step_char); any other character is a
- *     parse error, and the operators of the grammar that are not implemented yet (`? : | % { }`) say so.
+ *     parse error, and the operators of the grammar that are not implemented yet (`: | % { }`) say so.
  *     A word is a number as JS `Number()` reads it (so `inf`, `nan`, `0x1p3`, `1_0` are words; `Infinity`,
  *     `1e3`, `.5`, `5.`, `0x10`, `0b11`, `0o7` are numbers). A pattern needs at least one step ( `[]`, `a,`,
  *     an empty message are parse errors). `^` at the start of a sequence is Strudel's steps marker and is
@@ -86,7 +86,21 @@
  *     (`bd(3,<8 -8>)`: normal and legato).
  *     As in Strudel's struct, the kid is also queried on the empty steps (its haps are dropped), so a kid that
  *     throws throws there too: `bd*[2 x](1,8)` is an error although the pulse is in the first half.
- * Deferred: %  {}  ?  :  |
+ *   - `?` degrade (Strudel's op_degrade): `a?` drops each event with probability 0.5, `a?0.3` with 0.3 (the amount\
+ *     is krill's `number`, no space before it: `a?0.3`; `a? 0.3` is `a?` and a step 0.3; `a?.3` is `a?` and the\
+ *     step .3). The event is kept when rand > amount (strict), where rand is Strudel's default (legacy, xorshift)\
+ *     signal sampled at the START of the event's whole, shifted by 0.0003 * seed cycles\
+ *     (`rand.early(0.0003*seed)`, the offset read by fraction.js as a rational). The seed is one counter per\
+ *     pattern string, from 0, in the order krill's actions run: the seed of a `?` is taken when its step\
+ *     (slice_with_ops) is complete, so the `?`s inside the arguments of the step's ops (`a?*[b? c]`: b is 0, a is\
+ *     1) come first, then the step's own `?`s from left to right. A `.` (feet) uses one seed too, when its last\
+ *     group is complete (krill's dot_tail), though nothing is drawn with it. A `?` is an op like `*`: ops apply in\
+ *     the order written (`a?!` repeats the degraded step, so the copies are alike; `a!?` degrades the copies one\
+ *     by one; `a?*2`, `a*2?`, `a?(3,8)`, `a(3,8)?`, `[a b]?`, `<a b>?`, `~?` all work). A space may come before\
+ *     `?` where it may before `*` (after a step, `[ ]`, `< >`, or the argument of `*` `/` `..`), not after\
+ *     `@` `!` `_`, `)`, or another `?`; `?` itself leaves no room for a space before the next op (`a? *2` is an\
+ *     error, as in Strudel). In the arguments of a euclid the ops are dropped but their `?` still takes a seed.\
+ * Deferred: %  {}  :  |
  *
  * Messages:  list <mini...> | start | stop | reset | cps <f> | tick <ms>
  *            query <b> <e> [onsets]   (debug: prints haps to the Pd window;
@@ -216,7 +230,7 @@ static void remap(t_haps *out, int from, t_rat src0, t_rat k, t_rat dst0){
 
 // ======================= pattern nodes =======================
 
-enum { PAT_SILENCE, PAT_PURE, PAT_FAST, PAT_SEQ, PAT_STACK, PAT_REPCYC, PAT_RANGE, PAT_EUCLID, PAT_INNER, PAT_EUCLIDP };
+enum { PAT_SILENCE, PAT_PURE, PAT_FAST, PAT_SEQ, PAT_STACK, PAT_REPCYC, PAT_RANGE, PAT_EUCLID, PAT_INNER, PAT_EUCLIDP, PAT_DEGRADE };
 
 typedef struct _pat t_pat;
 typedef void (*t_pat_query)(const t_pat *p, t_span q, t_haps *out);
@@ -234,6 +248,7 @@ struct _pat {
         struct { t_pat *kid; int n; t_rat *b, *e; t_rat period; long long pulses, steps, rot; unsigned char *on; } euc;
         struct { t_pat *arg, *kid; int mode; }            inner;  // patterned argument: innerJoin(arg.fmap(v -> f(v, kid)))
         struct { t_pat *kid; t_pat *arg[3]; }             eup;    // euclid with patterned arguments (arg[2] NULL: no rotation)
+        struct { t_pat *kid; double amount; int seed; t_rat off; }   deg;   // degradeBy: rand.early(0.0003*seed) > amount keeps the hap
     } u;
 };
 
@@ -246,6 +261,7 @@ static void pat_unref(t_pat *p){
     case PAT_RANGE: pat_unref(p->u.range.kid); pat_unref(p->u.range.arg); break;
     case PAT_INNER: pat_unref(p->u.inner.arg); pat_unref(p->u.inner.kid); break;
     case PAT_EUCLIDP: pat_unref(p->u.eup.kid); for(int i = 0; i < 3; i++) pat_unref(p->u.eup.arg[i]); break;
+    case PAT_DEGRADE: pat_unref(p->u.deg.kid); break;      // (kid is NULL for a node that was never applied)
     case PAT_EUCLID: pat_unref(p->u.euc.kid); free(p->u.euc.b); free(p->u.euc.e); free(p->u.euc.on); break;
     case PAT_SEQ:
         for(int i = 0; i < p->u.seq.n; i++) pat_unref(p->u.seq.kid[i]);
@@ -500,6 +516,59 @@ static void seq_query(const t_pat *p, t_span q, t_haps *out){
         out->n = m;
     }
     free(seg); free(fail);
+}
+
+// ---- degrade: Strudel's  pat._degradeByWith(rand.early(0.0003 * seed), amount) ----
+// = pat.fmap(a => _ => a).appLeft(rand.early(..).filterValues(v => v > amount)): the signal is queried over the WHOLE
+// of each hap (its part when it has none), early() adds the offset (a Fraction) to the query, the signal reads the
+// BEGIN of the span as a JS number (Fraction -> Number is n / d in doubles), and the hap part is intersected with the
+// signal's part with TimeSpan.intersection (a zero-width result at the end of a span does not count).
+// rand is the legacy generator (getRandsAtTime's default, RNG_MODE 'legacy'): 32-bit xorshift of the time
+// stretched over 300 cycles, all integer ops as JS does them (<< and >> on int32).
+static double js_rand_legacy(double t){                      // __timeToRands(t + 0, 1)
+    double x = t / 300.0;
+    x = x - trunc(x);                                        // __frac
+    int32_t s = (int32_t)trunc(x * 536870912.0);             // |x| < 1: fits 2^29
+    uint32_t u = (uint32_t)s;
+    int32_t a = (int32_t)((u << 13) ^ u);                    // (x << 13) ^ x
+    int32_t b = (a >> 17) ^ a;                               // (a >> 17) ^ a  (arithmetic shift)
+    uint32_t bu = (uint32_t)b;
+    int32_t c = (int32_t)((bu << 5) ^ bu);                   // (b << 5) ^ b
+    return fabs((double)(c % 536870912) / 536870912.0);      // Math.abs((c % 2^29) / 2^29)
+}
+// TimeSpan.intersection: 0 = undefined
+static int js_span_intersection(t_span a, t_span b, t_span *o){
+    o->b = rat_max(a.b, b.b); o->e = rat_min(a.e, b.e);
+    int c = rat_cmp(o->b, o->e);
+    if(c > 0) return 0;
+    if(c == 0){
+        if(rat_cmp(o->b, a.e) == 0 && rat_cmp(a.b, a.e) < 0) return 0;
+        if(rat_cmp(o->b, b.e) == 0 && rat_cmp(b.b, b.e) < 0) return 0;
+    }
+    return 1;
+}
+static t_pat *pat_alloc(int kind, t_pat_query q);
+static void degrade_query(const t_pat *p, t_span q, t_haps *out){
+    int from = out->n, m = from;
+    p->u.deg.kid->query(p->u.deg.kid, q, out);
+    if(g_qerr) return;                                       // the kid threw: so does the degraded pattern
+    for(int j = from; j < out->n && !g_rat_ovf; j++){
+        t_hap h = out->v[j];
+        t_span w = h.has_whole ? h.whole : h.part;           // wholeOrPart
+        t_rat t = rat_add(w.b, p->u.deg.off);                // early(): query time + offset
+        if(g_rat_ovf) break;
+        if(!(js_rand_legacy(rat_f(t)) > p->u.deg.amount)) continue;   // filterValues(v => v > amount)
+        t_span np;
+        if(!js_span_intersection(h.part, w, &np)) continue;  // the signal's part is the queried span: w
+        h.part = np;
+        out->v[m++] = h;
+    }
+    if(!g_rat_ovf) out->n = m;
+}
+static t_pat *mk_degrade(double amount){                     // kid and seed are set later (see step_degrade)
+    t_pat *p = pat_alloc(PAT_DEGRADE, degrade_query);
+    p->u.deg.amount = amount; p->u.deg.off = rat_int(0);
+    return p;
 }
 
 // ---- constructors (steal references of their children) ----
@@ -888,6 +957,8 @@ static t_pat *mk_stack(t_plist *l){
 typedef struct { const char *s; int i, depth; int np; int dry; char err[160];
                  int tw_has; t_rat tw;      // the term just parsed has Strudel's pat.__weight (a [ ] with weighted steps) = tw
                  int sq_has; t_rat sq_w;    // same for the sequence just parsed by parse_seq
+                 int seed;                  // krill's `seed` counter (shared by ? . and later |)
+                 t_pat **dn; int ndn, cdn;  // every degrade node made (one reference each), indexed by the step's pending list
                } t_parse;   // np: the last term is not pure (see parse_term)
 
 static int p_fail(t_parse *P, const char *msg){
@@ -906,7 +977,7 @@ static int p_word_ok(t_parse *P, int start, int len){
         unsigned char c = (unsigned char)P->s[start + k];
         if(is_step_char(c)) continue;
         char m[48];
-        if(strchr("{}?:|%", c)) snprintf(m, sizeof m, "'%c' is not supported yet", c);
+        if(strchr("{}:|%", c)) snprintf(m, sizeof m, "'%c' is not supported yet", c);
         else snprintf(m, sizeof m, "unexpected '%c'", c);
         P->i = start + k;
         return p_fail(P, m);
@@ -949,7 +1020,7 @@ static int js_number(const char *s, double *out){
 static int is_delim(char c){
     return c == 0 || c == ' ' || c == '\t' || c == '\n' || c == '[' || c == ']'
         || c == '<' || c == '>' || c == ',' || c == '*' || c == '/' || c == '!' || c == '@'
-        || c == '(' || c == ')';
+        || c == '(' || c == ')' || c == '?';
 }
 
 // '.' as a foot separator, tested where a new term would start: a '.' followed by whitespace,
@@ -1071,6 +1142,7 @@ static t_pat *parse_term(t_parse *P){
 typedef struct { int kind; t_rat f; t_atom stop; double stopd; t_eup eu; t_pat *arg, *arg2, *arg3; int mode; } t_pop;
 static void pop_release(t_pop *o){ pat_unref(o->arg); pat_unref(o->arg2); pat_unref(o->arg3); o->arg = o->arg2 = o->arg3 = NULL; }
 static t_pat *pop_apply(t_pat *p, t_pop *o){
+    if(o->kind == 6){ t_pat *n = o->arg; o->arg = NULL; n->u.deg.kid = p; return n; }   // degrade: arg is the node
     if(o->kind == 5){ t_pat *a = o->arg, *b = o->arg2, *c = o->arg3; o->arg = o->arg2 = o->arg3 = NULL; return mk_euclid_pat(p, a, b, c); }
     if(o->kind == 3){ t_pat *a = o->arg; o->arg = NULL; return mk_inner(o->mode, a, p); }
     if(o->kind == 4){ t_pat *a = o->arg; o->arg = NULL; return mk_range_arg(p, a); }
@@ -1088,6 +1160,7 @@ typedef struct {
     int zfrom;                      // post[zfrom..] are the (patterned) ops written after that silence
     int wsok;                       // a space may come before '*' '/' '..' (see parse_seq)
     t_pat *t0; int tw_has; t_rat tw;   // the term, and its __weight (kept only while no op built a new pattern on it)
+    int *qi; int nq, cq;            // the '?' ops of this step (indexes into P->dn), seeded when the step is complete
 } t_step;
 
 static void st_post_release(t_step *st){          // drop the argument patterns of ops that were never applied
@@ -1095,7 +1168,7 @@ static void st_post_release(t_step *st){          // drop the argument patterns 
 }
 static void st_clear(t_step *st){
     st_post_release(st);
-    free(st->post);
+    free(st->post); free(st->qi);
     memset(st, 0, sizeof *st);
 }
 static void st_begin(t_step *st, t_pat *cur){
@@ -1131,8 +1204,22 @@ static void st_fold_post(t_step *st){
     st->npost = 0; st->pzero = 0;
 }
 
+// krill's op_degrade is a closure that takes `seed++` when slice_with_ops applies its ops, i.e. once the whole step
+// (including the `?`s inside its ops' arguments) is parsed: seeds are given here, in the order the `?`s were written.
+static void st_seed(t_parse *P, t_step *st){
+    for(int i = 0; i < st->nq; i++){
+        t_pat *n = P->dn[st->qi[i]];
+        n->u.deg.seed = P->seed++;
+        t_rat off = rat_int(0);
+        if(!rat_from_double(0.0003 * (double)n->u.deg.seed, &off)) off = rat_int(0);   // randOffset * seed, as fraction.js reads it
+        n->u.deg.off = off;
+    }
+    st->nq = 0;
+}
+
 static int seq_flush(t_parse *P, t_plist *L, t_step *st){
     if(!st->cur) return 1;
+    st_seed(P, st);
     t_pat *cur = st->cur;
     t_rat total = rat_int(0);                                // Strudel's weight (a double, as Fraction() sees it)
     if(st->wd != 0 && !rat_from_double(st->wd, &total)) g_rat_ovf = 1;
@@ -1346,6 +1433,26 @@ fail:
     return 0;
 }
 
+// '?' at P->i: krill's  op_degrade = "?" number?  (no space before the number; the amount defaults to 0.5).
+// The node is made now (it is applied to the step, or after the last '!', as the other ops), its seed later (st_seed).
+static int step_degrade(t_parse *P, t_step *st){
+    P->i++;
+    double amt = 0.5;
+    int r = p_gnum(P, &amt);
+    if(r < 0) return 0;                                      // a number of 80+ characters (p_gnum's limit)
+    if(!r) amt = 0.5;
+    st->wsok = 0;                                            // '?' and its number eat no spaces: no ' *2' after them
+    if(P->ndn == P->cdn){ P->cdn = P->cdn ? P->cdn * 2 : 16; P->dn = (t_pat **)realloc(P->dn, sizeof(t_pat *) * P->cdn); }
+    t_pat *n = mk_degrade(amt);
+    P->dn[P->ndn] = n;                                       // this reference is released by mini_parse
+    if(st->nq == st->cq){ st->cq = st->cq ? st->cq * 2 : 4; st->qi = (int *)realloc(st->qi, sizeof(int) * st->cq); }
+    st->qi[st->nq++] = P->ndn++;
+    if(P->dry) return 1;                                     // written after a euclid argument: dropped (the seed is still taken)
+    if(st->bang) st_post_push(st, (t_pop){ .kind = 6, .f = rat_int(0), .arg = pat_ref(n) });
+    else { n->u.deg.kid = st->cur; st->cur = pat_ref(n); }
+    return 1;
+}
+
 // '@', '_' or '!' at P->i, applied to the current step
 static int step_op(t_parse *P, t_step *st){
     char m = P->s[P->i++];
@@ -1373,6 +1480,7 @@ static int step_attached(t_parse *P, t_step *st){
         if(m == '*' || m == '/'){ if(!step_stretch(P, st)) return 0; }
         else if(m == '!' || m == '@'){ if(!step_op(P, st)) return 0; }
         else if(m == '('){ if(!step_euclid(P, st)) return 0; }
+        else if(m == '?'){ if(!step_degrade(P, st)) return 0; }
         else if(m == '.' && P->s[P->i + 1] == '.'){
             int r = step_range(P, st);
             if(r < 0) return 0;
@@ -1423,6 +1531,7 @@ static t_pat *parse_arg_elem(t_parse *P, int *pure){
         }
         if(st.wsok && (c == '*' || c == '/')){ if(!step_stretch(P, &st)) goto fail; continue; }
         if(st.wsok && c == '('){ if(!step_euclid(P, &st) || !step_attached(P, &st)) goto fail; continue; }
+        if(st.wsok && c == '?'){ if(!step_degrade(P, &st) || !step_attached(P, &st)) goto fail; continue; }
         if(st.wsok && c == '.' && P->s[P->i + 1] == '.'){
             int r = step_range(P, &st);
             if(r < 0) goto fail;
@@ -1431,6 +1540,7 @@ static t_pat *parse_arg_elem(t_parse *P, int *pure){
         break;
     }
     P->dry--; g_rat_ovf = ovf0;
+    st_seed(P, &st);                                         // the argument is a slice_with_ops: its `?`s take seeds
     st_free(&st);
     *pure = src->kind == PAT_PURE && !np;
     return src;
@@ -1469,6 +1579,10 @@ static t_pat *parse_seq(t_parse *P, t_rat *total, int *nz){
         }
         if(st.cur && st.wsok && c == '('){
             if(!step_euclid(P, &st) || !step_attached(P, &st)) goto fail;   // ')' eats no spaces: ops stick to it
+            continue;
+        }
+        if(st.cur && st.wsok && c == '?'){
+            if(!step_degrade(P, &st) || !step_attached(P, &st)) goto fail;  // '?' eats no spaces either
             continue;
         }
         if(st.cur && st.wsok && c == '.' && P->s[P->i + 1] == '.'){
@@ -1534,6 +1648,7 @@ static t_pat *parse_stack(t_parse *P){
     }
     if(L.n == 1){t_pat *p = L.v[0]; plist_detach(&L, 0); return p;}
     P->sq_has = 0;                              // a stack / feet has no __weight
+    if(feet) P->seed++;                         // krill's dot_tail takes a seed (unused) when its last group is parsed
     if(feet){                                   // Strudel: fastcat(...groups) = equal weights
         t_pat *p = mk_seq(&L);
         return p;
@@ -1560,6 +1675,8 @@ static t_pat *mini_parse(const char *src0, char *err, size_t errn){
         }
     }
     if(p && g_rat_ovf){ p_fail(&P, "rational overflow"); pat_unref(p); p = NULL; }
+    for(int i = 0; i < P.ndn; i++) pat_unref(P.dn[i]);
+    free(P.dn);
     if(!p)
         snprintf(err, errn, "%s", P.err[0] ? P.err : "parse error");
     free(src);
@@ -1750,6 +1867,10 @@ static void pat_dump(const t_pat *p, int depth){
         post("%*sinner%s", ind, "", p->u.inner.mode == INNER_SLOW ? "Slow" : "Fast");
         pat_dump(p->u.inner.arg, depth + 1);
         pat_dump(p->u.inner.kid, depth + 1);
+        break;
+    case PAT_DEGRADE:
+        post("%*sdegrade %g seed %d", ind, "", p->u.deg.amount, p->u.deg.seed);
+        pat_dump(p->u.deg.kid, depth + 1);
         break;
     case PAT_STACK:
         post("%*sstack[%d]", ind, "", p->u.stack.n);
