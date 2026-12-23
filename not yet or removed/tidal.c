@@ -1895,6 +1895,7 @@ typedef struct _tidal {
     t_clock  *x_clock;
     t_pat    *x_root;
     t_haps    x_haps;
+    t_rat    *x_until;                      // per layer: end of the notes still ringing
     t_rat     x_prev;           // end of the last queried window (exact)
     t_rat     x_anchor_cycle;
     double    x_anchor_time;    // logical time of the anchor
@@ -1981,8 +1982,9 @@ static void rests_push(t_rests *r, t_rat b, t_rat e){
     r->v[r->n++] = (t_rest){b, e};
 }
 // add the rests of one layer that start inside [w.b, w.e). The whole cycle is queried, so that
-// the full length of a rest is known at the moment it starts.
-static void layer_rests(const t_pat *p, t_span w, t_rests *out){
+// the full length of a rest is known at the moment it starts. Only notes that are really sent
+// (their onset is here) count as sound. *until: where the notes of earlier cycles stop ringing.
+static void layer_rests(const t_pat *p, t_span w, t_rests *out, t_rat *until){
     t_haps h = {0};
     for(int64_t c = rat_floor(w.b); rat_cmp(rat_int(c), w.e) < 0; c++){
         t_span cyc = { rat_int(c), rat_int(c + 1) };
@@ -1990,20 +1992,29 @@ static void layer_rests(const t_pat *p, t_span w, t_rests *out){
         p->query(p, cyc, &h);
         if(g_rat_ovf || g_qerr) continue;              // already reported by the onset query
         if(h.n) qsort(h.v, h.n, sizeof(t_hap), hap_cmp);
-        t_rat t = cyc.b;                               // silent from t, as far as we know
+        t_rat t = rat_max(cyc.b, *until);              // silent from t, as far as we know
+        t_rat ring = *until;
         for(int i = 0; i <= h.n; i++){
             t_rat b = cyc.e, e = cyc.e;                // i == h.n: the end of the cycle
             if(i < h.n){
-                if(!h.v[i].has_whole) continue;
-                b = rat_min(h.v[i].whole.b, cyc.e);
-                e = rat_min(h.v[i].whole.e, cyc.e);
+                if(!h.v[i].has_whole || rat_cmp(h.v[i].part.b, h.v[i].whole.b) != 0) continue;   /* onsets only */
+                b = h.v[i].whole.b;
+                e = h.v[i].whole.e;
+                ring = rat_max(ring, e);
             }
             if(rat_cmp(b, t) > 0 && rat_cmp(t, w.b) >= 0 && rat_cmp(t, w.e) < 0)
                 rests_push(out, t, b);
             t = rat_max(t, e);
         }
+        if(rat_cmp(w.e, cyc.e) >= 0) *until = ring;    // remember only once the cycle is over
     }
     free(h.v);
+}
+
+// forget the ringing notes (stop, reset, new pattern)
+static void rests_forget(t_tidal *x){
+    free(x->x_until);
+    x->x_until = NULL;
 }
 
 static void rest_out(t_tidal *x, const t_rest *r){
@@ -2031,10 +2042,13 @@ static void tidal_window(t_tidal *x){
     }
     if(x->x_haps.n) qsort(x->x_haps.v, x->x_haps.n, sizeof(t_hap), hap_cmp);
     t_rests rests = {0};                               // local: an outlet may call back into us
-    if(x->x_root->kind == PAT_STACK)
-        for(int i = 0; i < x->x_root->u.stack.n; i++) layer_rests(x->x_root->u.stack.kid[i], w, &rests);
-    else
-        layer_rests(x->x_root, w, &rests);
+    int stack = x->x_root->kind == PAT_STACK, layers = stack ? x->x_root->u.stack.n : 1;
+    if(!x->x_until){
+        x->x_until = (t_rat *)malloc(sizeof(t_rat) * (layers + 1));
+        for(int i = 0; i < layers; i++) x->x_until[i] = rat_int(0);
+    }
+    for(int i = 0; i < layers; i++)
+        layer_rests(stack ? x->x_root->u.stack.kid[i] : x->x_root, w, &rests, &x->x_until[i]);
     if(rests.n) qsort(rests.v, rests.n, sizeof(t_rest), rest_cmp);
     int r = 0;
     for(int i = 0; i < x->x_haps.n; i++){
@@ -2067,6 +2081,7 @@ static void tidal_tick(t_tidal *x){
 }
 
 static void tidal_reset(t_tidal *x){
+    rests_forget(x);
     x->x_prev = rat_int(0);
     x->x_anchor_cycle = rat_int(0);
     x->x_anchor_time = clock_getlogicaltime();
@@ -2087,6 +2102,7 @@ static void tidal_stop(t_tidal *x){
     tidal_window(x);
     clock_unset(x->x_clock);
     x->x_running = 0;
+    rests_forget(x);
 //    x->x_anchor_cycle = x->x_prev; // pause
     x->x_prev = rat_int(0);
     x->x_anchor_cycle = rat_int(0);
@@ -2144,6 +2160,7 @@ static void tidal_set(t_tidal *x, t_symbol *s, int ac, t_atom *av){
     t_pat *old = x->x_root;
     x->x_root = p;
     pat_unref(old);
+    rests_forget(x);
 }
 
 // debug: print the parsed tree, one node per line, children indented
@@ -2261,6 +2278,7 @@ static void tidal_free(t_tidal *x){
     clock_free(x->x_clock);
     pat_unref(x->x_root);
     free(x->x_haps.v);
+    rests_forget(x);
 }
 
 static void *tidal_new(t_symbol *s, int ac, t_atom *av){
@@ -2269,6 +2287,7 @@ static void *tidal_new(t_symbol *s, int ac, t_atom *av){
     x->x_clock = clock_new(x, (t_method)tidal_tick);
     x->x_root = mk_silence();
     memset(&x->x_haps, 0, sizeof x->x_haps);
+    x->x_until = NULL;
     x->x_cps = 0.5; // 1 cycle = 2s
     x->x_tick_ms = 1;
     x->x_running = 0;
