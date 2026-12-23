@@ -132,6 +132,7 @@
  *            query <b> <e> [onsets]   (debug: prints haps to the Pd window;
  *                                      "onsets" keeps only haps starting in the window)
  *            dump            (debug: prints the parsed tree, indented)
+ *            speed <percent> (multiplies cps/dur; default 100)
  *            pause           (stop the clock and keep the position; start resumes)
  *            set <position>  (cycle number + fraction, playing or not; set 0 = reset)
  * Outlets:   left: onset value (float, symbol, or a list for `:`);  second: whole duration in
@@ -139,7 +140,7 @@
  *            A rest sends its length as a NEGATIVE float on the second outlet (ms), when it starts.
  *            Each comma layer of the top stack has its own rests (nested stacks count as one layer);
  *            consecutive rests are one value, split at cycle boundaries.
- *            Third outlet: onset of each note or rest, in cycles, as list [layer, float, fraction symbol, duration in cycles].
+ *            Third outlet: onset of each note or rest, in cycles, as list [layer, float, fraction symbol, duration in cycles, duration fraction symbol].
  *            A rest is negative in both durations.
  *            Fourth outlet: phase, the cycle number plus the position in the cycle (float), every tick.
  *            Rightmost outlet: bang at the end of each cycle, before anything of the next one.
@@ -1915,6 +1916,7 @@ typedef struct _seqmini {
     t_rat     x_prev;           // end of the last queried window (exact)
     t_rat     x_anchor_cycle;
     double    x_anchor_time;    // logical time of the anchor
+    double    x_speed;          // multiplier on cps (1 = 100%)
     double    x_cps;
     double    x_tick_ms;
     int       x_running;
@@ -1925,7 +1927,7 @@ typedef struct _seqmini {
 static t_rat seqmini_now_cycle(t_seqmini *x){
     if(!x->x_running) return x->x_anchor_cycle;
     double ms = clock_gettimesince(x->x_anchor_time);
-    int64_t q = (int64_t)(ms * x->x_cps * (QGRID / 1000.0));
+    int64_t q = (int64_t)(ms * x->x_cps * x->x_speed * (QGRID / 1000.0));
     return rat_add(x->x_anchor_cycle, rat_make(q, QGRID));
 }
 
@@ -2034,24 +2036,29 @@ static void rests_forget(t_seqmini *x){
 }
 
 static t_float dur_ms(const t_seqmini *x, t_float cycles){
-    return (t_float)(cycles * 1000. / x->x_cps);
+    return (t_float)(cycles * 1000. / (x->x_cps * x->x_speed));
 }
 
 // list: layer, onset in cycles as float, the same as an exact fraction symbol ("3/2", "1/1"), duration in cycles
-static void onset_out(t_seqmini *x, t_rat t, t_float dur, int layer){
+// as float and as fraction (negative for a rest)
+static void onset_out(t_seqmini *x, t_rat t, t_rat dur, int layer){
     char s[48];
     snprintf(s, sizeof s, "%lld/%lld", (long long)t.n, (long long)t.d);
-    t_atom a[4];
+    char d[48];
+    snprintf(d, sizeof d, "%lld/%lld", (long long)dur.n, (long long)dur.d);
+    t_atom a[5];
     SETFLOAT(a, (t_float)layer);
     SETFLOAT(a + 1, (t_float)rat_f(t));
     SETSYMBOL(a + 2, gensym(s));
-    SETFLOAT(a + 3, dur);
-    outlet_list(x->x_out_onset, &s_list, 4, a);
+    SETFLOAT(a + 3, (t_float)rat_f(dur));
+    SETSYMBOL(a + 4, gensym(d));
+    outlet_list(x->x_out_onset, &s_list, 5, a);
 }
 
 static void rest_out(t_seqmini *x, const t_rest *r){
-    t_float dur = -(t_float)rat_f(rat_sub(r->e, r->b));
-    onset_out(x, r->b, dur, r->layer);
+    t_rat length = rat_sub(r->b, r->e);                // begin - end: negative
+    t_float dur = (t_float)rat_f(length);
+    onset_out(x, r->b, length, r->layer);
     outlet_float(x->x_out_dur, dur_ms(x, dur));
 }
 
@@ -2089,20 +2096,21 @@ static void seqmini_segment(t_seqmini *x, t_rat end){
         t_hap *h = &x->x_haps.v[i];
         if(!h->has_whole || rat_cmp(h->part.b, h->whole.b) != 0) continue;   /* onsets only */
         while(r < rests.n && rat_cmp(rests.v[r].b, h->whole.b) <= 0) rest_out(x, &rests.v[r++]);
-        t_float dur = (t_float)rat_f(rat_sub(h->whole.e, h->whole.b));
+        t_rat length = rat_sub(h->whole.e, h->whole.b);
+        t_float dur = (t_float)rat_f(length);
         t_rat onset = h->whole.b;                          // copy first: an outlet may call back and reuse x_haps
         int layer = h->layer;
         t_atom value = h->value;
         if(h->list){
             int n;
             t_atom *av = list_atoms(h->list, &n);
-            onset_out(x, onset, dur, layer);
+            onset_out(x, onset, length, layer);
             outlet_float(x->x_out_dur, dur_ms(x, dur));
             outlet_list(x->x_out_val, &s_list, n, av);
             free(av);
             continue;
         }
-        onset_out(x, onset, dur, layer);
+        onset_out(x, onset, length, layer);
         outlet_float(x->x_out_dur, dur_ms(x, dur));
         if(value.a_type == A_FLOAT) outlet_float(x->x_out_val, value.a_w.w_float);
         else outlet_symbol(x->x_out_val, value.a_w.w_symbol);
@@ -2214,6 +2222,19 @@ static void seqmini_dur(t_seqmini *x, t_floatarg f){
         return;
     }
     seqmini_cps(x, 1000. / f);
+}
+
+// speed in percent, on top of cps / dur: 100 = no change, 200 = twice as fast
+static void seqmini_speed(t_seqmini *x, t_floatarg f){
+    if(f <= 0){
+        pd_error(x, "seqmini: speed must be > 0 (use pause to halt)");
+        return;
+    }
+    if(x->x_running){                                  /* re-anchor, no jump */
+        x->x_anchor_cycle = seqmini_now_cycle(x);
+        x->x_anchor_time = clock_getlogicaltime();
+    }
+    x->x_speed = f / 100.;
 }
 
 static void seqmini_tickms(t_seqmini *x, t_floatarg f){
@@ -2381,6 +2402,7 @@ static void *seqmini_new(t_symbol *s, int ac, t_atom *av){
     x->x_out_dur = outlet_new(&x->x_obj, &s_float);
     x->x_in_bang = 0;
     x->x_jump = 0;
+    x->x_speed = 1.;
     x->x_out_onset = outlet_new(&x->x_obj, &s_list);
     x->x_out_phase = outlet_new(&x->x_obj, &s_float);
     x->x_out_cycle = outlet_new(&x->x_obj, &s_bang);
@@ -2401,6 +2423,7 @@ void setup_seq0x2emini(void){
     class_addmethod(seqmini_class, (t_method)seqmini_set_phase, gensym("set"), A_FLOAT, 0);
     class_addmethod(seqmini_class, (t_method)seqmini_reset, gensym("reset"), 0);
     class_addmethod(seqmini_class, (t_method)seqmini_cps, gensym("cps"), A_FLOAT, 0);
+    class_addmethod(seqmini_class, (t_method)seqmini_speed, gensym("speed"), A_FLOAT, 0);
     class_addmethod(seqmini_class, (t_method)seqmini_dur, gensym("dur"), A_FLOAT, 0);
     class_addmethod(seqmini_class, (t_method)seqmini_tickms, gensym("tick"), A_FLOAT, 0);
     class_addmethod(seqmini_class, (t_method)seqmini_query, gensym("query"), A_FLOAT, A_FLOAT, A_DEFSYM, 0);
