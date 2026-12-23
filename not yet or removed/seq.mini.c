@@ -132,6 +132,8 @@
  *            query <b> <e> [onsets]   (debug: prints haps to the Pd window;
  *                                      "onsets" keeps only haps starting in the window)
  *            dump            (debug: prints the parsed tree, indented)
+ *            pause           (stop the clock and keep the position; start resumes)
+ *            set <position>  (cycle number + fraction, playing or not; set 0 = reset)
  * Outlets:   left: onset value (float, symbol, or a list for `:`);  second: whole duration in
  *            milliseconds (float), sent just before the value.
  *            A rest sends its length as a NEGATIVE float on the second outlet (ms), when it starts.
@@ -1905,10 +1907,11 @@ typedef struct _seqmini {
     t_haps    x_haps;
     t_rat    *x_until;                      // per layer: end of the notes still ringing
     t_outlet *x_out_onset;                  // list: onset as float and fraction
+    unsigned  x_jump;                       // counts pause/stop/set, to abandon a window in progress
     t_outlet *x_out_phase;                  // float: cycle position, every tick
     t_outlet *x_out_cycle;                  // bang at the end of each cycle
     int64_t   x_banged;                     // last boundary banged
-    int       x_in_bang;                    // inside the cycle bang or phase output
+    int       x_in_bang;                    // inside a window: a stop or pause from an outlet must not flush
     t_rat     x_prev;           // end of the last queried window (exact)
     t_rat     x_anchor_cycle;
     double    x_anchor_time;    // logical time of the anchor
@@ -2080,6 +2083,7 @@ static void seqmini_segment(t_seqmini *x, t_rat end){
     for(int i = 0; i < layers; i++)
         layer_rests(stack ? x->x_root->u.stack.kid[i] : x->x_root, w, &rests, &x->x_until[i], i);
     if(rests.n) qsort(rests.v, rests.n, sizeof(t_rest), rest_cmp);
+    x->x_prev = end;       // before any output: a pause or set sent from an outlet keeps its position
     int r = 0;
     for(int i = 0; i < x->x_haps.n; i++){
         t_hap *h = &x->x_haps.v[i];
@@ -2105,33 +2109,34 @@ static void seqmini_segment(t_seqmini *x, t_rat end){
     }
     while(r < rests.n) rest_out(x, &rests.v[r++]);
     free(rests.v);
-    x->x_prev = end;
     lists_release();
 }
 
 // output everything up to now, stopping at each cycle boundary: the bang for the ended cycle
 // goes out before anything of the new one, and a pattern sent from that bang plays from its start
-static void seqmini_window(t_seqmini *x){
+static void seqmini_run(t_seqmini *x){
     t_rat end = seqmini_now_cycle(x);
+    unsigned jump = x->x_jump;
     int64_t k = rat_floor(x->x_prev);
     if(rat_cmp(rat_int(k), x->x_prev) < 0) k++;
     for(; rat_cmp(rat_int(k), end) <= 0; k++){
         if(k <= x->x_banged) continue;                     // no cycle ends at 0, never bang twice
         if(rat_cmp(x->x_prev, rat_int(k)) < 0) seqmini_segment(x, rat_int(k));
+        if(x->x_jump != jump) return;
         x->x_banged = k;
-        x->x_in_bang = 1;
         outlet_bang(x->x_out_cycle);
-        x->x_in_bang = 0;
-        if(rat_cmp(x->x_prev, rat_int(k)) != 0) return;    // reset or stopped from the bang
+        if(x->x_jump != jump) return;                      // paused, stopped or moved from the bang
     }
     // phase (cycle number + fraction), after any bang and before this tick's notes
-    t_rat before = x->x_prev;
-    int was_in = x->x_in_bang;
-    x->x_in_bang = 1;                                       // a stop sent from here plays nothing more
     outlet_float(x->x_out_phase, (t_float)rat_f(end));
-    x->x_in_bang = was_in;
-    if(!x->x_running || rat_cmp(x->x_prev, before) != 0) return;   // reset or stopped from the phase
+    if(x->x_jump != jump) return;
     seqmini_segment(x, end);
+}
+static void seqmini_window(t_seqmini *x){
+    int was_in = x->x_in_bang;
+    x->x_in_bang = 1;
+    seqmini_run(x);
+    x->x_in_bang = was_in;
 }
 
 static void seqmini_tick(t_seqmini *x){
@@ -2140,14 +2145,17 @@ static void seqmini_tick(t_seqmini *x){
     clock_delay(x->x_clock, x->x_tick_ms);
 }
 
-static void seqmini_reset(t_seqmini *x){
-    x->x_banged = 0;
+// move to a position, playing or not
+static void seqmini_goto(t_seqmini *x, t_rat pos){
+    x->x_banged = rat_floor(pos);
     rests_forget(x);
-    x->x_prev = rat_int(0);
-    x->x_anchor_cycle = rat_int(0);
+    x->x_prev = x->x_anchor_cycle = pos;
     x->x_anchor_time = clock_getlogicaltime();
+    x->x_jump++;
 }
-
+static void seqmini_reset(t_seqmini *x){
+    seqmini_goto(x, rat_int(0));
+}
 static void seqmini_start(t_seqmini *x){
     if(x->x_running)
         return;
@@ -2156,20 +2164,33 @@ static void seqmini_start(t_seqmini *x){
     x->x_running = 1;
     clock_delay(x->x_clock, 0);
 }
-
 static void seqmini_stop(t_seqmini *x){
-    if(!x->x_running)
-        return;
-    if(!x->x_in_bang)          // stopped by the bang or phase: play nothing of the new cycle
+    if(x->x_running && !x->x_in_bang)                      // flush what is due, unless sent from an outlet
         seqmini_window(x);
     clock_unset(x->x_clock);
     x->x_running = 0;
-    rests_forget(x);
-    x->x_banged = 0;
-//    x->x_anchor_cycle = x->x_prev; // pause
-    x->x_prev = rat_int(0);
-    x->x_anchor_cycle = rat_int(0);
+    seqmini_goto(x, rat_int(0));
 }
+static void seqmini_pause(t_seqmini *x){
+    if(!x->x_running) return;
+    if(!x->x_in_bang)
+        seqmini_window(x);
+    if(!x->x_running) return;                              // stopped or paused during that flush
+    clock_unset(x->x_clock);
+    x->x_running = 0;
+    x->x_anchor_cycle = x->x_prev;                         // start resumes here
+    x->x_jump++;
+}
+static void seqmini_set_phase(t_seqmini *x, t_floatarg f){
+    if(!(f >= 0 && f < 1e9)){ pd_error(x, "seqmini: set needs a position >= 0"); return; }
+    // a float near a simple fraction (2.333333) means that fraction, so its note is not skipped
+    double n = f * 720720., near = floor(n + 0.5);
+    t_rat pos = fabs(n - near) <= n * 1.2e-7 && fabs(n - near) < 0.45 ? rat_make((int64_t)near, 720720)
+                                                        : rat_make((int64_t)(f * (double)QGRID + 0.5), QGRID);
+    seqmini_goto(x, pos);
+}
+
+
 
 static void seqmini_float(t_seqmini *x, t_floatarg f){
     f != 0 ? seqmini_start(x) : seqmini_stop(x);
@@ -2359,6 +2380,7 @@ static void *seqmini_new(t_symbol *s, int ac, t_atom *av){
     x->x_out_val = outlet_new(&x->x_obj, &s_anything);
     x->x_out_dur = outlet_new(&x->x_obj, &s_float);
     x->x_in_bang = 0;
+    x->x_jump = 0;
     x->x_out_onset = outlet_new(&x->x_obj, &s_list);
     x->x_out_phase = outlet_new(&x->x_obj, &s_float);
     x->x_out_cycle = outlet_new(&x->x_obj, &s_bang);
@@ -2375,6 +2397,8 @@ void setup_seq0x2emini(void){
     class_addfloat(seqmini_class, seqmini_float);
     class_addmethod(seqmini_class, (t_method)seqmini_start, gensym("start"), 0);
     class_addmethod(seqmini_class, (t_method)seqmini_stop, gensym("stop"),  0);
+    class_addmethod(seqmini_class, (t_method)seqmini_pause, gensym("pause"), 0);
+    class_addmethod(seqmini_class, (t_method)seqmini_set_phase, gensym("set"), A_FLOAT, 0);
     class_addmethod(seqmini_class, (t_method)seqmini_reset, gensym("reset"), 0);
     class_addmethod(seqmini_class, (t_method)seqmini_cps, gensym("cps"), A_FLOAT, 0);
     class_addmethod(seqmini_class, (t_method)seqmini_dur, gensym("dur"), A_FLOAT, 0);
