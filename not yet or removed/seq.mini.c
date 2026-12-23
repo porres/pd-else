@@ -2420,9 +2420,57 @@ static void *seqmini_new(t_symbol *s, int ac, t_atom *av){
     x->x_out_phase = outlet_new(&x->x_obj, &s_float);
     x->x_out_cycle = outlet_new(&x->x_obj, &s_bang);
     x->x_banged = 0;
-    if(ac)
-        seqmini_set(x, &s_list, ac, av);
+    while(ac){
+        t_symbol *sym = atom_getsymbol(av);
+        if(sym == gensym("-cps")){
+            if(ac >= 2){
+                av++, ac--;
+                if(av->a_type == A_FLOAT){
+                    x->x_cps = atom_getfloat(av);
+                    av++, ac--;
+                }
+                else
+                    goto errstate;
+            }
+            else
+                goto errstate;
+        }
+        else if(sym == gensym("-dur")){
+            if(ac >= 2){
+                av++, ac--;
+                if(av->a_type == A_FLOAT){
+                    x->x_cps = 1000. / atom_getfloat(av);
+                    av++, ac--;
+                }
+                else
+                    goto errstate;
+            }
+            else
+                goto errstate;
+        }
+        else if(sym == gensym("-rate")){
+            if(ac >= 2){
+                av++, ac--;
+                if(av->a_type == A_FLOAT){
+                    float rate = atom_getfloat(av);
+                    x->x_tick_ms = rate < 0.5 ? 0.5 : rate;
+                    av++, ac--;
+                }
+                else
+                    goto errstate;
+            }
+            else
+                goto errstate;
+        }
+        else{
+            seqmini_set(x, &s_list, ac, av);
+            ac = 0;
+        }
+    }
     return(x);
+errstate:
+    pd_error(x, "[seq.mini]: improper creation arguments");
+    return(NULL);
 }
 
 void setup_seq0x2emini(void){
@@ -2439,7 +2487,7 @@ void setup_seq0x2emini(void){
     class_addmethod(seqmini_class, (t_method)seqmini_cps, gensym("cps"), A_FLOAT, 0);
     class_addmethod(seqmini_class, (t_method)seqmini_speed, gensym("speed"), A_FLOAT, 0);
     class_addmethod(seqmini_class, (t_method)seqmini_dur, gensym("dur"), A_FLOAT, 0);
-    class_addmethod(seqmini_class, (t_method)seqmini_tickms, gensym("tick"), A_FLOAT, 0);
+    class_addmethod(seqmini_class, (t_method)seqmini_tickms, gensym("rate"), A_FLOAT, 0);
     class_addmethod(seqmini_class, (t_method)seqmini_query, gensym("query"), A_FLOAT, A_FLOAT, A_DEFSYM, 0);
     class_addmethod(seqmini_class, (t_method)seqmini_dump, gensym("dump"), 0);
 //    post("[seqmini]: prototype, mini-notation milestone 1");
