@@ -137,7 +137,7 @@
  *            A rest sends its length as a NEGATIVE float on the second outlet (ms), when it starts.
  *            Each comma layer of the top stack has its own rests (nested stacks count as one layer);
  *            consecutive rests are one value, split at cycle boundaries.
- *            Third outlet: onset of each note or rest, in cycles, as list [float, fraction symbol, duration in cycles].
+ *            Third outlet: onset of each note or rest, in cycles, as list [layer, float, fraction symbol, duration in cycles].
  *            A rest is negative in both durations.
  *            Rightmost outlet: bang at the end of each cycle, before anything of the next one.
  */
@@ -273,6 +273,7 @@ typedef struct {
     t_atom value;
     double dv;                               // the value as a double (a float atom is only 32 bit); used as an argument
     const t_list *list;                      // non-NULL: the value is a list (value is then A_NULL)
+    int layer;                               // top-level comma branch (0 = not stacked)
 } t_hap;
 typedef struct { t_hap *v; int n, cap; } t_haps;
 
@@ -365,7 +366,7 @@ static void pure_query(const t_pat *p, t_span q, t_haps *out){
         t_hap h;
         h.whole.b = rat_int(c); h.whole.e = rat_int(c + 1); h.has_whole = 1;
         h.part.b = b; h.part.e = e;
-        h.value = p->u.pure.value; h.dv = p->u.pure.dval; h.list = NULL;
+        h.value = p->u.pure.value; h.dv = p->u.pure.dval; h.list = NULL; h.layer = 0;
         haps_push(out, h);
         b = e;
     }
@@ -442,6 +443,7 @@ static void range_query(const t_pat *p, t_span q, t_haps *out){
                 o.dv = a < b ? a + i : a - i;
                 SETFLOAT(&o.value, (t_float)o.dv);
                 o.list = NULL;
+                o.layer = 0;
                 haps_push(out, o);
             }
         }
@@ -503,6 +505,7 @@ static void range_arg_query(const t_pat *p, t_span q, t_haps *out){
                 SETFLOAT(&o.value, (t_float)v);
                 o.dv = v;
                 o.list = NULL;
+                o.layer = 0;
                 haps_push(out, o);
             }
         }
@@ -548,6 +551,7 @@ static void stack_query(const t_pat *p, t_span q, t_haps *out){
         g_qerr = 0;
         p->u.stack.kid[i]->query(p->u.stack.kid[i], q, out);
         if(g_qerr) out->n = from;
+        else for(int j = from; j < out->n; j++) out->v[j].layer = i;
         g_qerr = outer;
     }
 }
@@ -738,7 +742,7 @@ static t_pat *mk_repcyc(t_pat *kid, t_rat n){          // n > 0
     return p;
 }
 // ---- patterned argument: Strudel's register() join path ----
-// register() turns f(arg, pat) with a non-pure arg into  innerJoin(arg.fmap(v -> f(v, pat))):  the argument
+// register() turns f(arg, pat) with a non-pure arg into  innerJoin(arg.fmap(v => f(v, pat))):  the argument
 // is queried over the query, the inner pattern f(v, kid) over the PART of each argument hap, and a result
 // hap keeps the inner whole and part. So parts are split wherever the argument's haps are (e.g. at cycle
 // edges for <>), unlike the fast path for a pure argument (PAT_FAST etc.), which does not split.
@@ -1976,22 +1980,22 @@ static void list_str(const t_list *l, char *buf, size_t size, size_t *pos){
 }
 
 // ---- rests: the silences of each layer (a child of the top comma stack), split at cycle boundaries ----
-typedef struct { t_rat b, e; } t_rest;
+typedef struct { t_rat b, e; int layer; } t_rest;
 typedef struct { t_rest *v; int n, cap; } t_rests;
 static int rest_cmp(const void *a, const void *b){
     return rat_cmp(((const t_rest *)a)->b, ((const t_rest *)b)->b);
 }
-static void rests_push(t_rests *r, t_rat b, t_rat e){
+static void rests_push(t_rests *r, t_rat b, t_rat e, int layer){
     if(r->n == r->cap){
         r->cap = r->cap ? r->cap * 2 : 16;
         r->v = (t_rest *)realloc(r->v, sizeof(t_rest) * r->cap);
     }
-    r->v[r->n++] = (t_rest){b, e};
+    r->v[r->n++] = (t_rest){b, e, layer};
 }
 // add the rests of one layer that start inside [w.b, w.e). The whole cycle is queried, so that
 // the full length of a rest is known at the moment it starts. Only notes that are really sent
 // (their onset is here) count as sound. *until: where the notes of earlier cycles stop ringing.
-static void layer_rests(const t_pat *p, t_span w, t_rests *out, t_rat *until){
+static void layer_rests(const t_pat *p, t_span w, t_rests *out, t_rat *until, int layer){
     t_haps h = {0};
     for(int64_t c = rat_floor(w.b); rat_cmp(rat_int(c), w.e) < 0; c++){
         t_span cyc = { rat_int(c), rat_int(c + 1) };
@@ -2010,7 +2014,7 @@ static void layer_rests(const t_pat *p, t_span w, t_rests *out, t_rat *until){
                 ring = rat_max(ring, e);
             }
             if(rat_cmp(b, t) > 0 && rat_cmp(t, w.b) >= 0 && rat_cmp(t, w.e) < 0)
-                rests_push(out, t, b);
+                rests_push(out, t, b, layer);
             t = rat_max(t, e);
         }
         if(rat_cmp(w.e, cyc.e) >= 0) *until = ring;    // remember only once the cycle is over
@@ -2028,20 +2032,21 @@ static t_float dur_ms(const t_seqmini *x, t_float cycles){
     return (t_float)(cycles * 1000. / x->x_cps);
 }
 
-// list: onset in cycles as float, the same as an exact fraction symbol ("3/2", "1/1"), duration in cycles
-static void onset_out(t_seqmini *x, t_rat t, t_float dur){
+// list: layer, onset in cycles as float, the same as an exact fraction symbol ("3/2", "1/1"), duration in cycles
+static void onset_out(t_seqmini *x, t_rat t, t_float dur, int layer){
     char s[48];
     snprintf(s, sizeof s, "%lld/%lld", (long long)t.n, (long long)t.d);
-    t_atom a[3];
-    SETFLOAT(a, (t_float)rat_f(t));
-    SETSYMBOL(a + 1, gensym(s));
-    SETFLOAT(a + 2, dur);
-    outlet_list(x->x_out_onset, &s_list, 3, a);
+    t_atom a[4];
+    SETFLOAT(a, (t_float)layer);
+    SETFLOAT(a + 1, (t_float)rat_f(t));
+    SETSYMBOL(a + 2, gensym(s));
+    SETFLOAT(a + 3, dur);
+    outlet_list(x->x_out_onset, &s_list, 4, a);
 }
 
 static void rest_out(t_seqmini *x, const t_rest *r){
     t_float dur = -(t_float)rat_f(rat_sub(r->e, r->b));
-    onset_out(x, r->b, dur);
+    onset_out(x, r->b, dur, r->layer);
     outlet_float(x->x_out_dur, dur_ms(x, dur));
 }
 
@@ -2071,7 +2076,7 @@ static void seqmini_segment(t_seqmini *x, t_rat end){
         for(int i = 0; i < layers; i++) x->x_until[i] = rat_int(0);
     }
     for(int i = 0; i < layers; i++)
-        layer_rests(stack ? x->x_root->u.stack.kid[i] : x->x_root, w, &rests, &x->x_until[i]);
+        layer_rests(stack ? x->x_root->u.stack.kid[i] : x->x_root, w, &rests, &x->x_until[i], i);
     if(rests.n) qsort(rests.v, rests.n, sizeof(t_rest), rest_cmp);
     int r = 0;
     for(int i = 0; i < x->x_haps.n; i++){
@@ -2080,17 +2085,18 @@ static void seqmini_segment(t_seqmini *x, t_rat end){
         while(r < rests.n && rat_cmp(rests.v[r].b, h->whole.b) <= 0) rest_out(x, &rests.v[r++]);
         t_float dur = (t_float)rat_f(rat_sub(h->whole.e, h->whole.b));
         t_rat onset = h->whole.b;                          // copy first: an outlet may call back and reuse x_haps
+        int layer = h->layer;
         t_atom value = h->value;
         if(h->list){
             int n;
             t_atom *av = list_atoms(h->list, &n);
-            onset_out(x, onset, dur);
+            onset_out(x, onset, dur, layer);
             outlet_float(x->x_out_dur, dur_ms(x, dur));
             outlet_list(x->x_out_val, &s_list, n, av);
             free(av);
             continue;
         }
-        onset_out(x, onset, dur);
+        onset_out(x, onset, dur, layer);
         outlet_float(x->x_out_dur, dur_ms(x, dur));
         if(value.a_type == A_FLOAT) outlet_float(x->x_out_val, value.a_w.w_float);
         else outlet_symbol(x->x_out_val, value.a_w.w_symbol);
