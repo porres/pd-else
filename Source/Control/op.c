@@ -171,6 +171,7 @@ static void *op_new(t_symbol *s, int ac, t_atom *av){
     x->x_val_size = 0;
     x->x_out_scratch = NULL;
     x->x_out_scratch_size = 0;
+    x->x_op = 0;
     if(ac && av->a_type == A_SYMBOL){
         s = atom_getsymbol(av);
         if(s == gensym("<"))
@@ -231,7 +232,6 @@ static void *op_new(t_symbol *s, int ac, t_atom *av){
     }
     else if(ac && av->a_type != A_FLOAT)
         goto errstate;
-
     if(ac){
         for(int i = 0; i < ac; i++)
             if(av[i].a_type != A_FLOAT)
@@ -241,7 +241,7 @@ static void *op_new(t_symbol *s, int ac, t_atom *av){
             x->x_val_list[i] = atom_getfloat(av+i);
         x->x_val_size = ac;
     }
-    else{ // "no args": single value 0, matches op~'s default
+    else{ // "no args": single value 0
         x->x_val_list = (t_float *)getbytes(sizeof(t_float));
         x->x_val_list[0] = 0.;
         x->x_val_size = 1;
