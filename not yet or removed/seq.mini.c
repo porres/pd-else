@@ -132,12 +132,13 @@
  *            query <b> <e> [onsets]   (debug: prints haps to the Pd window;
  *                                      "onsets" keeps only haps starting in the window)
  *            dump            (debug: prints the parsed tree, indented)
- * Outlets:   left: onset value (float, symbol, or a list for `:`);  right: whole duration in
- *            cycles (float), sent just before the value.
- *            A rest sends its length as a NEGATIVE float on the right outlet only, when it starts.
+ * Outlets:   left: onset value (float, symbol, or a list for `:`);  second: whole duration in
+ *            milliseconds (float), sent just before the value.
+ *            A rest sends its length as a NEGATIVE float on the second outlet (ms), when it starts.
  *            Each comma layer of the top stack has its own rests (nested stacks count as one layer);
  *            consecutive rests are one value, split at cycle boundaries.
- *            Third outlet: onset of each note or rest, in cycles, as list [float, fraction symbol].
+ *            Third outlet: onset of each note or rest, in cycles, as list [float, fraction symbol, duration in cycles].
+ *            A rest is negative in both durations.
  *            Rightmost outlet: bang at the end of each cycle, before anything of the next one.
  */
 
@@ -2023,19 +2024,25 @@ static void rests_forget(t_seqmini *x){
     x->x_until = NULL;
 }
 
-// onset in cycles, as a list: float, then the exact fraction as a symbol ("3/2", "1/1")
-static void onset_out(t_seqmini *x, t_rat t){
+static t_float dur_ms(const t_seqmini *x, t_float cycles){
+    return (t_float)(cycles * 1000. / x->x_cps);
+}
+
+// list: onset in cycles as float, the same as an exact fraction symbol ("3/2", "1/1"), duration in cycles
+static void onset_out(t_seqmini *x, t_rat t, t_float dur){
     char s[48];
     snprintf(s, sizeof s, "%lld/%lld", (long long)t.n, (long long)t.d);
-    t_atom a[2];
+    t_atom a[3];
     SETFLOAT(a, (t_float)rat_f(t));
     SETSYMBOL(a + 1, gensym(s));
-    outlet_list(x->x_out_onset, &s_list, 2, a);
+    SETFLOAT(a + 2, dur);
+    outlet_list(x->x_out_onset, &s_list, 3, a);
 }
 
 static void rest_out(t_seqmini *x, const t_rest *r){
-    onset_out(x, r->b);
-    outlet_float(x->x_out_dur, -(t_float)rat_f(rat_sub(r->e, r->b)));
+    t_float dur = -(t_float)rat_f(rat_sub(r->e, r->b));
+    onset_out(x, r->b, dur);
+    outlet_float(x->x_out_dur, dur_ms(x, dur));
 }
 
 static void seqmini_segment(t_seqmini *x, t_rat end){
@@ -2077,14 +2084,14 @@ static void seqmini_segment(t_seqmini *x, t_rat end){
         if(h->list){
             int n;
             t_atom *av = list_atoms(h->list, &n);
-            onset_out(x, onset);
-            outlet_float(x->x_out_dur, dur);
+            onset_out(x, onset, dur);
+            outlet_float(x->x_out_dur, dur_ms(x, dur));
             outlet_list(x->x_out_val, &s_list, n, av);
             free(av);
             continue;
         }
-        onset_out(x, onset);
-        outlet_float(x->x_out_dur, dur);
+        onset_out(x, onset, dur);
+        outlet_float(x->x_out_dur, dur_ms(x, dur));
         if(value.a_type == A_FLOAT) outlet_float(x->x_out_val, value.a_w.w_float);
         else outlet_symbol(x->x_out_val, value.a_w.w_symbol);
     }
