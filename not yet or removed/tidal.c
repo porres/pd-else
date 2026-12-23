@@ -117,8 +117,9 @@
  *     Ops apply in the order written (`a?:1`, `a:1?`, `a!2:<0 1>`, `a:<0 1>!2`, `bd(3,8):1`). A space may come\
  *     before `:` where it may before `*`, and after it (`a: 1`). Inside a euclid argument a `:` is parsed and\
  *     dropped like every op (`bd(3:1,8)` is `bd(3,8)`); `bd([3:1],8)` is a list argument.\
- *     `[a:b]:c` is  a b c  (a list on the left is appended to), `a:[b:c]` is  a [b c] , a NESTED list. Pd lists are\
- *     flat, so the outlet sends  a b c  for both; `query` shows the nesting, `a [b c]`.\
+ *     `[a:b]:c` is  a b c  (a list on the left is appended to), `a:[b:c]` is  a [b, c] , a NESTED list as in\
+ *     Strudel. The outlet (and `query`) writes a nested list between the symbols "[" and "]": the atoms\
+ *     a [ b c ] ; numbers inside stay floats. The outermost list is the message itself and has no brackets.\
  *     A list where a number is expected behaves as in Strudel 1.3.0 (with fraction.js 5.3.4). As the factor of\
  *     `*` `/` it is the fraction first/second (`a*[1:2]` = `a*1/2`, further elements are ignored): the two must be\
  *     integers (a word, 0.5, Infinity or a nested list is the query error "Invalid argument"), second 0 is\
@@ -1887,13 +1888,22 @@ static int hap_cmp(const void *a, const void *b){
                    hb->has_whole ? hb->whole.b : hb->part.b);
 }
 
-// a list as flat Pd atoms (nesting is dropped, Pd has none); the caller frees
-static void list_flatten(const t_list *l, t_atom **v, int *n, int *cap){
+// a list as Pd atoms. A nested list keeps Strudel's structure: its elements go between the symbols "[" and "]"
+// ([a, [b, c]] is  a [ b c ] ; a word can't be a bracket, so this is unambiguous). The caller frees.
+static void atoms_push(t_atom **v, int *n, int *cap, t_atom a){
+    if(*n == *cap){ *cap = *cap ? *cap * 2 : 8; *v = (t_atom *)realloc(*v, sizeof(t_atom) * *cap); }
+    (*v)[(*n)++] = a;
+}
+static void list_to_atoms(const t_list *l, t_atom **v, int *n, int *cap){
     const t_item **it = list_items(l);
     for(int i = 0; i < l->n; i++){
-        if(it[i]->sub){ list_flatten(it[i]->sub, v, n, cap); continue; }
-        if(*n == *cap){ *cap = *cap ? *cap * 2 : 8; *v = (t_atom *)realloc(*v, sizeof(t_atom) * *cap); }
-        (*v)[(*n)++] = it[i]->a;
+        if(!it[i]->sub){ atoms_push(v, n, cap, it[i]->a); continue; }
+        t_atom br;
+        SETSYMBOL(&br, gensym("["));
+        atoms_push(v, n, cap, br);
+        list_to_atoms(it[i]->sub, v, n, cap);
+        SETSYMBOL(&br, gensym("]"));
+        atoms_push(v, n, cap, br);
     }
     free(it);
 }
@@ -1901,18 +1911,19 @@ static t_atom *list_atoms(const t_list *l, int *n){
     t_atom *v = NULL;
     int cap = 0;
     *n = 0;
-    list_flatten(l, &v, n, &cap);
+    list_to_atoms(l, &v, n, &cap);
     return v;
 }
-// for 'query': elements separated by spaces, a nested list in [ ]; cut with "..." when the buffer is full
+// for 'query': the same text as the outlet's atoms; cut with "..." when the buffer is full
 static void list_str(const t_list *l, char *buf, size_t size, size_t *pos){
     const t_item **it = list_items(l);
     for(int i = 0; i < l->n && *pos + 8 < size; i++){
         if(i) buf[(*pos)++] = ' ';
         if(it[i]->sub){
             buf[(*pos)++] = '[';
+            buf[(*pos)++] = ' ';
             list_str(it[i]->sub, buf, size, pos);
-            if(*pos + 2 < size) buf[(*pos)++] = ']';
+            if(*pos + 3 < size){ buf[(*pos)++] = ' '; buf[(*pos)++] = ']'; }
         }
         else {
             char v[MAXPDSTRING];
@@ -1945,7 +1956,7 @@ static void tidal_window(t_tidal *x){
         lists_release();
         return;
     }
-    qsort(x->x_haps.v, x->x_haps.n, sizeof(t_hap), hap_cmp);
+    if(x->x_haps.n) qsort(x->x_haps.v, x->x_haps.n, sizeof(t_hap), hap_cmp);
     for(int i = 0; i < x->x_haps.n; i++){
         t_hap *h = &x->x_haps.v[i];
         if(!h->has_whole || rat_cmp(h->part.b, h->whole.b) != 0) continue;   /* onsets only */
@@ -2130,7 +2141,7 @@ static void tidal_query(t_tidal *x, t_floatarg b, t_floatarg e, t_symbol *mode){
     x->x_root->query(x->x_root, q, &h);
     if(g_rat_ovf){ pd_error(x, "tidal: rational overflow"); free(h.v); lists_release(); return; }
     if(g_qerr){ pd_error(x, "tidal: %s", g_qerr_msg); free(h.v); lists_release(); return; }
-    qsort(h.v, h.n, sizeof(t_hap), hap_cmp);
+    if(h.n) qsort(h.v, h.n, sizeof(t_hap), hap_cmp);
     for(int i = 0; i < h.n; i++){
         char v[MAXPDSTRING], a[48], bb[48], c[48], d[48];
         if(onsets && !(h.v[i].has_whole && rat_cmp(h.v[i].part.b, h.v[i].whole.b) == 0)) continue;
