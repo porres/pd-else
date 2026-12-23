@@ -1899,6 +1899,7 @@ typedef struct _seqmini {
     t_rat    *x_until;                      // per layer: end of the notes still ringing
     t_outlet *x_out_cycle;                  // bang at the end of each cycle
     int64_t   x_banged;                     // last boundary banged
+    int       x_in_bang;                    // inside the cycle bang
     t_rat     x_prev;           // end of the last queried window (exact)
     t_rat     x_anchor_cycle;
     double    x_anchor_time;    // logical time of the anchor
@@ -2086,7 +2087,9 @@ static void seqmini_window(t_seqmini *x){
         if(k <= x->x_banged) continue;                     // no cycle ends at 0, never bang twice
         if(rat_cmp(x->x_prev, rat_int(k)) < 0) seqmini_segment(x, rat_int(k));
         x->x_banged = k;
+        x->x_in_bang = 1;
         outlet_bang(x->x_out_cycle);
+        x->x_in_bang = 0;
         if(rat_cmp(x->x_prev, rat_int(k)) != 0) return;    // reset or stopped from the bang
     }
     seqmini_segment(x, end);
@@ -2118,7 +2121,8 @@ static void seqmini_start(t_seqmini *x){
 static void seqmini_stop(t_seqmini *x){
     if(!x->x_running)
         return;
-    seqmini_window(x);
+    if(!x->x_in_bang)          // stopped by the cycle bang: play nothing of the new cycle
+        seqmini_window(x);
     clock_unset(x->x_clock);
     x->x_running = 0;
     rests_forget(x);
@@ -2315,6 +2319,7 @@ static void *seqmini_new(t_symbol *s, int ac, t_atom *av){
     x->x_anchor_time = clock_getlogicaltime();
     x->x_out_val = outlet_new(&x->x_obj, &s_anything);
     x->x_out_dur = outlet_new(&x->x_obj, &s_float);
+    x->x_in_bang = 0;
     x->x_out_cycle = outlet_new(&x->x_obj, &s_bang);
     x->x_banged = 0;
     if(ac)
