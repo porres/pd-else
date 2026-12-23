@@ -128,12 +128,13 @@
  *     and with negative steps it is an error. As a start or stop of `..` it gives no values.\
  * Deferred: %  {}
  *
- * Messages:  list <mini...> | start | stop | reset | cps <f> | tick <ms>
+ * Messages:  list <mini...> | start | continue | stop | reset | cps <f> | tick <ms>
  *            query <b> <e> [onsets]   (debug: prints haps to the Pd window;
  *                                      "onsets" keeps only haps starting in the window)
  *            dump            (debug: prints the parsed tree, indented)
  *            speed <percent> (multiplies cps/dur; default 100)
- *            pause           (stop the clock and keep the position; start resumes)
+ *            pause           (stop the clock and keep the position; continue resumes; start begins again from 0,
+ *                             or, if stopped, from the position given by set)
  *            set <position>  (cycle number + fraction, playing or not; set 0 = reset)
  * Outlets:   left: onset value (float, symbol, or a list for `:`);  second: whole duration in
  *            milliseconds (float), sent just before the value.
@@ -1909,6 +1910,7 @@ typedef struct _seqmini {
     t_rat    *x_until;                      // per layer: end of the notes still ringing
     t_outlet *x_out_onset;                  // list: onset as float and fraction
     unsigned  x_jump;                       // counts pause/stop/set, to abandon a window in progress
+    int       x_paused;                     // continue only works from here
     t_outlet *x_out_phase;                  // float: cycle position, every tick
     t_outlet *x_out_cycle;                  // bang at the end of each cycle
     int64_t   x_banged;                     // last boundary banged
@@ -2165,8 +2167,16 @@ static void seqmini_reset(t_seqmini *x){
     seqmini_goto(x, rat_int(0));
 }
 static void seqmini_start(t_seqmini *x){
-    if(x->x_running)
-        return;
+    // from the beginning; when stopped, from where `set` put it (stop and reset leave that at 0)
+    int stopped = !x->x_running && !x->x_paused;
+    seqmini_goto(x, stopped ? x->x_prev : rat_int(0));
+    x->x_paused = 0;
+    x->x_running = 1;
+    clock_delay(x->x_clock, 0);
+}
+static void seqmini_continue(t_seqmini *x){           // only resumes a pause
+    if(!x->x_paused) return;
+    x->x_paused = 0;
     x->x_anchor_cycle = x->x_prev;
     x->x_anchor_time = clock_getlogicaltime();
     x->x_running = 1;
@@ -2177,6 +2187,7 @@ static void seqmini_stop(t_seqmini *x){
         seqmini_window(x);
     clock_unset(x->x_clock);
     x->x_running = 0;
+    x->x_paused = 0;
     seqmini_goto(x, rat_int(0));
 }
 static void seqmini_pause(t_seqmini *x){
@@ -2186,7 +2197,8 @@ static void seqmini_pause(t_seqmini *x){
     if(!x->x_running) return;                              // stopped or paused during that flush
     clock_unset(x->x_clock);
     x->x_running = 0;
-    x->x_anchor_cycle = x->x_prev;                         // start resumes here
+    x->x_paused = 1;
+    x->x_anchor_cycle = x->x_prev;                         // continue resumes here
     x->x_jump++;
 }
 static void seqmini_set_phase(t_seqmini *x, t_floatarg f){
@@ -2402,6 +2414,7 @@ static void *seqmini_new(t_symbol *s, int ac, t_atom *av){
     x->x_out_dur = outlet_new(&x->x_obj, &s_float);
     x->x_in_bang = 0;
     x->x_jump = 0;
+    x->x_paused = 0;
     x->x_speed = 1.;
     x->x_out_onset = outlet_new(&x->x_obj, &s_list);
     x->x_out_phase = outlet_new(&x->x_obj, &s_float);
@@ -2418,6 +2431,7 @@ void setup_seq0x2emini(void){
     class_addlist(seqmini_class, seqmini_set);
     class_addfloat(seqmini_class, seqmini_float);
     class_addmethod(seqmini_class, (t_method)seqmini_start, gensym("start"), 0);
+    class_addmethod(seqmini_class, (t_method)seqmini_continue, gensym("continue"), 0);
     class_addmethod(seqmini_class, (t_method)seqmini_stop, gensym("stop"),  0);
     class_addmethod(seqmini_class, (t_method)seqmini_pause, gensym("pause"), 0);
     class_addmethod(seqmini_class, (t_method)seqmini_set_phase, gensym("set"), A_FLOAT, 0);
