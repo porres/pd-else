@@ -139,6 +139,7 @@
  *            consecutive rests are one value, split at cycle boundaries.
  *            Third outlet: onset of each note or rest, in cycles, as list [layer, float, fraction symbol, duration in cycles].
  *            A rest is negative in both durations.
+ *            Fourth outlet: phase, the cycle number plus the position in the cycle (float), every tick.
  *            Rightmost outlet: bang at the end of each cycle, before anything of the next one.
  */
 
@@ -1904,9 +1905,10 @@ typedef struct _seqmini {
     t_haps    x_haps;
     t_rat    *x_until;                      // per layer: end of the notes still ringing
     t_outlet *x_out_onset;                  // list: onset as float and fraction
+    t_outlet *x_out_phase;                  // float: cycle position, every tick
     t_outlet *x_out_cycle;                  // bang at the end of each cycle
     int64_t   x_banged;                     // last boundary banged
-    int       x_in_bang;                    // inside the cycle bang
+    int       x_in_bang;                    // inside the cycle bang or phase output
     t_rat     x_prev;           // end of the last queried window (exact)
     t_rat     x_anchor_cycle;
     double    x_anchor_time;    // logical time of the anchor
@@ -2113,7 +2115,7 @@ static void seqmini_window(t_seqmini *x){
     t_rat end = seqmini_now_cycle(x);
     int64_t k = rat_floor(x->x_prev);
     if(rat_cmp(rat_int(k), x->x_prev) < 0) k++;
-    for(; rat_cmp(rat_int(k), end) < 0; k++){
+    for(; rat_cmp(rat_int(k), end) <= 0; k++){
         if(k <= x->x_banged) continue;                     // no cycle ends at 0, never bang twice
         if(rat_cmp(x->x_prev, rat_int(k)) < 0) seqmini_segment(x, rat_int(k));
         x->x_banged = k;
@@ -2122,6 +2124,13 @@ static void seqmini_window(t_seqmini *x){
         x->x_in_bang = 0;
         if(rat_cmp(x->x_prev, rat_int(k)) != 0) return;    // reset or stopped from the bang
     }
+    // phase (cycle number + fraction), after any bang and before this tick's notes
+    t_rat before = x->x_prev;
+    int was_in = x->x_in_bang;
+    x->x_in_bang = 1;                                       // a stop sent from here plays nothing more
+    outlet_float(x->x_out_phase, (t_float)rat_f(end));
+    x->x_in_bang = was_in;
+    if(!x->x_running || rat_cmp(x->x_prev, before) != 0) return;   // reset or stopped from the phase
     seqmini_segment(x, end);
 }
 
@@ -2151,7 +2160,7 @@ static void seqmini_start(t_seqmini *x){
 static void seqmini_stop(t_seqmini *x){
     if(!x->x_running)
         return;
-    if(!x->x_in_bang)          // stopped by the cycle bang: play nothing of the new cycle
+    if(!x->x_in_bang)          // stopped by the bang or phase: play nothing of the new cycle
         seqmini_window(x);
     clock_unset(x->x_clock);
     x->x_running = 0;
@@ -2351,6 +2360,7 @@ static void *seqmini_new(t_symbol *s, int ac, t_atom *av){
     x->x_out_dur = outlet_new(&x->x_obj, &s_float);
     x->x_in_bang = 0;
     x->x_out_onset = outlet_new(&x->x_obj, &s_list);
+    x->x_out_phase = outlet_new(&x->x_obj, &s_float);
     x->x_out_cycle = outlet_new(&x->x_obj, &s_bang);
     x->x_banged = 0;
     if(ac)
