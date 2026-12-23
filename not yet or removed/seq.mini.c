@@ -137,6 +137,7 @@
  *            A rest sends its length as a NEGATIVE float on the right outlet only, when it starts.
  *            Each comma layer of the top stack has its own rests (nested stacks count as one layer);
  *            consecutive rests are one value, split at cycle boundaries.
+ *            Third outlet: onset of each note or rest, in cycles, as list [float, fraction symbol].
  *            Rightmost outlet: bang at the end of each cycle, before anything of the next one.
  */
 
@@ -1897,6 +1898,7 @@ typedef struct _seqmini {
     t_pat    *x_root;
     t_haps    x_haps;
     t_rat    *x_until;                      // per layer: end of the notes still ringing
+    t_outlet *x_out_onset;                  // list: onset as float and fraction
     t_outlet *x_out_cycle;                  // bang at the end of each cycle
     int64_t   x_banged;                     // last boundary banged
     int       x_in_bang;                    // inside the cycle bang
@@ -2021,7 +2023,18 @@ static void rests_forget(t_seqmini *x){
     x->x_until = NULL;
 }
 
+// onset in cycles, as a list: float, then the exact fraction as a symbol ("3/2", "1/1")
+static void onset_out(t_seqmini *x, t_rat t){
+    char s[48];
+    snprintf(s, sizeof s, "%lld/%lld", (long long)t.n, (long long)t.d);
+    t_atom a[2];
+    SETFLOAT(a, (t_float)rat_f(t));
+    SETSYMBOL(a + 1, gensym(s));
+    outlet_list(x->x_out_onset, &s_list, 2, a);
+}
+
 static void rest_out(t_seqmini *x, const t_rest *r){
+    onset_out(x, r->b);
     outlet_float(x->x_out_dur, -(t_float)rat_f(rat_sub(r->e, r->b)));
 }
 
@@ -2059,17 +2072,21 @@ static void seqmini_segment(t_seqmini *x, t_rat end){
         if(!h->has_whole || rat_cmp(h->part.b, h->whole.b) != 0) continue;   /* onsets only */
         while(r < rests.n && rat_cmp(rests.v[r].b, h->whole.b) <= 0) rest_out(x, &rests.v[r++]);
         t_float dur = (t_float)rat_f(rat_sub(h->whole.e, h->whole.b));
-        if(h->list){                                       // copy first: an outlet may call back and reuse x_haps
+        t_rat onset = h->whole.b;                          // copy first: an outlet may call back and reuse x_haps
+        t_atom value = h->value;
+        if(h->list){
             int n;
             t_atom *av = list_atoms(h->list, &n);
+            onset_out(x, onset);
             outlet_float(x->x_out_dur, dur);
             outlet_list(x->x_out_val, &s_list, n, av);
             free(av);
             continue;
         }
+        onset_out(x, onset);
         outlet_float(x->x_out_dur, dur);
-        if(h->value.a_type == A_FLOAT) outlet_float(x->x_out_val, h->value.a_w.w_float);
-        else outlet_symbol(x->x_out_val, h->value.a_w.w_symbol);
+        if(value.a_type == A_FLOAT) outlet_float(x->x_out_val, value.a_w.w_float);
+        else outlet_symbol(x->x_out_val, value.a_w.w_symbol);
     }
     while(r < rests.n) rest_out(x, &rests.v[r++]);
     free(rests.v);
@@ -2320,6 +2337,7 @@ static void *seqmini_new(t_symbol *s, int ac, t_atom *av){
     x->x_out_val = outlet_new(&x->x_obj, &s_anything);
     x->x_out_dur = outlet_new(&x->x_obj, &s_float);
     x->x_in_bang = 0;
+    x->x_out_onset = outlet_new(&x->x_obj, &s_list);
     x->x_out_cycle = outlet_new(&x->x_obj, &s_bang);
     x->x_banged = 0;
     if(ac)
