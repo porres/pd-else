@@ -2163,9 +2163,9 @@ static void seqmini_goto(t_seqmini *x, t_rat pos){
     x->x_anchor_time = clock_getlogicaltime();
     x->x_jump++;
 }
-static void seqmini_reset(t_seqmini *x){
+/*static void seqmini_reset(t_seqmini *x){
     seqmini_goto(x, rat_int(0));
-}
+}*/
 static void seqmini_start(t_seqmini *x){
     // from the beginning; when stopped, from where `set` put it (stop and reset leave that at 0)
     int stopped = !x->x_running && !x->x_paused;
@@ -2435,7 +2435,7 @@ void setup_seq0x2emini(void){
     class_addmethod(seqmini_class, (t_method)seqmini_stop, gensym("stop"),  0);
     class_addmethod(seqmini_class, (t_method)seqmini_pause, gensym("pause"), 0);
     class_addmethod(seqmini_class, (t_method)seqmini_set_phase, gensym("set"), A_FLOAT, 0);
-    class_addmethod(seqmini_class, (t_method)seqmini_reset, gensym("reset"), 0);
+//    class_addmethod(seqmini_class, (t_method)seqmini_reset, gensym("reset"), 0);
     class_addmethod(seqmini_class, (t_method)seqmini_cps, gensym("cps"), A_FLOAT, 0);
     class_addmethod(seqmini_class, (t_method)seqmini_speed, gensym("speed"), A_FLOAT, 0);
     class_addmethod(seqmini_class, (t_method)seqmini_dur, gensym("dur"), A_FLOAT, 0);
