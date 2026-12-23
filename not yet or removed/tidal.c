@@ -134,6 +134,9 @@
  *            dump            (debug: prints the parsed tree, indented)
  * Outlets:   left: onset value (float, symbol, or a list for `:`);  right: whole duration in
  *            cycles (float), sent just before the value.
+ *            A rest sends its length as a NEGATIVE float on the right outlet only, when it starts.
+ *            Each comma layer of the top stack has its own rests (nested stacks count as one layer);
+ *            consecutive rests are one value, split at cycle boundaries.
  */
 
 #include "m_pd.h"
@@ -155,6 +158,9 @@ static char g_qerr_msg[64];
 static void qerr(const char *msg){
     if(!g_qerr){ g_qerr = 1; snprintf(g_qerr_msg, sizeof g_qerr_msg, "%s", msg); }
 }
+
+static double nan_val(void){ volatile double z = 0.0; return z / z; }
+static double inf_val(void){ volatile double z = 1.0, o = 0.0; return z / o; }
 
 static t_rat rat_make(__int128 n, __int128 d){
     if(d == 0){ g_rat_ovf = 1; return (t_rat){0, 1}; }
@@ -464,11 +470,11 @@ static void range_arg_query(const t_pat *p, t_span q, t_haps *out){
         t_span Q = { rat_aff(P.b, W.b, inv, s), rat_aff(P.e, W.b, inv, s) };   // the part, as a span of the stop's cycle s
         t_haps bh = {0};
         p->u.range.arg->query(p->u.range.arg, Q, &bh);
-        double a = h->value.a_type == A_FLOAT ? h->dv : NAN;
+        double a = h->value.a_type == A_FLOAT ? h->dv : nan_val();
         for(int j = 0; j < bh.n && !g_rat_ovf && !g_qerr; j++){
             const t_hap *B = &bh.v[j];
             if(!B->has_whole) continue;
-            double b = B->value.a_type == A_FLOAT ? B->dv : NAN;
+            double b = B->value.a_type == A_FLOAT ? B->dv : nan_val();
             int n = range_len(a, b);
             if(n == -2){ qerr("Invalid array length"); break; }
             if(n < 0){ g_rat_ovf = 1; break; }
@@ -740,12 +746,34 @@ static int frac_from_string(const char *w, t_rat *out){
     for(const char *p = w; *p; p++){ if(*p == '_') continue; if(n >= 90) return 0; b[n++] = *p; }
     b[n] = 0;
     const char *p = b; int neg = 0;
-    if(*p == '-'){ neg = 1; p++; if(!*p){ *out = rat_int(0); return 1; } }
-    __int128 num = 0, den = 1; int nd = 0, nf = 0;
-    while(*p >= '0' && *p <= '9'){ num = num * 10 + (*p - '0'); p++; nd++; if(nd > 24) return 0; }
+    if(*p == '-'){
+        neg = 1;
+        p++;
+        if(!*p){
+            *out = rat_int(0); return 1;
+        }
+    }
+    __int128 num = 0, den = 1;
+    int nd = 0;
+    while(*p >= '0' && *p <= '9'){
+        num = num * 10 + (*p - '0');
+        p++;
+        nd++;
+        if(nd > 24)
+            return 0;
+    }
+//    int nf = 0;
     if(*p == '.'){
         p++;
-        while(*p >= '0' && *p <= '9'){ num = num * 10 + (*p - '0'); den *= 10; p++; nd++; nf++; if(nd > 24) return 0; }
+        while(*p >= '0' && *p <= '9'){
+            num = num * 10 + (*p - '0');
+            den *= 10;
+            p++;
+            nd++;
+//            nf++;
+            if(nd > 24)
+                return 0;
+        }
     }
     if(*p || !nd) return 0;
     if(num > (__int128)9e18 || den > (__int128)9e18){ g_rat_ovf = 1; return 0; }
@@ -863,11 +891,13 @@ static unsigned char *bjorklund(int64_t ons, int64_t steps){
     if(ons < 0) for(int i = 0; i < steps; i++) r[i] = 1 - r[i];
     return r;
 }
+
 // Strudel's  rotate(arr, m) = arr.slice(m).concat(arr.slice(0, m))  (JS slice rules): out[i] = arr[(q + i) % len]
-static int js_rot_start(int64_t len, int64_t m){
+/*static int js_rot_start(int64_t len, int64_t m){
     int64_t q = m < 0 ? (len + m > 0 ? len + m : 0) : (m < len ? m : len);
     return (int)q;
-}
+}*/
+
 // ---- euclid parameters: Strudel's _euclid(pulses, steps, rotation, pat) (euclid.mjs), in JS number semantics ----
 // An argument is a JS value: a number (num = 1, d) or a word (num = 0; every arithmetic on it is NaN).
 typedef struct { int num; double d; const char *w; } t_jsv;   // w: the word (num = 0)
@@ -886,7 +916,7 @@ static int jsv_len_ok(double x){                             // Array(x) does no
 static void euclid_derive(t_jsv p, t_jsv s, t_jsv r, t_eup *e){
     memset(e, 0, sizeof *e);
     if((s.num && s.d == 0) || (p.num && p.d == 0)){ e->st = EU_SILENCE; return; }   // steps === 0 || pulses === 0
-    double pd = p.num ? p.d : NAN, sd = s.num ? s.d : NAN;
+    double pd = p.num ? p.d : nan_val(), sd = s.num ? s.d : nan_val();
     double cycles = ceil(fabs(pd) / fabs(sd)), total = cycles * sd;
     int legato = total < 0;
     double tot = legato ? -total : total, ons = fabs(pd), offs = tot - ons;
@@ -1141,7 +1171,7 @@ static t_pat *parse_slice_arg(t_parse *P, int *pure);
 static int js_number(const char *s, double *out){
     const char *p = s;
     if(*p == '+' || *p == '-') p++;
-    if(!strcmp(p, "Infinity")){ *out = (*s == '-') ? -INFINITY : INFINITY; return 1; }
+    if(!strcmp(p, "Infinity")){ *out = (*s == '-') ? -inf_val() : inf_val(); return 1; }
     if(p == s && p[0] == '0' && p[1] && strchr("xXbBoO", p[1])){
         int base = (p[1] == 'x' || p[1] == 'X') ? 16 : (p[1] == 'b' || p[1] == 'B') ? 2 : 8;
         const char *q = p + 2;
@@ -1937,6 +1967,49 @@ static void list_str(const t_list *l, char *buf, size_t size, size_t *pos){
     free(it);
 }
 
+// ---- rests: the silences of each layer (a child of the top comma stack), split at cycle boundaries ----
+typedef struct { t_rat b, e; } t_rest;
+typedef struct { t_rest *v; int n, cap; } t_rests;
+static int rest_cmp(const void *a, const void *b){
+    return rat_cmp(((const t_rest *)a)->b, ((const t_rest *)b)->b);
+}
+static void rests_push(t_rests *r, t_rat b, t_rat e){
+    if(r->n == r->cap){
+        r->cap = r->cap ? r->cap * 2 : 16;
+        r->v = (t_rest *)realloc(r->v, sizeof(t_rest) * r->cap);
+    }
+    r->v[r->n++] = (t_rest){b, e};
+}
+// add the rests of one layer that start inside [w.b, w.e). The whole cycle is queried, so that
+// the full length of a rest is known at the moment it starts.
+static void layer_rests(const t_pat *p, t_span w, t_rests *out){
+    t_haps h = {0};
+    for(int64_t c = rat_floor(w.b); rat_cmp(rat_int(c), w.e) < 0; c++){
+        t_span cyc = { rat_int(c), rat_int(c + 1) };
+        h.n = 0; g_rat_ovf = 0; g_qerr = 0;
+        p->query(p, cyc, &h);
+        if(g_rat_ovf || g_qerr) continue;              // already reported by the onset query
+        if(h.n) qsort(h.v, h.n, sizeof(t_hap), hap_cmp);
+        t_rat t = cyc.b;                               // silent from t, as far as we know
+        for(int i = 0; i <= h.n; i++){
+            t_rat b = cyc.e, e = cyc.e;                // i == h.n: the end of the cycle
+            if(i < h.n){
+                if(!h.v[i].has_whole) continue;
+                b = rat_min(h.v[i].whole.b, cyc.e);
+                e = rat_min(h.v[i].whole.e, cyc.e);
+            }
+            if(rat_cmp(b, t) > 0 && rat_cmp(t, w.b) >= 0 && rat_cmp(t, w.e) < 0)
+                rests_push(out, t, b);
+            t = rat_max(t, e);
+        }
+    }
+    free(h.v);
+}
+
+static void rest_out(t_tidal *x, const t_rest *r){
+    outlet_float(x->x_out_dur, -(t_float)rat_f(rat_sub(r->e, r->b)));
+}
+
 static void tidal_window(t_tidal *x){
     t_rat end = tidal_now_cycle(x);
     if(rat_cmp(end, x->x_prev) <= 0) return;
@@ -1957,9 +2030,17 @@ static void tidal_window(t_tidal *x){
         return;
     }
     if(x->x_haps.n) qsort(x->x_haps.v, x->x_haps.n, sizeof(t_hap), hap_cmp);
+    t_rests rests = {0};                               // local: an outlet may call back into us
+    if(x->x_root->kind == PAT_STACK)
+        for(int i = 0; i < x->x_root->u.stack.n; i++) layer_rests(x->x_root->u.stack.kid[i], w, &rests);
+    else
+        layer_rests(x->x_root, w, &rests);
+    if(rests.n) qsort(rests.v, rests.n, sizeof(t_rest), rest_cmp);
+    int r = 0;
     for(int i = 0; i < x->x_haps.n; i++){
         t_hap *h = &x->x_haps.v[i];
         if(!h->has_whole || rat_cmp(h->part.b, h->whole.b) != 0) continue;   /* onsets only */
+        while(r < rests.n && rat_cmp(rests.v[r].b, h->whole.b) <= 0) rest_out(x, &rests.v[r++]);
         t_float dur = (t_float)rat_f(rat_sub(h->whole.e, h->whole.b));
         if(h->list){                                       // copy first: an outlet may call back and reuse x_haps
             int n;
@@ -1973,6 +2054,8 @@ static void tidal_window(t_tidal *x){
         if(h->value.a_type == A_FLOAT) outlet_float(x->x_out_val, h->value.a_w.w_float);
         else outlet_symbol(x->x_out_val, h->value.a_w.w_symbol);
     }
+    while(r < rests.n) rest_out(x, &rests.v[r++]);
+    free(rests.v);
     x->x_prev = end;
     lists_release();
 }
@@ -1983,8 +2066,15 @@ static void tidal_tick(t_tidal *x){
     clock_delay(x->x_clock, x->x_tick_ms);
 }
 
+static void tidal_reset(t_tidal *x){
+    x->x_prev = rat_int(0);
+    x->x_anchor_cycle = rat_int(0);
+    x->x_anchor_time = clock_getlogicaltime();
+}
+
 static void tidal_start(t_tidal *x){
-    if(x->x_running) return;
+    if(x->x_running)
+        return;
     x->x_anchor_cycle = x->x_prev;
     x->x_anchor_time = clock_getlogicaltime();
     x->x_running = 1;
@@ -1992,26 +2082,38 @@ static void tidal_start(t_tidal *x){
 }
 
 static void tidal_stop(t_tidal *x){
-    if(!x->x_running) return;
+    if(!x->x_running)
+        return;
     tidal_window(x);
     clock_unset(x->x_clock);
     x->x_running = 0;
-    x->x_anchor_cycle = x->x_prev;
-}
-
-static void tidal_reset(t_tidal *x){
+//    x->x_anchor_cycle = x->x_prev; // pause
     x->x_prev = rat_int(0);
     x->x_anchor_cycle = rat_int(0);
-    x->x_anchor_time = clock_getlogicaltime();
+}
+
+static void tidal_float(t_tidal *x, t_floatarg f){
+    f != 0 ? tidal_start(x) : tidal_stop(x);
 }
 
 static void tidal_cps(t_tidal *x, t_floatarg f){
-    if(f <= 0){ pd_error(x, "tidal: cps must be > 0"); return; }
+    if(f <= 0){
+        pd_error(x, "tidal: cps must be > 0");
+        return;
+    }
     if(x->x_running){                                  /* re-anchor, no jump */
         x->x_anchor_cycle = tidal_now_cycle(x);
         x->x_anchor_time = clock_getlogicaltime();
     }
     x->x_cps = f;
+}
+
+static void tidal_dur(t_tidal *x, t_floatarg f){
+    if(f <= 0){
+        pd_error(x, "tidal: dur must be > 0");
+        return;
+    }
+    tidal_cps(x, 1000. / f);
 }
 
 static void tidal_tickms(t_tidal *x, t_floatarg f){
@@ -2180,14 +2282,16 @@ static void *tidal_new(t_symbol *s, int ac, t_atom *av){
 }
 
 void tidal_setup(void){
-    tidal_class = class_new(gensym("tidal"), (t_newmethod)tidal_new,
+    tidal_class = class_new(gensym("tidal"), (t_newmethod)(void *)tidal_new,
         (t_method)tidal_free, sizeof(t_tidal), CLASS_DEFAULT, A_GIMME, 0);
     class_addlist(tidal_class, tidal_set);
+    class_addfloat(tidal_class, tidal_float);
     class_addmethod(tidal_class, (t_method)tidal_start, gensym("start"), 0);
     class_addmethod(tidal_class, (t_method)tidal_stop, gensym("stop"),  0);
     class_addmethod(tidal_class, (t_method)tidal_reset, gensym("reset"), 0);
-    class_addmethod(tidal_class, (t_method)tidal_cps, gensym("cps"),   A_FLOAT, 0);
-    class_addmethod(tidal_class, (t_method)tidal_tickms, gensym("tick"),  A_FLOAT, 0);
+    class_addmethod(tidal_class, (t_method)tidal_cps, gensym("cps"), A_FLOAT, 0);
+    class_addmethod(tidal_class, (t_method)tidal_dur, gensym("dur"), A_FLOAT, 0);
+    class_addmethod(tidal_class, (t_method)tidal_tickms, gensym("tick"), A_FLOAT, 0);
     class_addmethod(tidal_class, (t_method)tidal_query, gensym("query"), A_FLOAT, A_FLOAT, A_DEFSYM, 0);
     class_addmethod(tidal_class, (t_method)tidal_dump, gensym("dump"), 0);
 //    post("[tidal]: prototype, mini-notation milestone 1");
