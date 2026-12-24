@@ -143,11 +143,16 @@
  *     weight: it is always an error, and as the first part it makes the steps 0 for the others.
  *     `%` anywhere else is a parse error.
  *     Haps of `{ }` are cut at every cycle boundary (with or without `%`), as in Strudel.
- *     Each `,` part of a top-level `{ }` is a layer, with its own layer number and rests, like a top-level
- *     stack. As for `[ ]`, this is the case when the whole pattern is the `{ }` (also inside `[ ]`, `%`
- *     included) and no op is written after it; a nested `{ }` follows the rule for nested stacks.
- *     A part of a top-level `{ }` that throws is silent there and its layer reports rests (when the throw is in
+ *     Its `,` parts are layers (see Layers below).
+ *     A part of a `{ }` that is the whole pattern and throws is silent there and its layer reports rests (when the throw is in
  *     part of a cycle only, the rests are worked out '%' segment by segment).
+ *
+ * Layers: each has its own number in the third outlet and its own rests. They come from
+ *   - a `,` outside every bracket: `a b, c d`;
+ *   - a `,` inside `{ }`, wherever the `{ }` is: `{a, b}`, `{a, b} c`, `[{a, b} c]`, `{a, b}*2`.
+ * Numbers follow the order written: in `{a, b} c, d` layer 0 plays a c, layer 1 plays b then rests, layer 2 plays d.
+ * Any other `,` (`[a,b]`, `<a,b>`) is a chord inside one layer. Where only an argument has a `{ }` with `,`
+ * (`0 .. {3, 5}`, `c*{1, 2}`) it makes the layers.
  *
  * Messages:  list <mini...> | start | continue | stop | reset | cps <f> | tick <ms>
  *            query <b> <e> [onsets]   (debug: prints haps to the Pd window;
@@ -160,7 +165,7 @@
  * Outlets:   left: onset value (float, symbol, or a list for `:`);  second: whole duration in
  *            milliseconds (float), sent just before the value.
  *            A rest sends its length as a NEGATIVE float on the second outlet (ms), when it starts.
- *            Each comma layer of the top stack or top `{ }` has its own rests (nested stacks count as one layer);
+ *            Every layer has its own rests (see Layers above);
  *            consecutive rests are one value, split at cycle boundaries.
  *            Third outlet: onset of each note or rest, in cycles, as list [layer, float, fraction symbol, duration in cycles, duration fraction symbol].
  *            A rest is negative in both durations.
@@ -339,7 +344,7 @@ struct _pat {
         struct { t_pat *kid; t_rat factor; }              fast;   // factor > 0
         struct { t_pat *kid; t_atom stop; double stopd; t_pat *arg; }   range;  // "kid .. stop"; arg != NULL: the stop is a pattern (stop unused)
         struct { int n; t_pat **kid; t_rat *s, *w, *rw; int guard; } seq;    // start in [0,1), width, raw weight; guard: see seq_query
-        struct { int n; t_pat **kid; }                    stack;
+        struct { int n; t_pat **kid; int layers; }        stack;  // layers: '{}' or outer ',' (else a chord)
         struct { t_pat *kid; int n; t_rat *b, *e; t_rat period; long long pulses, steps, rot; unsigned char *on; } euc;
         struct { t_pat *arg, *kid; int mode; }            inner;  // patterned argument: innerJoin(arg.fmap(v -> f(v, kid)))
         struct { t_pat *kid; t_pat *arg[3]; }             eup;    // euclid with patterned arguments (arg[2] NULL: no rotation)
@@ -432,6 +437,7 @@ static void repcyc_query(const t_pat *p, t_span q, t_haps *out){
     }
 }
 
+static int voices(const t_pat *p);           // how many layers p can put out, see 'layers' below
 // Strudel's range op:  pat.squeezeBind(a => pure(b).bind(b => fastcat(...arrayRange(a, b)))).
 // Each hap of the kid (value a, whole W) is replaced by the values a, a+1 .. b (or a, a-1 .. b)
 // squeezed into W as equal steps. Non-numbers give no values (Strudel: length NaN -> fastcat() = silence).
@@ -468,7 +474,7 @@ static void range_query(const t_pat *p, t_span q, t_haps *out){
                 o.dv = a < b ? a + i : a - i;
                 SETFLOAT(&o.value, (t_float)o.dv);
                 o.list = NULL;
-                o.layer = 0;
+                o.layer = h->layer;
                 haps_push(out, o);
             }
         }
@@ -489,6 +495,7 @@ static void range_arg_query(const t_pat *p, t_span q, t_haps *out){
     if(rat_cmp(q.b, q.e) > 0) return;                        // a reversed span (negative factor): nothing, as spanCycles gives none
     t_haps in = {0};
     p->u.range.kid->query(p->u.range.kid, q, &in);
+    int own = voices(p->u.range.kid) > 1;
     for(int k = 0; k < in.n && !g_rat_ovf && !g_qerr; k++){
         const t_hap *h = &in.v[k];
         if(!h->has_whole) continue;                          // squeezeJoin: discreteOnly
@@ -530,7 +537,7 @@ static void range_arg_query(const t_pat *p, t_span q, t_haps *out){
                 SETFLOAT(&o.value, (t_float)v);
                 o.dv = v;
                 o.list = NULL;
-                o.layer = 0;
+                o.layer = own ? h->layer : B->layer;
                 haps_push(out, o);
             }
         }
@@ -570,13 +577,29 @@ static void euclid_query(const t_pat *p, t_span q, t_haps *out){
     }
 }
 
+// ---- layers ----
+// Layers come from the ',' of a '{ }', wherever it is, and from the outer ',' (outside every bracket). They are
+// numbered in the order written: in  {a,b} c, d  a and c are 0, b is 1, d is 2. Any other ',' ([a,b], <a,b>) is a
+// chord and makes no layer. Where only an argument has layers ([0 1] .. {3,5}, c*{1,2}) they give them.
+// voices(p) = how many layers p can put out.
+static int voices_or(const t_pat *subject, const t_pat *arg){     // the subject's parts, else the argument's
+    int n = voices(subject);
+    return n > 1 || !arg ? n : voices(arg);
+}
+static void layer_from(t_haps *out, int from, int layer){
+    if(!layer) return;
+    for(int j = from; j < out->n; j++) out->v[j].layer = layer;
+}
+
 static void stack_query(const t_pat *p, t_span q, t_haps *out){
+    int first = 0;                                           // the layer number where part i's layers begin
     for(int i = 0; i < p->u.stack.n; i++){
         int from = out->n, outer = g_qerr;                   // Strudel 1.2.6 stack: a throwing child is dropped
         g_qerr = 0;
         p->u.stack.kid[i]->query(p->u.stack.kid[i], q, out);
         if(g_qerr) out->n = from;
-        else for(int j = from; j < out->n; j++) out->v[j].layer = i;
+        else if(p->u.stack.layers) for(int j = from; j < out->n; j++) out->v[j].layer += first;
+        if(p->u.stack.layers) first += voices(p->u.stack.kid[i]);
         g_qerr = outer;
     }
 }
@@ -663,6 +686,7 @@ static t_item item_of(const t_hap *h){ t_item x = { h->value, h->dv, h->list }; 
 static void tail_query(const t_pat *p, t_span q, t_haps *out){
     t_haps in = {0};
     p->u.tail.kid->query(p->u.tail.kid, q, &in);
+    int own = voices(p->u.tail.kid) > 1;
     for(int i = 0; i < in.n && !g_rat_ovf && !g_qerr; i++){
         const t_hap *a = &in.v[i];
         t_haps fr = {0};
@@ -672,6 +696,7 @@ static void tail_query(const t_pat *p, t_span q, t_haps *out){
             if(!js_span_intersection(a->part, fr.v[j].part, &np)) continue;
             t_hap o = *a;
             o.part = np;
+            if(!own) o.layer = fr.v[j].layer;
             o.list = list_append(a->list ? a->list : list_append(NULL, item_of(a)), item_of(&fr.v[j]));
             o.value.a_type = A_NULL; o.dv = 0;
             haps_push(out, o);
@@ -863,9 +888,12 @@ static void inner_query(const t_pat *p, t_span q, t_haps *out){
     if(rat_cmp(q.b, q.e) > 0) return;                        // a reversed span (negative factor): nothing, as spanCycles gives none
     t_haps ob = {0};
     p->u.inner.arg->query(p->u.inner.arg, q, &ob);
+    int own = voices(p->u.inner.kid) > 1;
     for(int k = 0; k < ob.n && !g_rat_ovf; k++){
         t_pat tmp;
+        int from = out->n;
         if(inner_derive(p, &ob.v[k], &tmp)) tmp.query(&tmp, ob.v[k].part, out);
+        if(!own) layer_from(out, from, ob.v[k].layer);
     }
     free(ob.v);
 }
@@ -1030,7 +1058,7 @@ static t_pat *mk_euclid_e(t_pat *kid, const t_eup *e){       // steals kid
 // intersection of the parts, the whole stays the first argument's. The function is applied to every
 // combination whose part is not empty (a throw there is a query error); innerJoin queries the euclid pattern
 // over that part, so haps are cut where the arguments' haps are. arg[2] NULL = euclid (no rotation).
-typedef struct { t_span part; t_span whole; t_jsv v[3]; } t_etri;
+typedef struct { t_span part; t_span whole; t_jsv v[3];  int layer; } t_etri;
 // A list (2+ elements) is NaN in arithmetic, like a word; as a legato rotation "1,2" + firstOnset is never a number.
 static t_jsv jsv_of(const t_hap *h){ if(h->list) return (t_jsv){0, 0, ","}; t_jsv v; v.num = h->value.a_type == A_FLOAT; v.d = v.num ? h->dv : 0; v.w = v.num ? NULL : h->value.a_w.w_symbol->s_name; return v; }
 static int span_isect(t_span a, t_span b, t_span *o){
@@ -1055,6 +1083,7 @@ static void euclidp_query(const t_pat *p, t_span q, t_haps *out){
             if(!p->u.eup.arg[2]){
                 if(nt == ct){ ct = ct ? ct * 2 : 16; tr = (t_etri *)realloc(tr, sizeof(t_etri) * ct); }
                 tr[nt].part = s1; tr[nt].whole = W;
+                tr[nt].layer = a->layer ? a->layer : h1.v[j].layer;
                 tr[nt].v[0] = jsv_of(a); tr[nt].v[1] = jsv_of(&h1.v[j]); tr[nt].v[2] = (t_jsv){1, 0, NULL};
                 nt++;
                 continue;
@@ -1064,6 +1093,7 @@ static void euclidp_query(const t_pat *p, t_span q, t_haps *out){
                 if(!span_isect(s1, h2.v[k].part, &s2)) continue;
                 if(nt == ct){ ct = ct ? ct * 2 : 16; tr = (t_etri *)realloc(tr, sizeof(t_etri) * ct); }
                 tr[nt].part = s2; tr[nt].whole = W;
+                tr[nt].layer = a->layer ? a->layer : h1.v[j].layer ? h1.v[j].layer : h2.v[k].layer;
                 tr[nt].v[0] = jsv_of(a); tr[nt].v[1] = jsv_of(&h1.v[j]); tr[nt].v[2] = jsv_of(&h2.v[k]);
                 nt++;
             }
@@ -1081,7 +1111,9 @@ static void euclidp_query(const t_pat *p, t_span q, t_haps *out){
     for(int i = 0; i < nt && !g_rat_ovf && !g_qerr; i++){
         if(eu[i].st != EU_OK) continue;
         t_pat *node = mk_euclid_e(pat_ref(p->u.eup.kid), &eu[i]);
+        int from = out->n;
         node->query(node, tr[i].part, out);
+        if(voices(p->u.eup.kid) < 2) layer_from(out, from, tr[i].layer);
         pat_unref(node);
     }
     free(eu); free(tr);
@@ -1222,8 +1254,8 @@ static void at0(const t_pat *p, t_haps *out){
                 int n = range_len(a, b);
                 if(n == -2){ qerr("Invalid array length"); break; }
                 if(n < 0){ g_rat_ovf = 1; break; }
-                if(!n) continue;
-                int64_t i = rat_floor(rat_mul(rel, rat_int(n)));
+                if(!n || len.n < 0) continue;                // a backwards whole (negative factor): squeezeJoin's
+                int64_t i = rat_floor(rat_mul(rel, rat_int(n)));   // intersection with it is empty
                 if(i < 0 || i >= n) continue;
                 t_hap o = *h;
                 o.whole.b = rat_add(W.b, rat_mul(len, rat_make(i, n)));
@@ -1350,8 +1382,11 @@ static void poly_query(const t_pat *p, t_span q, t_haps *out){
     for(int k = 0; k < ob.n && !g_rat_ovf && !g_qerr; k++)   // every value is converted before any is played
         frac_of_hap(&ob.v[k], &r[k]);
     if(ob.n && !p->u.poly.has_w) qerr("Division by Zero");
-    for(int k = 0; k < ob.n && !g_rat_ovf && !g_qerr; k++)
+    for(int k = 0; k < ob.n && !g_rat_ovf && !g_qerr; k++){
+        int from = out->n;
         poly_fast(p->u.poly.kid, rat_div(r[k], p->u.poly.weight), ob.v[k].part, out);
+        if(voices(p->u.poly.kid) < 2) layer_from(out, from, ob.v[k].layer);
+    }
     free(r);
     free(ob.v);
 }
@@ -1475,6 +1510,7 @@ static t_pat *mk_seq(t_plist *l){
 static t_pat *mk_stack(t_plist *l){
     t_pat *p = pat_alloc(PAT_STACK, stack_query);
     p->u.stack.n = l->n; p->u.stack.kid = l->v;
+    p->u.stack.layers = 0;                                   // set for '{}' and the outer ','
     plist_detach(l, 1);
     return p;
 }
@@ -1639,7 +1675,9 @@ static t_pat *parse_polymeter(t_parse *P){
     for(int i = 0; i < L.n; i++)
         L.v[i] = mk_poly(L.v[i], spc ? pat_ref(spc) : NULL, steps, L.w[i].n != 0, L.w[i]);
     pat_unref(spc);
-    return mk_stack(&L);                                     // a stack even for one part
+    t_pat *st = mk_stack(&L);                                // a stack even for one part
+    st->u.stack.layers = 1;
+    return st;
 fail:
     plist_free(&L);
     P->depth--;
@@ -2270,6 +2308,16 @@ static t_pat *parse_stack(t_parse *P){
 }
 
 // returns NULL + err filled on failure
+// is there a ',' outside every bracket?
+static int outer_comma(const char *s){
+    int depth = 0;
+    for(; *s; s++){
+        if(strchr("[{<(", *s)) depth++;
+        else if(strchr("]}>)", *s)) depth--;
+        else if(*s == ',' && !depth) return 1;
+    }
+    return 0;
+}
 static t_pat *mini_parse(const char *src0, char *err, size_t errn){
     char *src = strdup(src0);                                // krill's ws also has \r and U+00A0: same-length spaces (positions kept)
     for(char *q = src; *q; q++){
@@ -2292,6 +2340,7 @@ static t_pat *mini_parse(const char *src0, char *err, size_t errn){
     free(P.dn);
     if(!p)
         snprintf(err, errn, "%s", P.err[0] ? P.err : "parse error");
+    else if(p->kind == PAT_STACK && outer_comma(src)) p->u.stack.layers = 1;
     free(src);
     return(p);
 }
@@ -2403,7 +2452,35 @@ static void rests_push(t_rests *r, t_rat b, t_rat e, int layer){
 // add the rests of one layer that start inside [w.b, w.e). The whole cycle is queried, so that
 // the full length of a rest is known at the moment it starts. Only notes that are really sent
 // (their onset is here) count as sound. *until: where the notes of earlier cycles stop ringing.
-static void layer_rests(const t_pat *p, t_span w, t_rests *out, t_rat *until, int layer){
+static int voices(const t_pat *p){
+    int n = 1, m;
+    switch(p->kind){
+    case PAT_STACK:
+        n = 0;                                               // layers add up; a chord has as many as its richest part
+        for(int i = 0; i < p->u.stack.n; i++){
+            m = voices(p->u.stack.kid[i]);
+            if(p->u.stack.layers) n += m;
+            else if(m > n) n = m;
+        }
+        return n;
+    case PAT_SEQ: for(int i = 0; i < p->u.seq.n; i++) if((m = voices(p->u.seq.kid[i])) > n) n = m; return n;
+    case PAT_CHOOSE: for(int i = 0; i < p->u.cho.n; i++) if((m = voices(p->u.cho.kid[i])) > n) n = m; return n;
+    case PAT_FAST: case PAT_REPCYC: return voices(p->u.fast.kid);
+    case PAT_DEGRADE: return voices(p->u.deg.kid);
+    case PAT_EUCLID: return voices(p->u.euc.kid);
+    case PAT_TAIL: return voices_or(p->u.tail.kid, p->u.tail.friend);
+    case PAT_RANGE: return voices_or(p->u.range.kid, p->u.range.arg);
+    case PAT_INNER: return voices_or(p->u.inner.kid, p->u.inner.arg);
+    case PAT_POLY: return voices_or(p->u.poly.kid, p->u.poly.spc);
+    case PAT_EUCLIDP:
+        n = voices(p->u.eup.kid);
+        for(int i = 0; i < 3 && n < 2; i++) if(p->u.eup.arg[i]) n = voices(p->u.eup.arg[i]);
+        return n;
+    default: return 1;
+    }
+}
+// only >= 0: p holds all the layers, and the rests are those of the haps of layer 'only'
+static void layer_rests(const t_pat *p, t_span w, t_rests *out, t_rat *until, int layer, int only){
     t_haps h = {0};
     for(int64_t c = rat_floor(w.b); rat_cmp(rat_int(c), w.e) < 0; c++){
         t_span cyc = { rat_int(c), rat_int(c + 1) };
@@ -2417,6 +2494,7 @@ static void layer_rests(const t_pat *p, t_span w, t_rests *out, t_rat *until, in
         for(int i = 0; i <= h.n; i++){
             t_rat b = cyc.e, e = cyc.e;                // i == h.n: the end of the cycle
             if(i < h.n){
+                if(only >= 0 && h.v[i].layer != only) continue;
                 if(!h.v[i].has_whole || rat_cmp(h.v[i].part.b, h.v[i].whole.b) != 0) continue;   /* onsets only */
                 b = h.v[i].whole.b;
                 e = h.v[i].whole.e;
@@ -2484,13 +2562,17 @@ static void seqmini_segment(t_seqmini *x, t_rat end){
     }
     if(x->x_haps.n) qsort(x->x_haps.v, x->x_haps.n, sizeof(t_hap), hap_cmp);
     t_rests rests = {0};                               // local: an outlet may call back into us
-    int stack = x->x_root->kind == PAT_STACK, layers = stack ? x->x_root->u.stack.n : 1;
+    int layers = voices(x->x_root);
+    // a ',' or '{}' at the root whose parts are one layer each (one part '{}' too): each part is asked by itself
+    int stack = x->x_root->kind == PAT_STACK && x->x_root->u.stack.n == layers
+                && (x->x_root->u.stack.layers || layers == 1);
     if(!x->x_until){
         x->x_until = (t_rat *)malloc(sizeof(t_rat) * (layers + 1));
         for(int i = 0; i < layers; i++) x->x_until[i] = rat_int(0);
     }
     for(int i = 0; i < layers; i++)
-        layer_rests(stack ? x->x_root->u.stack.kid[i] : x->x_root, w, &rests, &x->x_until[i], i);
+        layer_rests(stack ? x->x_root->u.stack.kid[i] : x->x_root, w, &rests, &x->x_until[i], i,
+                    !stack && layers > 1 ? i : -1);
     if(rests.n) qsort(rests.v, rests.n, sizeof(t_rest), rest_cmp);
     x->x_prev = end;       // before any output: a pause or set sent from an outlet keeps its position
     int r = 0;
