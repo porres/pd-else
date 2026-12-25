@@ -560,6 +560,9 @@ static void fluid_do_load(t_sfont *x, t_symbol *name){
     chdir(realdir);
     int id = fluid_synth_sfload(x->x_synth, realname, 0);
     if(id >= 0){
+        // free the previously opened soundfont: each 'open' used to keep all earlier ones in memory
+        if(x->x_sfont)
+            fluid_synth_sfunload(x->x_synth, fluid_sfont_get_id(x->x_sfont), 0);
         fluid_synth_program_reset(x->x_synth);
         x->x_sfont = fluid_synth_get_sfont_by_id(x->x_synth, id);
         x->x_sfname = name;
