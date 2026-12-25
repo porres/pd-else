@@ -166,6 +166,9 @@ if(UNIX
 endif()
 # Keep libsndfile and its codecs local to sfinfo so they cannot collide with
 # ELSE's vendored opus/vorbis/ogg/ffmpeg or with other externals.
+foreach(target streamin_tilde streamout_tilde sfload play.file_tilde sfinfo)
+    target_link_libraries(${target} PRIVATE else_shared)
+endforeach()
 target_link_libraries(sfinfo PRIVATE sndfile)
 add_dependencies(sfinfo libsndfile_deps)
 if(APPLE)

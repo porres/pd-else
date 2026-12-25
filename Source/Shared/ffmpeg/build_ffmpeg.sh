@@ -7,7 +7,7 @@ MACOS_TARGET="${MACOSX_DEPLOYMENT_TARGET:-10.9}"
 
 # Define platform-specific configurations
 if [[ "$OS" == "Darwin" ]]; then
-    ffmpeg_config="--enable-securetransport --extra-cflags=-mmacosx-version-min=$MACOS_TARGET --extra-ldflags=-mmacosx-version-min=$MACOS_TARGET"
+    ffmpeg_config="--enable-securetransport --enable-pic --extra-cflags=-fPIC --extra-ldflags=-mmacosx-version-min=$MACOS_TARGET"
     ffmpeg_cc="clang -arch x86_64 -arch arm64"
 elif [[ "$OS" == "Linux" ]]; then
     if [[ "${CC:-}" == *"aarch64"* ]]; then

@@ -32,27 +32,31 @@ add_custom_target(
     DEPENDS ${FFMPEG_LIBS}
 )
 
-add_library(ffmpeg INTERFACE)
-
-if(EMSCRIPTEN)
-    target_link_libraries(ffmpeg INTERFACE ${FFMPEG_LIBS})
-    target_compile_options(ffmpeg INTERFACE --use-port=zlib)
-    target_link_options(ffmpeg INTERFACE --use-port=zlib)
-else()
-    target_link_libraries(ffmpeg INTERFACE ${FFMPEG_LIBS} z)
-endif()
-
-target_include_directories(ffmpeg INTERFACE ${FFMPEG_OUT_DIR})
-add_dependencies(ffmpeg ffmpeg_deps)
-
+# Interface target for include dirs and system deps (no archives).
+add_library(ffmpeg_headers INTERFACE)
+target_include_directories(ffmpeg_headers INTERFACE ${FFMPEG_OUT_DIR})
+add_dependencies(ffmpeg_headers ffmpeg_deps)
 if(APPLE)
-    target_link_libraries(ffmpeg INTERFACE "-framework CoreFoundation" "-framework Security" "-framework AudioToolbox")
+    target_link_libraries(ffmpeg_headers INTERFACE "-framework CoreFoundation" "-framework Security" "-framework AudioToolbox")
+endif()
+if(WIN32)
+    target_link_libraries(ffmpeg_headers INTERFACE bcrypt ws2_32 secur32)
+    target_link_libraries(ffmpeg_headers INTERFACE -Wl,-Bstatic -lwinpthread -lz -Wl,-Bdynamic)
+endif()
+if(NOT EMSCRIPTEN AND NOT WIN32)
+    target_link_libraries(ffmpeg_headers INTERFACE z)
+endif()
+if(EMSCRIPTEN)
+    target_compile_options(ffmpeg_headers INTERFACE --use-port=zlib)
+    target_link_options(ffmpeg_headers INTERFACE --use-port=zlib)
 endif()
 
-if(WIN32)
-    target_link_libraries(ffmpeg INTERFACE bcrypt ws2_32 secur32)
-    target_link_libraries(ffmpeg INTERFACE -Wl,-Bstatic -lwinpthread -lz -Wl,-Bdynamic)
-endif()
+# Backward-compatible target (includes + archives) for direct linking when needed.
+add_library(ffmpeg INTERFACE)
+target_link_libraries(ffmpeg INTERFACE ffmpeg_headers ${FFMPEG_LIBS})
+
+set(FFMPEG_LIBS ${FFMPEG_LIBS} PARENT_SCOPE)
+set(FFMPEG_OUT_DIR ${FFMPEG_OUT_DIR} PARENT_SCOPE)
 
 # Clean up
 add_custom_target(clean_ffmpeg
