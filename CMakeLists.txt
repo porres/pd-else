@@ -70,6 +70,7 @@ project(ELSE LANGUAGES C CXX)
 
 # include(${CMAKE_CURRENT_SOURCE_DIR}/pd.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/Source/Shared/shared.cmake)
+add_subdirectory(Source/Shared/libsndfile)
 
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE
@@ -162,6 +163,20 @@ if(UNIX
         target_link_libraries(${target} PRIVATE "-Wl,--whole-archive" OpenSSL::SSL OpenSSL::Crypto "-Wl,--no-whole-archive" pthread dl)
         target_compile_definitions(${target} PRIVATE OPENSSL_NO_KRB5 OPENSSL_NO_ENGINE OPENSSL_API_3_0)
     endforeach()
+endif()
+# Keep libsndfile and its codecs local to sfinfo so they cannot collide with
+# ELSE's vendored opus/vorbis/ogg/ffmpeg or with other externals.
+target_link_libraries(sfinfo PRIVATE sndfile)
+add_dependencies(sfinfo libsndfile_deps)
+if(APPLE)
+  target_link_options(sfinfo PRIVATE "-Wl,-exported_symbol,_sfinfo_setup")
+elseif(UNIX)
+  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/sfinfo.map"
+    "{\n  global: sfinfo_setup;\n  local: *;\n};\n")
+  target_link_options(sfinfo PRIVATE
+    "-Wl,--version-script=${CMAKE_CURRENT_BINARY_DIR}/sfinfo.map")
+elseif(MINGW)
+  target_link_options(sfinfo PRIVATE "-Wl,--exclude-libs,ALL")
 endif()
 target_link_libraries(streamout_tilde PUBLIC link opus vorbis vorbisenc)
 
