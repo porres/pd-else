@@ -39,7 +39,7 @@ jobs:
       - name: Install PureData and Deps
         run: |
           brew install pd
-          brew install libogg libvorbis
+          brew install libogg libvorbis flac opus mpg123 lame
       - name: Build
         run: |
           cmake . -B build \
@@ -71,7 +71,7 @@ jobs:
           sudo apt install puredata -y
       - name: Configure
         run: |
-          sudo apt install -y libogg-dev libvorbis-dev libssl-dev
+          sudo apt install -y libogg-dev libvorbis-dev libflac-dev libopus-dev libmpg123-dev libmp3lame-dev libssl-dev
       - name: Configure pd-else
         run: |
           cmake . -B build \
@@ -112,7 +112,7 @@ jobs:
           sudo apt install puredata -y
       - name: Configure
         run: |
-          sudo apt install -y libogg-dev libvorbis-dev libssl-dev
+          sudo apt install -y libogg-dev libvorbis-dev libflac-dev libopus-dev libmpg123-dev libmp3lame-dev libssl-dev
           cmake . -B build \
               -DCMAKE_C_COMPILER_LAUNCHER="ccache" \
               -DCMAKE_CXX_COMPILER_LAUNCHER="ccache" \
@@ -160,6 +160,10 @@ jobs:
             mingw-w64-x86_64-pkgconf
             mingw-w64-x86_64-libogg
             mingw-w64-x86_64-libvorbis
+            mingw-w64-x86_64-flac
+            mingw-w64-x86_64-opus
+            mingw-w64-x86_64-mpg123
+            mingw-w64-x86_64-lame
             mingw-w64-x86_64-ccache
           update: false
       - name: Cache ccache

@@ -1,6 +1,7 @@
 // porres 2025
 
 #include <m_pd.h>
+#include <sndfile.h>
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libswresample/swresample.h>
@@ -50,6 +51,8 @@ typedef struct _sfinfo{
 }t_sfinfo;
 
 
+// Old hand-rolled AIFF MARK/INST parser, kept for reference (superseded by libsndfile).
+#if 0
 static uint16_t swap16(uint16_t x){
     return ((x & 0xff) << 8) | ((x & 0xff00) >> 8);
 }
@@ -316,7 +319,9 @@ static void read_comm_chunk(t_sfinfo *x, FILE *fp, uint32_t chunk_size){
     x->x_bitsize = sample_size;
     x->x_sample_rate = sample_rate;
 }*/
+#endif // old AIFF parser
 
+// FFmpeg fallback for formats libsndfile cannot open.
 void* sfinfo_nchs(t_sfinfo *x){
     if(!x->x_opened){
         pd_error(x, "[sfinfo]: No file loaded");
@@ -361,6 +366,7 @@ void* sfinfo_nchs(t_sfinfo *x){
     return(NULL);
 }
 
+#if 0 // old hand-rolled AIFF INST chunk reader
 static void sfinfo_inst(t_sfinfo *x){
     if(!x->x_opened){
         pd_error(x, "[sfinfo]: No file loaded");
@@ -427,6 +433,161 @@ static void sfinfo_inst(t_sfinfo *x){
     read_output(x);
     fclose(fp);
 }
+#endif // old AIFF INST chunk reader
+
+static int sfinfo_loop_mode(int mode){
+    if(mode == SF_LOOP_NONE || mode == 0)
+        return(0);
+    if(mode == SF_LOOP_FORWARD)
+        return(1);
+    return(2);
+}
+
+static void sfinfo_channels(t_sfinfo *x){
+    if(!x->x_opened){
+        pd_error(x, "[sfinfo]: No file loaded");
+        return;
+    }
+    SF_INFO info;
+    memset(&info, 0, sizeof(info));
+    SNDFILE *sf = sf_open(x->x_path, SFM_READ, &info);
+    if(!sf){
+        sfinfo_nchs(x); // FFmpeg fallback
+        return;
+    }
+    int nchs = info.channels;
+    sf_close(sf);
+    SETFLOAT(x->x_info + 0, (t_float)nchs);
+    outlet_anything(x->x_info_outlet, gensym("channels"), 1, x->x_info);
+}
+
+static int sfinfo_bitdepth(int format){
+    switch(format & SF_FORMAT_SUBMASK){
+        case SF_FORMAT_PCM_S8:
+        case SF_FORMAT_PCM_U8:
+        case SF_FORMAT_DPCM_8:
+            return(8);
+        case SF_FORMAT_PCM_16:
+        case SF_FORMAT_DPCM_16:
+            return(16);
+        case SF_FORMAT_PCM_24:
+            return(24);
+        case SF_FORMAT_PCM_32:
+        case SF_FORMAT_FLOAT:
+            return(32);
+        case SF_FORMAT_DOUBLE:
+            return(64);
+        default:
+            return(0);
+    }
+}
+
+static void sfinfo_header(t_sfinfo *x){
+    if(!x->x_opened){
+        pd_error(x, "[sfinfo]: No file loaded");
+        return;
+    }
+    SF_INFO info;
+    memset(&info, 0, sizeof(info));
+    SNDFILE *sf = sf_open(x->x_path, SFM_READ, &info);
+    if(!sf){
+        pd_error(x, "[sfinfo]: %s: %s", x->x_path, sf_strerror(NULL));
+        return;
+    }
+    t_atom header[4];
+    SETFLOAT(header+0, (t_float)info.frames);
+    SETFLOAT(header+1, (t_float)info.samplerate);
+    SETFLOAT(header+2, (t_float)info.channels);
+    SETFLOAT(header+3, (t_float)sfinfo_bitdepth(info.format));
+    outlet_anything(x->x_obj.ob_outlet, gensym("header"), 4, header);
+    sf_close(sf);
+}
+
+// 'inst' (AIFF only): baseNote detune lowNote highNote lowVelocity highVelocity
+// gain sustainLoopMode sustainStart sustainEnd releaseLoopMode releaseStart releaseEnd
+static void sfinfo_inst(t_sfinfo *x){
+    if(!x->x_opened){
+        pd_error(x, "[sfinfo]: No file loaded");
+        return;
+    }
+    SF_INFO info;
+    memset(&info, 0, sizeof(info));
+    SNDFILE *sf = sf_open(x->x_path, SFM_READ, &info);
+    if(!sf){
+        pd_error(x, "[sfinfo]: %s: %s", x->x_path, sf_strerror(NULL));
+        return;
+    }
+    if((info.format & SF_FORMAT_TYPEMASK) != SF_FORMAT_AIFF){
+        pd_error(x, "[sfinfo]: %s: no AIFF instrument info (try 'smpl')", x->x_path);
+        sf_close(sf);
+        return;
+    }
+    SF_INSTRUMENT inst;
+    memset(&inst, 0, sizeof(inst));
+    if(sf_command(sf, SFC_GET_INSTRUMENT, &inst, sizeof(inst)) != SF_TRUE){
+        pd_error(x, "[sfinfo]: %s: no instrument metadata", x->x_path);
+        sf_close(sf);
+        return;
+    }
+    int susloop = sfinfo_loop_mode(inst.loops[0].mode);
+    int relloop = sfinfo_loop_mode(inst.loops[1].mode);
+    t_atom out[13];
+    SETFLOAT(out+0, (t_float)inst.basenote);
+    SETFLOAT(out+1, (t_float)inst.detune);
+    SETFLOAT(out+2, (t_float)inst.key_lo);
+    SETFLOAT(out+3, (t_float)inst.key_hi);
+    SETFLOAT(out+4, (t_float)inst.velocity_lo);
+    SETFLOAT(out+5, (t_float)inst.velocity_hi);
+    SETFLOAT(out+6, (t_float)inst.gain);
+    SETFLOAT(out+7, (t_float)susloop);
+    SETFLOAT(out+8, (t_float)(susloop ? inst.loops[0].start : 0));
+    SETFLOAT(out+9, (t_float)(susloop ? inst.loops[0].end : 0));
+    SETFLOAT(out+10, (t_float)relloop);
+    SETFLOAT(out+11, (t_float)(relloop ? inst.loops[1].start : 0));
+    SETFLOAT(out+12, (t_float)(relloop ? inst.loops[1].end : 0));
+    outlet_anything(x->x_obj.ob_outlet, gensym("inst"), 13, out);
+    sf_close(sf);
+}
+
+// 'smpl' (WAV/WAVEX only): baseNote detune loopCount then start end count per loop
+static void sfinfo_smpl(t_sfinfo *x){
+    if(!x->x_opened){
+        pd_error(x, "[sfinfo]: No file loaded");
+        return;
+    }
+    SF_INFO info;
+    memset(&info, 0, sizeof(info));
+    SNDFILE *sf = sf_open(x->x_path, SFM_READ, &info);
+    if(!sf){
+        pd_error(x, "[sfinfo]: %s: %s", x->x_path, sf_strerror(NULL));
+        return;
+    }
+    int type = info.format & SF_FORMAT_TYPEMASK;
+    if(type != SF_FORMAT_WAV && type != SF_FORMAT_WAVEX){
+        pd_error(x, "[sfinfo]: %s: no WAV smpl info (try 'inst')", x->x_path);
+        sf_close(sf);
+        return;
+    }
+    SF_INSTRUMENT inst;
+    memset(&inst, 0, sizeof(inst));
+    if(sf_command(sf, SFC_GET_INSTRUMENT, &inst, sizeof(inst)) != SF_TRUE){
+        pd_error(x, "[sfinfo]: %s: no smpl chunk", x->x_path);
+        sf_close(sf);
+        return;
+    }
+    int count = inst.loop_count > 16 ? 16 : inst.loop_count;
+    t_atom out[3 + 16 * 3];
+    SETFLOAT(out+0, (t_float)inst.basenote);
+    SETFLOAT(out+1, (t_float)inst.detune);
+    SETFLOAT(out+2, (t_float)count);
+    for(int i = 0; i < count; i++){
+        SETFLOAT(out+3 + i*3 + 0, (t_float)inst.loops[i].start);
+        SETFLOAT(out+3 + i*3 + 1, (t_float)inst.loops[i].end);
+        SETFLOAT(out+3 + i*3 + 2, (t_float)inst.loops[i].count);
+    }
+    outlet_anything(x->x_obj.ob_outlet, gensym("smpl"), 3 + count*3, out);
+    sf_close(sf);
+}
 
 static int sfinfo_find_file(t_sfinfo *x, t_symbol *file, char *dir_out){
     static char fname[MAXPDSTRING];
@@ -465,6 +626,8 @@ void sfinfo_setup(void) {
     sfinfo_class = class_new(gensym("sfinfo"), (t_newmethod)sfinfo_new,
         (t_method)sfinfo_free, sizeof(t_sfinfo), 0, A_GIMME, 0);
     class_addmethod(sfinfo_class, (t_method)sfinfo_read, gensym("read"), A_SYMBOL, 0);
-    class_addmethod(sfinfo_class, (t_method)sfinfo_nchs, gensym("channels"), 0);
+    class_addmethod(sfinfo_class, (t_method)sfinfo_channels, gensym("channels"), 0);
+    class_addmethod(sfinfo_class, (t_method)sfinfo_header, gensym("header"), 0);
     class_addmethod(sfinfo_class, (t_method)sfinfo_inst, gensym("inst"), 0);
+    class_addmethod(sfinfo_class, (t_method)sfinfo_smpl, gensym("smpl"), 0);
 }
