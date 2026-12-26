@@ -23,7 +23,8 @@ if(UNIX
 endif()
 
 target_include_directories(else_shared PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/Source/Shared)
+    ${CMAKE_CURRENT_SOURCE_DIR}/Source/Shared
+    ${LIBSNDFILE_INCLUDE_DIR})
 
 set_target_properties(else_shared PROPERTIES LIBRARY_OUTPUT_DIRECTORY
                                              ${PD_OUTPUT_PATH})
@@ -60,6 +61,15 @@ endif()
 
 if(PD_FLOATSIZE64)
   target_compile_definitions(else_shared PRIVATE PD_FLOATSIZE=64)
+endif()
+
+add_dependencies(else_shared libsndfile_deps)
+if(APPLE)
+  target_link_libraries(else_shared PRIVATE "-Wl,-force_load,${LIBSNDFILE_LIB}")
+elseif(WIN32)
+  target_link_libraries(else_shared PRIVATE "LINKER:--whole-archive" "${LIBSNDFILE_LIB}" "LINKER:--no-whole-archive")
+else()
+  target_link_libraries(else_shared PRIVATE "LINKER:--whole-archive" "${LIBSNDFILE_LIB}" "LINKER:--no-whole-archive")
 endif()
 
 target_link_libraries(else_shared PUBLIC ffmpeg_headers)
