@@ -5,6 +5,7 @@
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libswresample/swresample.h>
+#include <math.h>
 
 static t_class *sfinfo_class;
 
@@ -38,6 +39,7 @@ typedef struct _sfinfo{
     AVFormatContext *x_ic;
     t_canvas       *x_canvas;
     char            x_path[MAXPDSTRING];
+    t_symbol       *x_ext;
     t_atom          x_info[1];
     int             x_opened;
 // AIFF Metadata
@@ -321,46 +323,49 @@ static void read_comm_chunk(t_sfinfo *x, FILE *fp, uint32_t chunk_size){
 }*/
 #endif // old AIFF parser
 
+// FFmpeg helpers
+static AVStream *sfinfo_ffmpeg_stream(t_sfinfo *x){
+    x->x_ic = avformat_alloc_context();
+    if(avformat_open_input(&x->x_ic, x->x_path, NULL, NULL) != 0){
+        pd_error(x, "[sfinfo]: Could not open file '%s'", x->x_path);
+        return(NULL);
+    }
+    if(avformat_find_stream_info(x->x_ic, NULL) < 0){
+        pd_error(x, "[sfinfo]: Could not find stream information");
+        avformat_close_input(&x->x_ic);
+        return(NULL);
+    }
+    for(unsigned int i = 0; i < x->x_ic->nb_streams; i++){
+        if(x->x_ic->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO)
+            return(x->x_ic->streams[i]);
+    }
+    pd_error(x, "[sfinfo]: Could not find any audio stream in the file");
+    avformat_close_input(&x->x_ic);
+    return(NULL);
+}
+
+static unsigned int sfinfo_ffmpeg_channels(AVStream *stream){
+    AVChannelLayout layout = {0};
+    if(stream->codecpar->ch_layout.u.mask)
+        av_channel_layout_from_mask(&layout, stream->codecpar->ch_layout.u.mask);
+    else
+        av_channel_layout_default(&layout, stream->codecpar->ch_layout.nb_channels);
+    unsigned int n = layout.nb_channels;
+    av_channel_layout_uninit(&layout);
+    return(n);
+}
+
 // FFmpeg fallback for formats libsndfile cannot open.
 void* sfinfo_nchs(t_sfinfo *x){
     if(!x->x_opened){
         pd_error(x, "[sfinfo]: No file loaded");
         return(NULL);
     }
-    x->x_ic = avformat_alloc_context();
-    if(avformat_open_input(&x->x_ic, x->x_path, NULL, NULL) != 0){
-        pd_error(x, "[sfinfo]: Could not open file '%s'", x->x_path);
+    AVStream *stream = sfinfo_ffmpeg_stream(x);
+    if(!stream)
         return(NULL);
-    }
-    if(avformat_find_stream_info(x->x_ic, NULL) < 0) {
-        pd_error(x, "[sfinfo]: Could not find stream information");
-        avformat_close_input(&x->x_ic);
-        return(NULL);
-    }
-    int audio_stream_index = -1;
-    for(unsigned int i = 0; i < x->x_ic->nb_streams; i++){
-        if(x->x_ic->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO){
-            audio_stream_index = i;
-            break;
-        }
-    }
-    if(audio_stream_index == -1){
-        pd_error(x, "[sfinfo]: Could not find any audio stream in the file");
-        avformat_close_input(&x->x_ic);
-        return(NULL);
-    }
-    AVStream *audio_stream = x->x_ic->streams[audio_stream_index];
-    // Use AVChannelLayout to determine the number of channels
-    AVChannelLayout layout = {0}; // Initialize the layout
-    if(audio_stream->codecpar->ch_layout.u.mask)
-        av_channel_layout_from_mask(&layout, audio_stream->codecpar->ch_layout.u.mask);
-    else
-        av_channel_layout_default(&layout, audio_stream->codecpar->ch_layout.nb_channels);
-    unsigned int num_channels = layout.nb_channels;
-    // Clean up
-    av_channel_layout_uninit(&layout);
+    unsigned int num_channels = sfinfo_ffmpeg_channels(stream);
     avformat_close_input(&x->x_ic);
-    // Output the number of channels
     SETFLOAT(x->x_info + 0, (t_float)num_channels);
     outlet_anything(x->x_info_outlet, gensym("channels"), 1, x->x_info);
     return(NULL);
@@ -461,6 +466,87 @@ static void sfinfo_channels(t_sfinfo *x){
     outlet_anything(x->x_info_outlet, gensym("channels"), 1, x->x_info);
 }
 
+static void sfinfo_ext(t_sfinfo *x){
+    if(!x->x_opened){
+        pd_error(x, "[sfinfo]: No file loaded");
+        return;
+    }
+    SETSYMBOL(x->x_info + 0, x->x_ext);
+    outlet_anything(x->x_obj.ob_outlet, gensym("ext"), 1, x->x_info);
+}
+
+static void sfinfo_info(t_sfinfo *x){
+    if(!x->x_opened){
+        pd_error(x, "[sfinfo]: No file loaded");
+        return;
+    }
+    SF_INFO info;
+    memset(&info, 0, sizeof(info));
+    SNDFILE *sf = sf_open(x->x_path, SFM_READ, &info);
+    if(sf){
+        t_float duration_ms = (t_float)((double)info.frames / (double)info.samplerate * 1000.0);
+        t_atom out[4];
+        SETFLOAT(out+0, (t_float)info.samplerate);
+        SETFLOAT(out+1, (t_float)info.frames);
+        SETFLOAT(out+2, duration_ms);
+        SETFLOAT(out+3, (t_float)info.channels);
+        outlet_list(x->x_obj.ob_outlet, &s_list, 4, out);
+        sf_close(sf);
+        return;
+    }
+    // FFmpeg fallback (e.g. some MP3s libsndfile can't decode)
+    AVStream *stream = sfinfo_ffmpeg_stream(x);
+    if(!stream)
+        return;
+    unsigned int nchs = sfinfo_ffmpeg_channels(stream);
+    int sr = stream->codecpar->sample_rate;
+    double dur = 0.0;
+    if(stream->duration != AV_NOPTS_VALUE)
+        dur = (double)stream->duration * av_q2d(stream->time_base);
+    else if(x->x_ic->duration != AV_NOPTS_VALUE)
+        dur = (double)x->x_ic->duration / AV_TIME_BASE;
+    double frames = dur * sr;
+    avformat_close_input(&x->x_ic);
+    t_atom out[4];
+    SETFLOAT(out+0, (t_float)sr);
+    SETFLOAT(out+1, (t_float)frames);
+    SETFLOAT(out+2, (t_float)(dur * 1000.0));
+    SETFLOAT(out+3, (t_float)nchs);
+    outlet_list(x->x_obj.ob_outlet, &s_list, 4, out);
+}
+
+static void sfinfo_peak(t_sfinfo *x){
+    if(!x->x_opened){
+        pd_error(x, "[sfinfo]: No file loaded");
+        return;
+    }
+    SF_INFO info;
+    memset(&info, 0, sizeof(info));
+    SNDFILE *sf = sf_open(x->x_path, SFM_READ, &info);
+    if(!sf){
+        pd_error(x, "[sfinfo]: %s: %s", x->x_path, sf_strerror(NULL));
+        return;
+    }
+    const int blocksize = 4096;
+    double *buf = getbytes(blocksize * info.channels * sizeof(double));
+    sf_count_t nread;
+    double peak = 0.0;
+    while((nread = sf_readf_double(sf, buf, blocksize)) > 0){
+        sf_count_t total = nread * info.channels;
+        for(sf_count_t i = 0; i < total; i++){
+            double v = buf[i] < 0 ? -buf[i] : buf[i];
+            if(v > peak) peak = v;
+        }
+    }
+    freebytes(buf, blocksize * info.channels * sizeof(double));
+    sf_close(sf);
+    double db = peak > 0.0 ? 20.0 * log10(peak) : -999.0;
+    t_atom out[2];
+    SETFLOAT(out+0, (t_float)peak);
+    SETFLOAT(out+1, (t_float)db);
+    outlet_anything(x->x_obj.ob_outlet, gensym("peak"), 2, out);
+}
+
 static int sfinfo_bitdepth(int format){
     switch(format & SF_FORMAT_SUBMASK){
         case SF_FORMAT_PCM_S8:
@@ -480,27 +566,6 @@ static int sfinfo_bitdepth(int format){
         default:
             return(0);
     }
-}
-
-static void sfinfo_header(t_sfinfo *x){
-    if(!x->x_opened){
-        pd_error(x, "[sfinfo]: No file loaded");
-        return;
-    }
-    SF_INFO info;
-    memset(&info, 0, sizeof(info));
-    SNDFILE *sf = sf_open(x->x_path, SFM_READ, &info);
-    if(!sf){
-        pd_error(x, "[sfinfo]: %s: %s", x->x_path, sf_strerror(NULL));
-        return;
-    }
-    t_atom header[4];
-    SETFLOAT(header+0, (t_float)info.frames);
-    SETFLOAT(header+1, (t_float)info.samplerate);
-    SETFLOAT(header+2, (t_float)info.channels);
-    SETFLOAT(header+3, (t_float)sfinfo_bitdepth(info.format));
-    outlet_anything(x->x_obj.ob_outlet, gensym("header"), 4, header);
-    sf_close(sf);
 }
 
 // 'inst' (AIFF only): baseNote detune lowNote highNote lowVelocity highVelocity
@@ -607,6 +672,18 @@ static int sfinfo_find_file(t_sfinfo *x, t_symbol *file, char *dir_out){
 
 void sfinfo_read(t_sfinfo* x, t_symbol* file){
     x->x_opened = sfinfo_find_file(x, file, x->x_path);
+    x->x_ext = gensym("");
+    if(x->x_opened){
+        const char *base = strrchr(x->x_path, '/');
+        base = base ? base + 1 : x->x_path;
+        const char *dot = strrchr(base, '.');
+        if(dot && dot[1]){
+            char ext[MAXPDSTRING];
+            strncpy(ext, dot + 1, sizeof(ext) - 1);
+            ext[sizeof(ext) - 1] = '\0';
+            x->x_ext = gensym(ext);
+        }
+    }
 }
 
 static void sfinfo_free(t_sfinfo *x){
@@ -618,6 +695,7 @@ static void *sfinfo_new(t_symbol *s, int ac, t_atom *av){
     t_sfinfo *x = (t_sfinfo *)pd_new(sfinfo_class);
     x->x_ic = NULL;
     x->x_canvas = canvas_getcurrent();
+    x->x_ext = gensym("");
     x->x_info_outlet = outlet_new(&x->x_obj, &s_list);
     return(x);
 }
@@ -627,7 +705,9 @@ void sfinfo_setup(void) {
         (t_method)sfinfo_free, sizeof(t_sfinfo), 0, A_GIMME, 0);
     class_addmethod(sfinfo_class, (t_method)sfinfo_read, gensym("read"), A_SYMBOL, 0);
     class_addmethod(sfinfo_class, (t_method)sfinfo_channels, gensym("channels"), 0);
-    class_addmethod(sfinfo_class, (t_method)sfinfo_header, gensym("header"), 0);
+    class_addmethod(sfinfo_class, (t_method)sfinfo_ext, gensym("ext"), 0);
+    class_addmethod(sfinfo_class, (t_method)sfinfo_info, gensym("info"), 0);
+    class_addmethod(sfinfo_class, (t_method)sfinfo_peak, gensym("peak"), 0);
     class_addmethod(sfinfo_class, (t_method)sfinfo_inst, gensym("inst"), 0);
     class_addmethod(sfinfo_class, (t_method)sfinfo_smpl, gensym("smpl"), 0);
 }
