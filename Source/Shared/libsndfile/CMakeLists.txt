@@ -1,9 +1,9 @@
 # Vendored static libsndfile 1.2.2 (same codec stack used by csound~).
 #
 # Builds a PIC static archive with -fvisibility=hidden against static codec
-# archives. Consumers should localize their exported symbols (see sfinfo in
-# the top-level CMakeLists.txt) so libsndfile and its codecs can coexist with
-# ELSE's vendored opus/vorbis/ogg/ffmpeg without symbol collisions.
+# archives. The public API declarations in sndfile.h get default visibility so
+# libsndfile can be linked into else_shared and used by all ELSE externals;
+# internal libsndfile symbols stay hidden.
 
 set(LIBSNDFILE_VERSION 1.2.2)
 set(LIBSNDFILE_SRC "${CMAKE_CURRENT_BINARY_DIR}/libsndfile-${LIBSNDFILE_VERSION}")
@@ -19,6 +19,22 @@ if(NOT EXISTS "${LIBSNDFILE_SRC}/CMakeLists.txt")
   if(NOT LIBSNDFILE_EXTRACT_RESULT EQUAL 0)
     message(FATAL_ERROR "Failed to extract ${LIBSNDFILE_ARCHIVE}")
   endif()
+endif()
+
+# Export only the public API from else_shared: keep -fvisibility=hidden for the
+# rest of libsndfile while marking sndfile.h declarations as default visibility.
+set(LIBSNDFILE_HEADER "${LIBSNDFILE_SRC}/include/sndfile.h")
+file(READ "${LIBSNDFILE_HEADER}" _sndfile_header)
+if(NOT _sndfile_header MATCHES "ELSE_SNDFILE_VISIBILITY")
+  string(REPLACE
+    "#define SNDFILE_H\n"
+    "#define SNDFILE_H\n\n/* ELSE_SNDFILE_VISIBILITY */\n#if defined(__GNUC__) || defined(__clang__)\n#pragma GCC visibility push(default)\n#endif\n"
+    _sndfile_header "${_sndfile_header}")
+  string(REPLACE
+    "#endif\t/* SNDFILE_H */"
+    "#if defined(__GNUC__) || defined(__clang__)\n#pragma GCC visibility pop\n#endif\n\n#endif\t/* SNDFILE_H */"
+    _sndfile_header "${_sndfile_header}")
+  file(WRITE "${LIBSNDFILE_HEADER}" "${_sndfile_header}")
 endif()
 
 # Resolve static codec archives. On macOS use Homebrew's static libs to match
@@ -153,3 +169,7 @@ add_library(sndfile INTERFACE)
 target_include_directories(sndfile INTERFACE "${LIBSNDFILE_SRC}/include")
 target_link_libraries(sndfile INTERFACE "${LIBSNDFILE_LIB}" ${LIBSNDFILE_CODEC_LIBS})
 add_dependencies(sndfile libsndfile_deps)
+
+set(LIBSNDFILE_LIB "${LIBSNDFILE_LIB}" PARENT_SCOPE)
+set(LIBSNDFILE_CODEC_LIBS "${LIBSNDFILE_CODEC_LIBS}" PARENT_SCOPE)
+set(LIBSNDFILE_INCLUDE_DIR "${LIBSNDFILE_SRC}/include" PARENT_SCOPE)
