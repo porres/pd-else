@@ -180,7 +180,7 @@ elseif(UNIX)
 elseif(MINGW)
   target_link_options(sfinfo PRIVATE "-Wl,--exclude-libs,ALL")
 endif()
-target_link_libraries(streamout_tilde PUBLIC link opus vorbis vorbisenc)
+target_link_libraries(streamout_tilde PUBLIC vorbis vorbisenc)
 
 target_link_libraries(pdlink PUBLIC link)
 target_link_libraries(pdlink_tilde PUBLIC link opus)
