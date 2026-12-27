@@ -1,4 +1,4 @@
-#N canvas 421 34 562 752 10;
+#N canvas 476 60 562 752 10;
 #X obj 306 4 cnv 15 250 40 empty empty empty 12 13 0 18 #7c7c7c #e0e4dc 0;
 #N canvas 382 141 749 319 (subpatch) 0;
 #X coords 0 -1 1 1 252 42 2 0 0;
@@ -12,7 +12,7 @@
 #X floatatom 269 200 8 0 0 0 - - - 0;
 #X obj 215 204 noise~;
 #N canvas 207 34 366 264 (subpatch) 0;
-#X obj 51 101 tgl 42 0 \$0-tgl-s \$0-tgl-r empty 1 8 1 9 #dcdcdc #7c7c7c #fcfcfc 0 1;
+#X obj 51 101 tgl 42 0 \$0-tgl-s \$0-tgl-r empty 1 8 1 9 #4a4f51 #cde5c3 #fcfcfc 0 1;
 #X obj 215 68 route dsp;
 #X obj 215 37 receive pd;
 #N canvas 977 77 379 291 set_color 0;
@@ -81,7 +81,7 @@
 #X restore 215 165 pd set_color;
 #X obj 135 122 r \$0-tgl-s;
 #N canvas 121 482 450 300 (subpatch) 0;
-#X obj 101 101 cnv 25 40 25 empty \$0-cnv DSP 3 13 0 20 #dcdcdc #7c7c7c 0;
+#X obj 101 101 cnv 25 40 25 empty \$0-cnv DSP 3 13 0 20 #4a4f51 #cde5c3 0;
 #X coords 0 -1 1 1 42 27 1 100 100;
 #X restore 51 144 pd;
 #X obj 226 139 s \$0-tgl-r;
@@ -158,7 +158,7 @@
 #X floatatom 256 380 10 0 0 0 - - - 0;
 #X obj 113 455 else/meter8~;
 #X obj 259 355 hsl 128 15 0.25 4 1 0 empty empty empty -2 -8 0 10 #dcdcdc #000000 #000000 0 1;
-#X text 272 410 note you can also use signals to set the gain and spread parameters., f 24;
+#X text 263 406 note you can also use signals to set the gain and spread parameters., f 24;
 #X floatatom 142 301 10 0 0 0 - - - 0;
 #X obj 145 276 hsl 128 15 0.01 1 1 0 empty empty empty -2 -8 0 10 #dcdcdc #000000 #000000 0 1;
 #X text 191 276 gain;
@@ -169,7 +169,7 @@
 #X obj 667 349 else/f2s~;
 #X obj 598 349 else/f2s~;
 #N canvas 207 34 366 264 (subpatch) 0;
-#X obj 51 101 tgl 42 0 \$0-tgl-s \$0-tgl-r empty 1 8 1 9 #dcdcdc #7c7c7c #fcfcfc 0 1;
+#X obj 51 101 tgl 42 0 \$0-tgl-s \$0-tgl-r empty 1 8 1 9 #4a4f51 #cde5c3 #fcfcfc 0 1;
 #X obj 215 68 route dsp;
 #X obj 215 37 receive pd;
 #N canvas 977 77 379 291 set_color 0;
@@ -238,7 +238,7 @@
 #X restore 215 165 pd set_color;
 #X obj 135 122 r \$0-tgl-s;
 #N canvas 121 482 450 300 (subpatch) 0;
-#X obj 101 101 cnv 25 40 25 empty \$0-cnv DSP 3 13 0 20 #dcdcdc #7c7c7c 0;
+#X obj 101 101 cnv 25 40 25 empty \$0-cnv DSP 3 13 0 20 #4a4f51 #cde5c3 0;
 #X coords 0 -1 1 1 42 27 1 100 100;
 #X restore 51 144 pd;
 #X obj 226 139 s \$0-tgl-r;
@@ -270,7 +270,7 @@
 #X coords 0 -1 1 1 44 72 2 50 100;
 #X restore 387 501 pd;
 #X text 27 85 The Sine/Cosine function is used for crossfading and the default spread value of 1 means the usual equal power crossfade between 2 adjacent channels \, where the mid point between the 2 channels means both have the same amplitude at square root of 0.5 (0.707107). The gain inlet sets an overall output gain and defaults to 1 if nothing is connected to it., f 71;
-#X obj 598 180 else/circle 127 -1 1 -1 1 1 0 -1 -1 0 -1 -1 1 -1 -1 1 0 0 0 1 empty empty empty empty 1;
+#X obj 598 180 else/circle 127 -1 1 -1 1 1 0 0 0 0 0 0 0 0 0 1 0 0 0 1 empty empty 1 1 1;
 #X obj 598 147 else/initmess 0 1;
 #X obj 113 410 else/pan.mc~ 8 0.5;
 #X obj 598 320 unpack f f;
@@ -319,7 +319,7 @@
 #X text 43 87 You can set it to 'open' mode \, in which the input value maps linearly across the speaker array without wrapping around a closed circle. This corresponds to an open speaker layout \, similar to linear or arc-shaped arrays used in spatial audio and Ambisonics., f 62;
 #X obj 94 181 tgl 21 0 empty empty empty 0 -8 0 10 #dfdfdf #000000 #000000 0 1;
 #N canvas 207 34 366 264 (subpatch) 0;
-#X obj 51 101 tgl 42 0 \$0-tgl-s \$0-tgl-r empty 1 8 1 9 #dcdcdc #7c7c7c #fcfcfc 0 1;
+#X obj 51 101 tgl 42 0 \$0-tgl-s \$0-tgl-r empty 1 8 1 9 #4a4f51 #cde5c3 #fcfcfc 0 1;
 #X obj 215 68 route dsp;
 #X obj 215 37 receive pd;
 #N canvas 977 77 379 291 set_color 0;
@@ -388,7 +388,7 @@
 #X restore 215 165 pd set_color;
 #X obj 135 122 r \$0-tgl-s;
 #N canvas 121 482 450 300 (subpatch) 0;
-#X obj 101 101 cnv 25 40 25 empty \$0-cnv DSP 3 13 0 20 #dcdcdc #7c7c7c 0;
+#X obj 101 101 cnv 25 40 25 empty \$0-cnv DSP 3 13 0 20 #4a4f51 #cde5c3 0;
 #X coords 0 -1 1 1 42 27 1 100 100;
 #X restore 51 144 pd;
 #X obj 226 139 s \$0-tgl-r;
