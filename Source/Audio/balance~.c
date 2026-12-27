@@ -43,8 +43,8 @@ static t_int *balance_perform_mc(t_int *w){
         float bal = (in2[i] + 1) * 0.125;
         if(bal < 0)
             bal = 0;
-        if(bal > 1)
-            bal = 1;
+        if(bal > 0.25)
+            bal = 0.25;
         for(int j = 0; j < 2; j++){
             float in = in1[j*x->x_n + i];
             float output;

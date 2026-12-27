@@ -1,4 +1,4 @@
-// porres 2023
+ // porres 2023
 
 #include <m_pd.h>
 
@@ -16,7 +16,7 @@ typedef struct _mtxmc{
 }t_mtxmc;
 
 static t_class *mtxmc_class;
-
+ 
 static void mtxmc_set_gain(t_mtxmc *x, int i, float g){
     if(x->x_tgain[i] == g)
         return;
@@ -179,6 +179,7 @@ static void *mtxmc_new(t_symbol *s, int ac, t_atom *av){
         x->x_tgain[i] = x->x_g[i] = x->x_nleft[i] = x->x_inc[i] = 0.;
     mtxmc_ramp(x, rampms);
     outlet_new(&x->x_obj, gensym("signal"));
+    pd_error(x, "[mtx.mc~]: has been deprecated, please use [mtx~] with the -mc flag now");
     return(x);
 }
 
