@@ -1,0 +1,19 @@
+#N canvas 50 50 650 500 10;
+#X obj 50 50 sc~ 2 2;
+#X msg 50 120 run 1;
+#X msg 80 120 run 0;
+#X msg 120 120 reset;
+#X msg 150 120 freeall;
+#X obj 50 180 print sc_event;
+#X connect 0 1 5 0;
+#X connect 1 0 0 0;
+#X connect 2 0 0 0;
+#X connect 3 0 0 0;
+#X connect 4 0 0 0;
+#X text 50 20 [sc~]: SuperCollider audio engine external;
+#X text 50 40 Inlet 1: Audio / Control / OSC messages;
+#X text 50 60 Outlet 1: Multichannel Audio Signal;
+#X text 50 80 Outlet 2: OSC event / reply / log list output;
+#D copyright Alexandre Porres 2026;
+#D license GNU General Public License v3 or later;
+EOF
