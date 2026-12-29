@@ -14,6 +14,3 @@
 #X text 50 40 Inlet 1: Audio / Control / OSC messages;
 #X text 50 60 Outlet 1: Multichannel Audio Signal;
 #X text 50 80 Outlet 2: OSC event / reply / log list output;
-#D copyright Alexandre Porres 2026;
-#D license GNU General Public License v3 or later;
-EOF

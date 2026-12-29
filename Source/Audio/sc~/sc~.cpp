@@ -108,7 +108,8 @@ static int osc_to_atoms(const char *data, int size, t_atom *argv, int maxargs) {
         int len = pos < SC_EVT_MAX - 1 ? pos : SC_EVT_MAX - 1;
         memcpy(buf, data, len);
         buf[len] = 0;
-        SETSYMBOL(&argv[argc++], gensym(buf));
+        SETSYMBOL(&argv[argc], gensym(buf));
+        argc++;
     }
     pos++;
     pos = (pos + 3) & ~3;
@@ -124,22 +125,28 @@ static int osc_to_atoms(const char *data, int size, t_atom *argv, int maxargs) {
         case 'i':
             if (pos + 4 > size)
                 return argc;
-            if (argc < maxargs)
-                SETFLOAT(&argv[argc++], (t_float)osc_get_i(data + pos));
+            if (argc < maxargs) {
+                SETFLOAT(&argv[argc], (t_float)osc_get_i(data + pos));
+                argc++;
+            }
             pos += 4;
             break;
         case 'f':
             if (pos + 4 > size)
                 return argc;
-            if (argc < maxargs)
-                SETFLOAT(&argv[argc++], (t_float)osc_get_f(data + pos));
+            if (argc < maxargs) {
+                SETFLOAT(&argv[argc], (t_float)osc_get_f(data + pos));
+                argc++;
+            }
             pos += 4;
             break;
         case 'd':
             if (pos + 8 > size)
                 return argc;
-            if (argc < maxargs)
-                SETFLOAT(&argv[argc++], (t_float)osc_get_d(data + pos));
+            if (argc < maxargs) {
+                SETFLOAT(&argv[argc], (t_float)osc_get_d(data + pos));
+                argc++;
+            }
             pos += 8;
             break;
         case 's': {
@@ -154,7 +161,8 @@ static int osc_to_atoms(const char *data, int size, t_atom *argv, int maxargs) {
                     len = SC_EVT_MAX - 1;
                 memcpy(buf, data + start, len);
                 buf[len] = 0;
-                SETSYMBOL(&argv[argc++], gensym(buf));
+                SETSYMBOL(&argv[argc], gensym(buf));
+                argc++;
             }
             pos++;
             pos = (pos + 3) & ~3;
@@ -168,12 +176,11 @@ static int osc_to_atoms(const char *data, int size, t_atom *argv, int maxargs) {
             break;
         }
         case 'T':
-            if (argc < maxargs)
-                SETFLOAT(&argv[argc++], 1);
-            break;
         case 'F':
-            if (argc < maxargs)
-                SETFLOAT(&argv[argc++], 0);
+            if (argc < maxargs) {
+                SETFLOAT(&argv[argc], (*t == 'T') ? 1 : 0);
+                argc++;
+            }
             break;
         default:
             return argc;
@@ -327,6 +334,7 @@ typedef struct _sc {
     t_outlet *x_evout;
     t_clock *x_clock;
     ScCore *x_core;
+    std::string x_dir;
     int x_ins;
     int x_outs;
     int x_nextid;
@@ -368,6 +376,15 @@ static void *sc_new(t_symbol *s, int ac, t_atom *av) {
         outs = SC_MAX_CHANS;
 
     t_sc *x = (t_sc *)pd_new(sc_class);
+    /* Capture the owning patch's directory at creation time. Avoid
+       canvas_getcurrentdir()/canvas_getenv() here and in loadbang/timed
+       contexts, which can fail or trigger Pd consistency checks in nogui. */
+    t_canvas *cnv = canvas_getcurrent();
+    if (cnv) {
+        t_symbol *dir = canvas_getdir(cnv);
+        if (dir && dir->s_name && dir->s_name[0])
+            x->x_dir = dir->s_name;
+    }
     x->x_ins = ins;
     x->x_outs = outs;
     x->x_nextid = 1000;
@@ -501,7 +518,11 @@ static void sc_tick(t_sc *x) {
 
 /* ---------------- control messages ---------------- */
 
-static void sc_run(t_sc *x) { x->x_core->run.store(true, std::memory_order_relaxed); }
+static void sc_run(t_sc *x, t_symbol *s, int ac, t_atom *av) {
+    (void)s;
+    bool on = (ac == 0) || (atom_getfloat(av) != 0);
+    x->x_core->run.store(on, std::memory_order_relaxed);
+}
 
 static void sc_stop(t_sc *x) { x->x_core->run.store(false, std::memory_order_relaxed); }
 
@@ -513,16 +534,20 @@ static void sc_reset(t_sc *x) {
 
 static void sc_load(t_sc *x, t_symbol *s) {
     char path[SC_CMD_MAX];
-    const char *name = s->s_name;
-    if (name[0] == '/') {
+    const char *name = s ? s->s_name : "";
+    if (!name || !*name) {
+        pd_error(x, "[sc~]: load <path/to/synthdef.scsyndef>");
+        return;
+    }
+    if (name[0] == '/' || name[0] == '~') {
         snprintf(path, sizeof(path), "%s", name);
+    } else if (!x->x_dir.empty()) {
+        /* Use the canvas directory captured at creation; avoids
+           canvas_getcurrentdir() being queried in timed/loadbang contexts. */
+        snprintf(path, sizeof(path), "%s/%s", x->x_dir.c_str(), name);
     } else {
-        t_symbol *dir = canvas_getcurrentdir();
-        if (!dir) {
-            pd_error(x, "[sc~]: no current directory for relative path");
-            return;
-        }
-        snprintf(path, sizeof(path), "%s/%s", dir->s_name, name);
+        /* Fallback: pass through as-is (absolute/relative to Pd cwd). */
+        snprintf(path, sizeof(path), "%s", name);
     }
     if (strlen(path) > SC_CMD_MAX - 32) {
         pd_error(x, "[sc~]: path too long");
@@ -699,7 +724,7 @@ extern "C" void sc_tilde_setup(void) {
                          CLASS_MULTICHANNEL, A_DEFFLOAT, A_DEFFLOAT, 0);
     CLASS_MAINSIGNALIN(sc_class, t_sc, x_f);
     class_addmethod(sc_class, (t_method)sc_dsp, gensym("dsp"), A_CANT, A_NULL);
-    class_addmethod(sc_class, (t_method)sc_run, gensym("run"), A_NULL);
+    class_addmethod(sc_class, (t_method)sc_run, gensym("run"), A_GIMME, A_NULL);
     class_addmethod(sc_class, (t_method)sc_stop, gensym("stop"), A_NULL);
     class_addmethod(sc_class, (t_method)sc_reset, gensym("reset"), A_NULL);
     class_addmethod(sc_class, (t_method)sc_load, gensym("load"), A_DEFSYMBOL, A_NULL);
