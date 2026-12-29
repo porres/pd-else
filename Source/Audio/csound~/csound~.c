@@ -2,8 +2,8 @@
   Copyright (C) 2005-2024 Victor Lazzarini
   MIDI functionality (c) 2008 Peter Brinkmann
 
-  [csound~]: a PD object that embeds CSound into Pure Data. There's
-  no need to install CSound, it is statically linked!
+  [csound~]: a PD object that uses the Csound API from an installed
+  Csound library. There's no embedded Csound.
 
   The Csound Library is free software; you can redistribute it
   and/or modify it under the terms of the GNU Lesser General Public
