@@ -51,11 +51,11 @@ typedef struct t_csound_{
     t_sample *x_outs[CS_MAX_CHANS];
     t_sample *x_ins[CS_MAX_CHANS];
     int     x_vsize;
-    int     x_chans;
     int     x_pksmps;
     int     x_pos;
     int     x_end;
-    int     x_numlets;
+    int     x_num_in;
+    int     x_num_out;
     int     x_result;
     int     x_run;
     int     x_ver;
@@ -165,11 +165,11 @@ static t_int *csound_perform(t_int *w){
     t_csound *x = (t_csound *) w[1];
     int   size = x->x_vsize;
     int   pos = x->x_pos;
-    int   posn = pos;
     t_float scal = csoundGet0dBFS(x->x_csound);
     int   pksmps = x->x_pksmps;
-    int   numlets = x->x_numlets;
-    int   chans = x->x_chans, samps;
+    int   nin = x->x_num_in, nout = x->x_num_out;
+    int   cin = csoundGetChannels(x->x_csound, 1);
+    int   cout = csoundGetChannels(x->x_csound, 0);
     t_sample *out[CS_MAX_CHANS], *in[CS_MAX_CHANS];
     int   i, n, end = x->x_end, run = x->x_run;
     const MYFLT *csout;
@@ -177,36 +177,31 @@ static t_int *csound_perform(t_int *w){
     csout = csoundGetSpout(x->x_csound);
     csin = csoundGetSpin(x->x_csound);
     if(csin == NULL || csout == NULL){
-        for(i = 0; i < numlets; i++)
+        for(i = 0; i < nout; i++)
             for(n = 0; n < size; n++)
                 x->x_outs[i][n] = 0.f;
         return(t_int *)(w + 2);
     }
-    for(i = 0; i < numlets; i++){
+    for(i = 0; i < nin; i++)
         in[i] = x->x_ins[i];
+    for(i = 0; i < nout; i++)
         out[i] = x->x_outs[i];
-    }
-    samps = pksmps * chans;
     for(i = 0; i < size; i++){
         if(run && end == 0){
-            if(pos == samps){
+            if(pos == pksmps){
                 if((end = csoundPerformKsmps(x->x_csound)) != 0)
                     outlet_bang(x->x_bangout);
                 pos = 0;
-                posn = 0;
             }
-            for(n = 0; n < numlets; n++){
-                if(n < chans)
-                    csin[posn] = (MYFLT) in[n][i] * scal;
-                posn++;
-            }
-            for(n = 0; n < numlets; n++){
-                out[n][i] = (t_sample) (n < chans ? csout[pos] / scal : 0.0);
-                pos++;
-            }
+            for(n = 0; n < nin; n++)
+                if(n < cin)
+                    csin[pos * cin + n] = (MYFLT) in[n][i] * scal;
+            for(n = 0; n < nout; n++)
+                out[n][i] = (t_sample) (n < cout ? csout[pos * cout + n] / scal : 0.0);
+            pos++;
         }
         else
-            for(n = 0; n < numlets; n++)
+            for(n = 0; n < nout; n++)
                 out[n][i] = 0.f;
     }
     x->x_end = end;
@@ -215,12 +210,12 @@ static t_int *csound_perform(t_int *w){
 }
 
 static void csound_dsp(t_csound *x, t_signal **sp){
-    int i, numlets = x->x_numlets;
+    int i;
     x->x_vsize = sp[0]->s_n;
-    for(i = 0; i < numlets; i++){
+    for(i = 0; i < x->x_num_in; i++)
         x->x_ins[i] = (t_sample *) sp[i]->s_vec;
-        x->x_outs[i] = (t_sample *) sp[i + numlets]->s_vec;
-    }
+    for(i = 0; i < x->x_num_out; i++)
+        x->x_outs[i] = (t_sample *) sp[x->x_num_in + i]->s_vec;
     if(!x->x_result)
         dsp_add((t_perfroutine)csound_perform, 1, x);
     else
@@ -313,6 +308,17 @@ static void csound_tabget(t_csound *x,  t_symbol *tab, t_float f){
         post("[csound~]: csound table %d not found \n", (int) f);
 }
 
+static void csound_check_layout(t_csound *x){
+    int nin = csoundGetChannels(x->x_csound, 1);
+    int nout = csoundGetChannels(x->x_csound, 0);
+    if(nin != x->x_num_in || nout != x->x_num_out){
+        pd_error(x, "[csound~]: channel layout changed; recreate the object");
+        post("[csound~] warning: number of orchestra channels (%d in, %d out)\n"
+             "does not match number of PD in/outlets (%d in, %d out)\n"
+             "some channels will be muted", nin, nout, x->x_num_in, x->x_num_out);
+    }
+}
+
 static void csound_compile(t_csound *pp,  t_symbol *orc){
     int size = 0;
     char c;
@@ -340,7 +346,8 @@ static void csound_compile(t_csound *pp,  t_symbol *orc){
         if(orctex != NULL){
             if(fread(orctex, 1, size, fp) > 0){
                 orctex[size] = '\0';
-                csoundCompileOrc(pp->x_csound, orctex, 1); // asynchronous
+                if(csoundCompileOrc(pp->x_csound, orctex, 1) == 0) // asynchronous
+                    csound_check_layout(pp);
             }
             free(orctex);
         }
@@ -502,8 +509,8 @@ static void csound_reset(t_csound *x){
         if(!x->x_result){
             x->x_end = 0;
             x->x_pos = 0;
-            x->x_chans = csoundGetChannels(x->x_csound, 0);
             x->x_pksmps = csoundGetKsmps(x->x_csound);
+            csound_check_layout(x);
         }
     }
 }
@@ -540,14 +547,10 @@ static void csound_open(t_csound *x, t_symbol *s, int ac, t_atom *av){
         x->x_result = csoundStart(x->x_csound);
     if(!x->x_result){
         x->x_end = 0;
-        x->x_chans = csoundGetChannels(x->x_csound, 0);
         x->x_pksmps = csoundGetKsmps(x->x_csound);
         x->x_pos = 0;
         csoundSetHostData(x->x_csound, x);
-        if(x->x_chans != x->x_numlets)
-            post("[csound~] warning: number of orchestra channels (%d)\n"
-                 "does not match number of PD in/outlets (%d)\n"
-                 "some channels will be muted", x->x_chans, x->x_numlets);
+        csound_check_layout(x);
         x->x_run = 1;
     }
     else
@@ -642,10 +645,10 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
     x->x_csound = (CSOUND *) csoundCreate(x, NULL);
     outlet_new(&x->x_obj, gensym("signal"));
     x->x_orc = NULL;
-    x->x_numlets = 1;
+    x->x_num_in = 1;
+    x->x_num_out = 1;
     x->x_result = 1;
     x->x_run = 1;
-    x->x_chans = 1;
     x->x_cmdl = NULL;
     x->x_argnum = 0;
     x->x_iochannels = NULL;
@@ -653,13 +656,15 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
     x->x_messon = 1;
     x->x_canvas = canvas_getcurrent();
     if(ac == 1 && av[0].a_type == A_FLOAT){
-        x->x_numlets = atom_getint(&av[0]);
-        if(x->x_numlets > CS_MAX_CHANS)
-            x->x_numlets = CS_MAX_CHANS;
-        for(i = 1; i < x->x_numlets && i < CS_MAX_CHANS; i++){
+        x->x_num_in = x->x_num_out = atom_getint(&av[0]);
+        if(x->x_num_in > CS_MAX_CHANS)
+            x->x_num_in = CS_MAX_CHANS;
+        if(x->x_num_out > CS_MAX_CHANS)
+            x->x_num_out = CS_MAX_CHANS;
+        for(i = 1; i < x->x_num_in && i < CS_MAX_CHANS; i++)
             inlet_new(&x->x_obj, &x->x_obj.ob_pd, gensym("signal"), gensym("signal"));
+        for(i = 1; i < x->x_num_out && i < CS_MAX_CHANS; i++)
             outlet_new(&x->x_obj, gensym("signal"));
-        }
     }
     else if(ac > 0){
         cmdl = (char **) malloc(sizeof(char *) * (ac + 3));
@@ -693,14 +698,16 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
             x->x_result = csoundStart(x->x_csound);
         if(!x->x_result){
             x->x_end = 0;
-            x->x_chans = csoundGetChannels(x->x_csound, 0);
             x->x_pksmps = csoundGetKsmps(x->x_csound);
-            x->x_numlets = x->x_chans;
-            if(x->x_numlets > CS_MAX_CHANS)
-                x->x_numlets = CS_MAX_CHANS;
-            for(i = 1; i < x->x_numlets && i < CS_MAX_CHANS; i++)
+            x->x_num_out = csoundGetChannels(x->x_csound, 0);
+            x->x_num_in = csoundGetChannels(x->x_csound, 1);
+            if(x->x_num_in > CS_MAX_CHANS)
+                x->x_num_in = CS_MAX_CHANS;
+            if(x->x_num_out > CS_MAX_CHANS)
+                x->x_num_out = CS_MAX_CHANS;
+            for(i = 1; i < x->x_num_in && i < CS_MAX_CHANS; i++)
                 inlet_new(&x->x_obj, &x->x_obj.ob_pd, gensym("signal"), gensym("signal"));
-            for(i = 1; i < x->x_numlets && i < CS_MAX_CHANS; i++)
+            for(i = 1; i < x->x_num_out && i < CS_MAX_CHANS; i++)
                 outlet_new(&x->x_obj, gensym("signal"));
             x->x_pos = 0;
         }
