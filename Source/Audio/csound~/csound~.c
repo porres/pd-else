@@ -47,29 +47,29 @@ typedef struct _midi_queue{
 
 typedef struct t_csound_{
     t_object  x_obj;
-    t_float   f;
-    t_sample *outs[CS_MAX_CHANS];
-    t_sample *ins[CS_MAX_CHANS];
-    int     vsize;
-    int     chans;
-    int     pksmps;
-    int     pos;
-    int     end;
-    int     numlets;
-    int     result;
-    int     run;
-    int     ver;
-    int     argnum;
-    int     messon;
-    char    **cmdl;
-    channelname *iochannels;
-    t_outlet *ctlout;
-    t_outlet *bangout;
-    CSOUND   *csound;
-    char     *csmess;
+    t_float   x_f;
+    t_sample *x_outs[CS_MAX_CHANS];
+    t_sample *x_ins[CS_MAX_CHANS];
+    int     x_vsize;
+    int     x_chans;
+    int     x_pksmps;
+    int     x_pos;
+    int     x_end;
+    int     x_numlets;
+    int     x_result;
+    int     x_run;
+    int     x_ver;
+    int     x_argnum;
+    int     x_messon;
+    char    **x_cmdl;
+    channelname *x_iochannels;
+    t_outlet *x_ctlout;
+    t_outlet *x_bangout;
+    CSOUND   *x_csound;
+    char     *x_csmess;
     t_canvas *x_canvas;
-    midi_queue *mq;
-    char *orc;
+    midi_queue *x_mq;
+    char *x_orc;
 }t_csound;
 
 #define MIDI_COMMAND(N, M)                              \
@@ -93,7 +93,7 @@ typedef struct t_csound_{
 
 
 #define MIDI_COMMON                                                     \
-  midi_queue *mq = x->mq;                                               \
+  midi_queue *mq = x->x_mq;                                               \
   if (mq == NULL) {                                                     \
     post("[csound~]: WARNING: midi disabled (launch with"                          \
          " '-+rtmidi=null -M0' to enable)");                            \
@@ -110,16 +110,16 @@ typedef struct t_csound_{
 static void message_callback(CSOUND *csound, int attr, const char *format,va_list valist){
     int i;
     t_csound *x = (t_csound *) csoundGetHostData(csound);
-    if(x->csmess != NULL){
-        vsnprintf(x->csmess, MAXMESSTRING, format, valist);
+    if(x->x_csmess != NULL){
+        vsnprintf(x->x_csmess, MAXMESSTRING, format, valist);
         for(i = 0; i < MAXMESSTRING; i++)
-            if(x->csmess[i] == '\0'){
+            if(x->x_csmess[i] == '\0'){
                 if(i > 0)
-                    x->csmess[i-1] = ' ';
+                    x->x_csmess[i-1] = ' ';
                 break;
             }
-        if(x->messon)
-            post("%s", x->csmess);
+        if(x->x_messon)
+            post("%s", x->x_csmess);
     }
 }
 
@@ -163,35 +163,35 @@ static void free_cmdl(char **cmdl, int argnum){
 
 static t_int *csound_perform(t_int *w){
     t_csound *x = (t_csound *) w[1];
-    int   size = x->vsize;
-    int   pos = x->pos;
+    int   size = x->x_vsize;
+    int   pos = x->x_pos;
     int   posn = pos;
-    t_float scal = csoundGet0dBFS(x->csound);
-    int   pksmps = x->pksmps;
-    int   numlets = x->numlets;
-    int   chans = x->chans, samps;
+    t_float scal = csoundGet0dBFS(x->x_csound);
+    int   pksmps = x->x_pksmps;
+    int   numlets = x->x_numlets;
+    int   chans = x->x_chans, samps;
     t_sample *out[CS_MAX_CHANS], *in[CS_MAX_CHANS];
-    int   i, n, end = x->end, run = x->run;
+    int   i, n, end = x->x_end, run = x->x_run;
     const MYFLT *csout;
     MYFLT *csin;
-    csout = csoundGetSpout(x->csound);
-    csin = csoundGetSpin(x->csound);
+    csout = csoundGetSpout(x->x_csound);
+    csin = csoundGetSpin(x->x_csound);
     if(csin == NULL || csout == NULL){
         for(i = 0; i < numlets; i++)
             for(n = 0; n < size; n++)
-                x->outs[i][n] = 0.f;
+                x->x_outs[i][n] = 0.f;
         return(t_int *)(w + 2);
     }
     for(i = 0; i < numlets; i++){
-        in[i] = x->ins[i];
-        out[i] = x->outs[i];
+        in[i] = x->x_ins[i];
+        out[i] = x->x_outs[i];
     }
     samps = pksmps * chans;
     for(i = 0; i < size; i++){
         if(run && end == 0){
             if(pos == samps){
-                if((end = csoundPerformKsmps(x->csound)) != 0)
-                    outlet_bang(x->bangout);
+                if((end = csoundPerformKsmps(x->x_csound)) != 0)
+                    outlet_bang(x->x_bangout);
                 pos = 0;
                 posn = 0;
             }
@@ -209,19 +209,19 @@ static t_int *csound_perform(t_int *w){
             for(n = 0; n < numlets; n++)
                 out[n][i] = 0.f;
     }
-    x->end = end;
-    x->pos = pos;
+    x->x_end = end;
+    x->x_pos = pos;
     return(t_int *)(w + 2);
 }
 
 static void csound_dsp(t_csound *x, t_signal **sp){
-    int i, numlets = x->numlets;
-    x->vsize = sp[0]->s_n;
+    int i, numlets = x->x_numlets;
+    x->x_vsize = sp[0]->s_n;
     for(i = 0; i < numlets; i++){
-        x->ins[i] = (t_sample *) sp[i]->s_vec;
-        x->outs[i] = (t_sample *) sp[i + numlets]->s_vec;
+        x->x_ins[i] = (t_sample *) sp[i]->s_vec;
+        x->x_outs[i] = (t_sample *) sp[i + numlets]->s_vec;
     }
-    if(!x->result)
+    if(!x->x_result)
         dsp_add((t_perfroutine)csound_perform, 1, x);
     else
         post("[csound~] warning: orchestra not compiled");
@@ -230,7 +230,7 @@ static void csound_dsp(t_csound *x, t_signal **sp){
 static void csound_event(t_csound *x, t_symbol *s, int ac, t_atom *av){
     char *evt, tmp[MAXPDSTRING];
     int i, siz = 0, len = 0;
-    if(x->result)
+    if(x->x_result)
         return;
     for(i = 0; i < ac; i++){
         atom_string(&av[i], tmp, sizeof(tmp));
@@ -243,25 +243,25 @@ static void csound_event(t_csound *x, t_symbol *s, int ac, t_atom *av){
         atom_string(&av[i], tmp, sizeof(tmp));
         len += sprintf(evt + len, "%s ", tmp);
     }
-    csoundEventString(x->csound, evt, 1);
+    csoundEventString(x->x_csound, evt, 1);
     free(evt);
 }
 
 static void csound_rewind(t_csound *x){
-    if(!x->result){
-        csoundSetScoreOffsetSeconds(x->csound, (MYFLT) 0);
-        csoundRewindScore(x->csound);
-        csoundSetScorePending(x->csound, 1);
-        x->end = 0;
-        x->pos = 0;
+    if(!x->x_result){
+        csoundSetScoreOffsetSeconds(x->x_csound, (MYFLT) 0);
+        csoundRewindScore(x->x_csound);
+        csoundSetScorePending(x->x_csound, 1);
+        x->x_end = 0;
+        x->x_pos = 0;
     }
     else
         post("[csound~] warning: not compiled");
 }
 
 static void csound_run(t_csound *x, t_floatarg f){
-    x->run = (int)f;
-    post("[csound~] run: %d", x->run);
+    x->x_run = (int)f;
+    post("[csound~] run: %d", x->x_run);
 }
 
 static void csound_tabset(t_csound *x, t_symbol *tab, t_float f){
@@ -270,7 +270,7 @@ static void csound_tabset(t_csound *x, t_symbol *tab, t_float f){
     t_word *pdarray_vec;
     int   cstabsize, i, size;
     int   pdarraysize;
-    cstabsize = csoundGetTable(x->csound, &cstable, (int) f);
+    cstabsize = csoundGetTable(x->x_csound, &cstable, (int) f);
     if(cstabsize != -1){
         pdarray = (t_garray *) pd_findbyclass(tab, garray_class);
         if(pdarray != NULL){
@@ -294,7 +294,7 @@ static void csound_tabget(t_csound *x,  t_symbol *tab, t_float f){
     t_word *pdarray_vec;
     int   cstabsize, i, size;
     int   pdarraysize;
-    cstabsize = csoundGetTable(x->csound, &cstable, (int) f);
+    cstabsize = csoundGetTable(x->x_csound, &cstable, (int) f);
     if(cstabsize != -1){
         pdarray = (t_garray *) pd_findbyclass(tab, garray_class);
         if(pdarray != NULL){
@@ -319,11 +319,11 @@ static void csound_compile(t_csound *pp,  t_symbol *orc){
     char fullpath[MAXPDSTRING];
     char *orcfile;
     FILE *fp;
-    if(pp->orc != NULL)
-        free(pp->orc);
-    pp->orc = strdup(orc->s_name);
-    orcfile = pp->orc;
-    if(csound_resolve_path(pp, pp->orc, fullpath, sizeof(fullpath)))
+    if(pp->x_orc != NULL)
+        free(pp->x_orc);
+    pp->x_orc = strdup(orc->s_name);
+    orcfile = pp->x_orc;
+    if(csound_resolve_path(pp, pp->x_orc, fullpath, sizeof(fullpath)))
         orcfile = fullpath;
     post("%s", orcfile);
 
@@ -340,22 +340,22 @@ static void csound_compile(t_csound *pp,  t_symbol *orc){
         if(orctex != NULL){
             if(fread(orctex, 1, size, fp) > 0){
                 orctex[size] = '\0';
-                csoundCompileOrc(pp->csound, orctex, 1); // asynchronous
+                csoundCompileOrc(pp->x_csound, orctex, 1); // asynchronous
             }
             free(orctex);
         }
         fclose(fp);
     }
     else
-        post("[csound~]: could not open %s \n", pp->orc);
+        post("[csound~]: could not open %s \n", pp->x_orc);
 }
 
 static void csound_offset(t_csound *x, t_floatarg f){
-    csoundSetScoreOffsetSeconds(x->csound, (MYFLT) f);
+    csoundSetScoreOffsetSeconds(x->x_csound, (MYFLT) f);
 }
 
 static int set_channel_value(t_csound *x, t_symbol *channel, MYFLT value){
-    channelname *ch = x->iochannels;
+    channelname *ch = x->x_iochannels;
     if(ch != NULL)
         while(strcmp(ch->name->s_name, channel->s_name)){
             ch = ch->next;
@@ -370,7 +370,7 @@ static int set_channel_value(t_csound *x, t_symbol *channel, MYFLT value){
 
 static MYFLT get_channel_value(t_csound *x, char *channel){
     channelname *ch;
-    ch = x->iochannels;
+    ch = x->x_iochannels;
     if(ch != NULL)
         while(strcmp(ch->name->s_name, channel)){
             ch = ch->next;
@@ -405,7 +405,7 @@ static void csound_channel(t_csound *x, t_symbol *s, int ac, t_atom *av){
     char    chs[64];
     for(i = 0; i < ac; i++){
         atom_string(&av[i], chs, 64);
-        x->iochannels = create_channel(x->iochannels, chs);
+        x->x_iochannels = create_channel(x->x_iochannels, chs);
     }
 }
 
@@ -426,11 +426,11 @@ static void out_channel_value_callback(CSOUND *csound, const char *name, void *v
     MYFLT val = *((MYFLT *) valp);
     SETFLOAT(&at[1], (t_float) val);
     SETSYMBOL(&at[0], gensym((char *) name));
-    outlet_list(x->ctlout, gensym("list"), 2, at);
+    outlet_list(x->x_ctlout, gensym("list"), 2, at);
 }
 
 static void csound_set_channel(t_csound *x, t_symbol *s, int ac, t_atom *av){
-    CSOUND *csound = x->csound;
+    CSOUND *csound = x->x_csound;
     char chn[64];
     for(int i = 0; i < ac; i+=2){
         atom_string(&av[i], chn, 64);
@@ -446,7 +446,7 @@ static void csound_set_channel(t_csound *x, t_symbol *s, int ac, t_atom *av){
 }
 
 static void csound_mess(t_csound *x, t_floatarg f){
-    x->messon = (int) f;
+    x->x_messon = (int) f;
 }
 
 static int open_midi_callback(CSOUND *cs, void **userData, const char *dev){
@@ -457,22 +457,22 @@ static int open_midi_callback(CSOUND *cs, void **userData, const char *dev){
         return(-1);
     }
     mq->writep = mq->readp = 0;
-    x->mq = mq;
+    x->x_mq = mq;
     post("[csound~]: MIDI in opened");
     return(0);
 }
 
 static int close_midi_callback(CSOUND *cs, void *userData){
     t_csound *x = (t_csound *) csoundGetHostData(cs);
-    free(x->mq);
-    x->mq = NULL;
+    free(x->x_mq);
+    x->x_mq = NULL;
     post("[csound~]: MIDI in closed");
     return(0);
 }
 
 static int read_midi_callback(CSOUND *cs, void *userData, unsigned char *mbuf, int nbytes){
     t_csound *x = (t_csound *) csoundGetHostData(cs);
-    midi_queue *mq = x->mq;
+    midi_queue *mq = x->x_mq;
     if(mq == NULL)
         return(-1);
     int wp = mq->writep;
@@ -489,32 +489,31 @@ static int read_midi_callback(CSOUND *cs, void *userData, unsigned char *mbuf, i
 }
 
 static void csound_reset(t_csound *x){
-    if(x->cmdl != NULL){
-        csoundReset(x->csound);
-        csoundSetHostAudioIO(x->csound);
-        csoundSetMessageCallback(x->csound, message_callback);
-        csoundSetExternalMidiInOpenCallback(x->csound, open_midi_callback);
-        csoundSetExternalMidiReadCallback(x->csound, read_midi_callback);
-        csoundSetExternalMidiInCloseCallback(x->csound, close_midi_callback);
-        x->result = csoundCompile(x->csound, x->argnum, (const char **)x->cmdl);
-        if(!x->result)
-            x->result = csoundStart(x->csound);
-        if(!x->result){
-            x->end = 0;
-            x->pos = 0;
-            x->chans = csoundGetChannels(x->csound, 0);
-            x->pksmps = csoundGetKsmps(x->csound);
+    if(x->x_cmdl != NULL){
+        csoundReset(x->x_csound);
+        csoundSetHostAudioIO(x->x_csound);
+        csoundSetMessageCallback(x->x_csound, message_callback);
+        csoundSetExternalMidiInOpenCallback(x->x_csound, open_midi_callback);
+        csoundSetExternalMidiReadCallback(x->x_csound, read_midi_callback);
+        csoundSetExternalMidiInCloseCallback(x->x_csound, close_midi_callback);
+        x->x_result = csoundCompile(x->x_csound, x->x_argnum, (const char **)x->x_cmdl);
+        if(!x->x_result)
+            x->x_result = csoundStart(x->x_csound);
+        if(!x->x_result){
+            x->x_end = 0;
+            x->x_pos = 0;
+            x->x_chans = csoundGetChannels(x->x_csound, 0);
+            x->x_pksmps = csoundGetKsmps(x->x_csound);
         }
     }
 }
-
 static void csound_open(t_csound *x, t_symbol *s, int ac, t_atom *av){
     char  **cmdl;
     int     i;
-    free_cmdl(x->cmdl, x->argnum);
-    csoundReset(x->csound);
-    csoundSetMessageCallback(x->csound, message_callback);
-    x->result = 1;
+    free_cmdl(x->x_cmdl, x->x_argnum);
+    csoundReset(x->x_csound);
+    csoundSetMessageCallback(x->x_csound, message_callback);
+    x->x_result = 1;
     cmdl = (char **) malloc(sizeof(char *) * (ac + 3));
     cmdl[0] = "csound";
     for(i = 1; i < ac + 1; i++){
@@ -529,31 +528,32 @@ static void csound_open(t_csound *x, t_symbol *s, int ac, t_atom *av){
         post("%s", cmdl[i]);
     }
     cmdl[i] = "-d";
-    x->argnum = ac + 2;
-    x->cmdl = cmdl;
-    csoundSetHostAudioIO(x->csound);
-    csoundSetExternalMidiInOpenCallback(x->csound, open_midi_callback);
-    csoundSetExternalMidiReadCallback(x->csound, read_midi_callback);
-    csoundSetExternalMidiInCloseCallback(x->csound, close_midi_callback);
-    x->run = 0;
-    x->result = csoundCompile(x->csound, x->argnum, (const char **)cmdl);
-    if(!x->result)
-        x->result = csoundStart(x->csound);
-    if(!x->result){
-        x->end = 0;
-        x->chans = csoundGetChannels(x->csound, 0);
-        x->pksmps = csoundGetKsmps(x->csound);
-        x->pos = 0;
-        csoundSetHostData(x->csound, x);
-        if(x->chans != x->numlets)
+    x->x_argnum = ac + 2;
+    x->x_cmdl = cmdl;
+    csoundSetHostAudioIO(x->x_csound);
+    csoundSetExternalMidiInOpenCallback(x->x_csound, open_midi_callback);
+    csoundSetExternalMidiReadCallback(x->x_csound, read_midi_callback);
+    csoundSetExternalMidiInCloseCallback(x->x_csound, close_midi_callback);
+    x->x_run = 0;
+    x->x_result = csoundCompile(x->x_csound, x->x_argnum, (const char **)cmdl);
+    if(!x->x_result)
+        x->x_result = csoundStart(x->x_csound);
+    if(!x->x_result){
+        x->x_end = 0;
+        x->x_chans = csoundGetChannels(x->x_csound, 0);
+        x->x_pksmps = csoundGetKsmps(x->x_csound);
+        x->x_pos = 0;
+        csoundSetHostData(x->x_csound, x);
+        if(x->x_chans != x->x_numlets)
             post("[csound~] warning: number of orchestra channels (%d)\n"
                  "does not match number of PD in/outlets (%d)\n"
-                 "some channels will be muted", x->chans, x->numlets);
-        x->run = 1;
+                 "some channels will be muted", x->x_chans, x->x_numlets);
+        x->x_run = 1;
     }
     else
         post("[csound~] warning: could not compile");
 }
+
 
 static void csound_midi(t_csound *x, t_symbol *s, int ac, t_atom *av){
     MIDI_COMMON;
@@ -623,14 +623,14 @@ static void csound_bend(t_csound *x, t_floatarg bend, t_floatarg ch){
 }
 
 static void csound_free(t_csound *x){
-    free_cmdl(x->cmdl, x->argnum);
-    if(x->iochannels != NULL)
-        destroy_channels(x->iochannels);
-    if(x->orc != NULL)
-        free(x->orc);
-    if(x->csound != NULL)
-        csoundDestroy(x->csound);
-    free(x->csmess);
+    free_cmdl(x->x_cmdl, x->x_argnum);
+    if(x->x_iochannels != NULL)
+        destroy_channels(x->x_iochannels);
+    if(x->x_orc != NULL)
+        free(x->x_orc);
+    if(x->x_csound != NULL)
+        csoundDestroy(x->x_csound);
+    free(x->x_csmess);
 }
 
 static void *csound_new(t_symbol *s, int ac, t_atom *av){
@@ -639,24 +639,24 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
     int     i;
     t_csound *x = (t_csound *) pd_new(csound_class);
     csoundInitialize(CSOUNDINIT_NO_SIGNAL_HANDLER | CSOUNDINIT_NO_ATEXIT);
-    x->csound = (CSOUND *) csoundCreate(x, NULL);
+    x->x_csound = (CSOUND *) csoundCreate(x, NULL);
     outlet_new(&x->x_obj, gensym("signal"));
-    x->orc = NULL;
-    x->numlets = 1;
-    x->result = 1;
-    x->run = 1;
-    x->chans = 1;
-    x->cmdl = NULL;
-    x->argnum = 0;
-    x->iochannels = NULL;
-    x->csmess = malloc(MAXMESSTRING);
-    x->messon = 1;
+    x->x_orc = NULL;
+    x->x_numlets = 1;
+    x->x_result = 1;
+    x->x_run = 1;
+    x->x_chans = 1;
+    x->x_cmdl = NULL;
+    x->x_argnum = 0;
+    x->x_iochannels = NULL;
+    x->x_csmess = malloc(MAXMESSTRING);
+    x->x_messon = 1;
     x->x_canvas = canvas_getcurrent();
     if(ac == 1 && av[0].a_type == A_FLOAT){
-        x->numlets = atom_getint(&av[0]);
-        if(x->numlets > CS_MAX_CHANS)
-            x->numlets = CS_MAX_CHANS;
-        for(i = 1; i < x->numlets && i < CS_MAX_CHANS; i++){
+        x->x_numlets = atom_getint(&av[0]);
+        if(x->x_numlets > CS_MAX_CHANS)
+            x->x_numlets = CS_MAX_CHANS;
+        for(i = 1; i < x->x_numlets && i < CS_MAX_CHANS; i++){
             inlet_new(&x->x_obj, &x->x_obj.ob_pd, gensym("signal"), gensym("signal"));
             outlet_new(&x->x_obj, gensym("signal"));
         }
@@ -678,37 +678,37 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
             post("%s", cmdl[i]);
         }
         cmdl[i] = strdup("-d");
-        x->argnum = ac + 2;
-        x->cmdl = cmdl;
-        csoundSetHostAudioIO(x->csound);
-        csoundSetInputChannelCallback(x->csound, in_channel_value_callback);
-        csoundSetOutputChannelCallback(x->csound, out_channel_value_callback);
-        csoundSetHostMIDIIO(x->csound);
-        csoundSetExternalMidiInOpenCallback(x->csound, open_midi_callback);
-        csoundSetExternalMidiReadCallback(x->csound, read_midi_callback);
-        csoundSetExternalMidiInCloseCallback(x->csound, close_midi_callback);
-        csoundSetMessageCallback(x->csound, message_callback);
-        x->result = csoundCompile(x->csound, x->argnum, (const char **)cmdl);
-        if(!x->result)
-            x->result = csoundStart(x->csound);
-        if(!x->result){
-            x->end = 0;
-            x->chans = csoundGetChannels(x->csound, 0);
-            x->pksmps = csoundGetKsmps(x->csound);
-            x->numlets = x->chans;
-            if(x->numlets > CS_MAX_CHANS)
-                x->numlets = CS_MAX_CHANS;
-            for(i = 1; i < x->numlets && i < CS_MAX_CHANS; i++)
+        x->x_argnum = ac + 2;
+        x->x_cmdl = cmdl;
+        csoundSetHostAudioIO(x->x_csound);
+        csoundSetInputChannelCallback(x->x_csound, in_channel_value_callback);
+        csoundSetOutputChannelCallback(x->x_csound, out_channel_value_callback);
+        csoundSetHostMIDIIO(x->x_csound);
+        csoundSetExternalMidiInOpenCallback(x->x_csound, open_midi_callback);
+        csoundSetExternalMidiReadCallback(x->x_csound, read_midi_callback);
+        csoundSetExternalMidiInCloseCallback(x->x_csound, close_midi_callback);
+        csoundSetMessageCallback(x->x_csound, message_callback);
+        x->x_result = csoundCompile(x->x_csound, x->x_argnum, (const char **)cmdl);
+        if(!x->x_result)
+            x->x_result = csoundStart(x->x_csound);
+        if(!x->x_result){
+            x->x_end = 0;
+            x->x_chans = csoundGetChannels(x->x_csound, 0);
+            x->x_pksmps = csoundGetKsmps(x->x_csound);
+            x->x_numlets = x->x_chans;
+            if(x->x_numlets > CS_MAX_CHANS)
+                x->x_numlets = CS_MAX_CHANS;
+            for(i = 1; i < x->x_numlets && i < CS_MAX_CHANS; i++)
                 inlet_new(&x->x_obj, &x->x_obj.ob_pd, gensym("signal"), gensym("signal"));
-            for(i = 1; i < x->numlets && i < CS_MAX_CHANS; i++)
+            for(i = 1; i < x->x_numlets && i < CS_MAX_CHANS; i++)
                 outlet_new(&x->x_obj, gensym("signal"));
-            x->pos = 0;
+            x->x_pos = 0;
         }
         else
             post("[csound~] warning: could not compile");
     }
-    x->ctlout = outlet_new(&x->x_obj, gensym("list"));
-    x->bangout = outlet_new(&x->x_obj, gensym("bang"));
+    x->x_ctlout = outlet_new(&x->x_obj, gensym("list"));
+    x->x_bangout = outlet_new(&x->x_obj, gensym("bang"));
     return(void *)x;
 }
 
@@ -722,7 +722,7 @@ static void csound_version(t_csound *x){
 PUBLIC void csound_tilde_setup(void){
     csound_class = class_new(gensym("csound~"), (t_newmethod) csound_new,
         (t_method) csound_free, sizeof(t_csound), CLASS_DEFAULT, A_GIMME, 0);
-    CLASS_MAINSIGNALIN(csound_class, t_csound, f);
+    CLASS_MAINSIGNALIN(csound_class, t_csound, x_f);
     class_addmethod(csound_class, (t_method) csound_dsp, gensym("dsp"), A_CANT, 0);
     class_addmethod(csound_class, (t_method) csound_event, gensym("event"), A_GIMME, 0);
     class_addmethod(csound_class, (t_method) csound_reset, gensym("reset"), 0);
