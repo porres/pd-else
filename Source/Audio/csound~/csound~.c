@@ -67,7 +67,7 @@ typedef struct t_csound_{
     t_outlet *bangout;
     CSOUND   *csound;
     char     *csmess;
-    t_symbol *curdir;
+    t_canvas *x_canvas;
     midi_queue *mq;
     char *orc;
 }t_csound;
@@ -156,6 +156,21 @@ int isCsoundFile(char *in){
                 return(1);
     }
     return(0);
+}
+
+static int csound_resolve_path(t_csound *x, const char *filename,
+                               char *fullpath, size_t size){
+    char realdir[MAXPDSTRING], *realname = NULL;
+    int fd = canvas_open(x->x_canvas, filename, "", realdir, &realname,
+                         MAXPDSTRING, 0);
+    if(fd < 0)
+        return 0;
+    sys_close(fd);
+    if(*realdir)
+        snprintf(fullpath, size, "%s/%s", realdir, realname);
+    else
+        snprintf(fullpath, size, "%s", realname);
+    return 1;
 }
 
 static void free_cmdl(char **cmdl, int argnum){
@@ -296,19 +311,10 @@ static void csound_open(t_csound *x, t_symbol *s, int ac, t_atom *av){
     for(i = 1; i < ac + 1; i++){
         cmdl[i] = strdup(atom_getsymbol(&av[i - 1])->s_name);
         if(*cmdl[i] != '-' && isCsoundFile(cmdl[i])){
-#ifndef WIN32
-            if(*cmdl[i] != '/')
-#else
-            if(cmdl[i][1] != ':')
-#endif
-            {
-                char *tmp = cmdl[i];
-                cmdl[i] = (char *)malloc(strlen(tmp) + strlen(x->curdir->s_name) + 2);
-                strcpy(cmdl[i], x->curdir->s_name);
-                strcat(cmdl[i],"/");
-                strcat(cmdl[i],tmp);
-                post("%s", cmdl[i]);
-                free(tmp);
+            char fullpath[MAXPDSTRING];
+            if(csound_resolve_path(x, cmdl[i], fullpath, sizeof(fullpath))){
+                free(cmdl[i]);
+                cmdl[i] = strdup(fullpath);
             }
         }
         post("%s", cmdl[i]);
@@ -397,29 +403,18 @@ static void csound_tabget(t_csound *x,  t_symbol *tab, t_float f){
 static void csound_compile(t_csound *pp,  t_symbol *orc){
     int size = 0;
     char c;
+    char fullpath[MAXPDSTRING];
     char *orcfile;
     FILE *fp;
     if(pp->orc != NULL)
         free(pp->orc);
     pp->orc = strdup(orc->s_name);
-#ifndef WIN32
-    if(*(pp->orc) != '/')
-#else
-    if(*(pp->orc) != ':')
-#endif
-    {
-        orcfile = (char *) malloc(strlen(pp->orc) + strlen(pp->curdir->s_name) + 2);
-        strcpy(orcfile, pp->curdir->s_name);
-        strcat(orcfile,"/");
-        strcat(orcfile,pp->orc);
-    }
-    else
-        orcfile = pp->orc;
+    orcfile = pp->orc;
+    if(csound_resolve_path(pp, pp->orc, fullpath, sizeof(fullpath)))
+        orcfile = fullpath;
     post("%s", orcfile);
 
     fp = fopen(orcfile, "rb");
-    if(orcfile != pp->orc)
-        free(orcfile);
     if(fp != NULL){
         while(!feof(fp))
             size += fread(&c,1,1,fp);
@@ -692,7 +687,7 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
     x->iochannels = NULL;
     x->csmess = malloc(MAXMESSTRING);
     x->messon = 1;
-    x->curdir = canvas_getcurrentdir();
+    x->x_canvas = canvas_getcurrent();
     if(ac == 1 && av[0].a_type == A_FLOAT){
         x->numlets = atom_getint(&av[0]);
         if(x->numlets > CS_MAX_CHANS)
@@ -710,19 +705,10 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
             atom_string(&av[i - 1], tmp, MAXPDSTRING);
             cmdl[i] = strdup(tmp);
             if(*cmdl[i] != '-' && isCsoundFile(cmdl[i])){
-#ifndef WIN32
-                if(*cmdl[i] != '/')
-#else
-                if(cmdl[i][1] != ':')
-#endif
-                {
-                    char *tmp = cmdl[i];
-                    cmdl[i] = (char *) malloc(strlen(tmp) + strlen(x->curdir->s_name) + 2);
-                    strcpy(cmdl[i], x->curdir->s_name);
-                    strcat(cmdl[i],"/");
-                    strcat(cmdl[i],tmp);
-                    post("%s", cmdl[i]);
-                    free(tmp);
+                char fullpath[MAXPDSTRING];
+                if(csound_resolve_path(x, cmdl[i], fullpath, sizeof(fullpath))){
+                    free(cmdl[i]);
+                    cmdl[i] = strdup(fullpath);
                 }
             }
             post("%s", cmdl[i]);
