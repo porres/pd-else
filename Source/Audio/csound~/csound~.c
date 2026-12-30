@@ -107,8 +107,6 @@ typedef struct t_csound_{
   unsigned char *val = mq->values;                                      \
   int mm;
 
-
-
 static void message_callback(CSOUND *csound, int attr, const char *format,va_list valist){
     int i;
     t_csound *x = (t_csound *) csoundGetHostData(csound);
@@ -714,6 +712,13 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
     return(void *)x;
 }
 
+static void csound_version(t_csound *x){
+    int v1 = csoundGetVersion();
+    int v2 = (v1 / 10) % 100;
+    int v3 = v1 % 10;
+    post("[csound~] is using the Csound %d.%02d.%d API\n", v1 / 1000, v2, v3);
+}
+
 PUBLIC void csound_tilde_setup(void){
     csound_class = class_new(gensym("csound~"), (t_newmethod) csound_new,
         (t_method) csound_free, sizeof(t_csound), CLASS_DEFAULT, A_GIMME, 0);
@@ -744,10 +749,5 @@ PUBLIC void csound_tilde_setup(void){
     class_addmethod(csound_class, (t_method) csound_touch, gensym("touch"), A_DEFFLOAT, A_DEFFLOAT, 0);
     class_addmethod(csound_class, (t_method) csound_bend, gensym("bend"), A_DEFFLOAT, A_DEFFLOAT, 0);
     class_addmethod(csound_class, (t_method) csound_compile, gensym("compile"), A_DEFSYMBOL, 0);
-    {
-        int v1 = csoundGetVersion();
-        int v2 = (v1 / 10) % 100;
-        int v3 = v1 % 10;
-        post("[csound~] is using the Csound %d.%02d.%d API\n", v1 / 1000, v2, v3);
-    }
+    class_addmethod(csound_class, (t_method) csound_version, gensym("version"), 0);
 }
