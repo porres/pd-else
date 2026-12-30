@@ -27,7 +27,8 @@
 #include <m_pd.h>
 #include <csound.h>
 
-#define CS_MAX_CHANS 64
+#define CS_INIT_CHANS 64    // initial capacity of the in/out pointer arrays
+#define CS_MAX_CHANS 4096   // hard cap on channels
 #define MAXMESSTRING 16384
 
 #define MIDI_QUEUE_MAX 1024
@@ -50,8 +51,9 @@ typedef struct _midi_queue{
 typedef struct t_csound_{
     t_object  x_obj;
     t_float   x_f;
-    t_sample *x_outs[CS_MAX_CHANS];
-    t_sample *x_ins[CS_MAX_CHANS];
+    t_sample **x_outs;
+    t_sample **x_ins;
+    int     x_cap;          // allocated capacity of x_ins / x_outs
     int     x_vsize;
     int     x_pksmps;
     int     x_pos;
@@ -179,6 +181,35 @@ static void free_cmdl(char **cmdl, int argnum){
     for(int i = 1; i < argnum; i++)
         free(cmdl[i]);
     free(cmdl);
+}
+
+// grow x_ins/x_outs capacity to at least 'need' (capped at CS_MAX_CHANS)
+static int csound_ensure_cap(t_csound *x, int need){
+    if(need > CS_MAX_CHANS)
+        need = CS_MAX_CHANS;
+    if(need <= x->x_cap)
+        return 1;
+    int cap = x->x_cap;
+    while(cap < need)
+        cap *= 2;
+    if(cap > CS_MAX_CHANS)
+        cap = CS_MAX_CHANS;
+    t_sample **ni = calloc(cap, sizeof(*ni));
+    t_sample **no = calloc(cap, sizeof(*no));
+    if(ni == NULL || no == NULL){
+        free(ni);
+        free(no);
+        pd_error(x, "[csound~]: failed to allocate %d channel pointers", cap);
+        return 0;
+    }
+    memcpy(ni, x->x_ins, x->x_cap * sizeof(*ni));
+    memcpy(no, x->x_outs, x->x_cap * sizeof(*no));
+    free(x->x_ins);
+    free(x->x_outs);
+    x->x_ins = ni;
+    x->x_outs = no;
+    x->x_cap = cap;
+    return 1;
 }
 
 static t_int *csound_perform(t_int *w){
@@ -360,6 +391,7 @@ static void csound_check_layout(t_csound *x, int update){
     if(update){
         int newin = csound_clip_chans(nin), newout = csound_clip_chans(nout);
         if(newin != x->x_num_in || newout != x->x_num_out){
+            csound_ensure_cap(x, newin > newout ? newin : newout);
             x->x_num_in = newin, x->x_num_out = newout;
             clock_delay(x->x_dspclock, 0); // rebuild DSP chain
         }
@@ -471,9 +503,9 @@ static void destroy_channels(channelname *ch){
 
 static void csound_channel(t_csound *x, t_symbol *s, int ac, t_atom *av){
     int     i;
-    char    chs[64];
+    char    chs[MAXPDSTRING];
     for(i = 0; i < ac; i++){
-        atom_string(&av[i], chs, 64);
+        atom_string(&av[i], chs, MAXPDSTRING);
         x->x_iochannels = create_channel(x->x_iochannels, chs);
     }
 }
@@ -501,9 +533,9 @@ static void out_channel_value_callback(CSOUND *csound, const char *name, void *v
 
 static void csound_set_channel(t_csound *x, t_symbol *s, int ac, t_atom *av){
     CSOUND *csound = x->x_csound;
-    char chn[64];
+    char chn[MAXPDSTRING];
     for(int i = 0; i < ac; i+=2){
-        atom_string(&av[i], chn, 64);
+        atom_string(&av[i], chn, MAXPDSTRING);
         if(i+1 < ac){
             if(av[i+1].a_type == A_SYMBOL){
                 t_symbol *mess = atom_getsymbol(&av[i+1]);
@@ -705,8 +737,11 @@ static void csound_dsp_tick(t_csound *x){
         int nout = csoundGetChannels(x->x_csound, 0);
         if(nin != x->x_num_in || nout != x->x_num_out){
             if(x->x_mc && !x->x_fixed){
-                x->x_num_in = csound_clip_chans(nin);
-                x->x_num_out = csound_clip_chans(nout);
+                int newin = csound_clip_chans(nin);
+                int newout = csound_clip_chans(nout);
+                csound_ensure_cap(x, newin > newout ? newin : newout);
+                x->x_num_in = newin;
+                x->x_num_out = newout;
                 canvas_update_dsp();
                 return;
             }
@@ -734,6 +769,10 @@ static void csound_free(t_csound *x){
     if(x->x_orc != NULL)
         free(x->x_orc);
     free_midi_queue(x);
+    if(x->x_ins != NULL)
+        free(x->x_ins);
+    if(x->x_outs != NULL)
+        free(x->x_outs);
     if(x->x_csound != NULL)
         csoundDestroy(x->x_csound);
     free(x->x_csmess);
@@ -747,6 +786,9 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
     x->x_csound = (CSOUND *) csoundCreate(x, NULL);
     x->x_orc = NULL;
     x->x_num_in = x->x_num_out = 1;
+    x->x_cap = CS_INIT_CHANS;
+    x->x_ins = calloc(x->x_cap, sizeof(*x->x_ins));
+    x->x_outs = calloc(x->x_cap, sizeof(*x->x_outs));
     x->x_mc = x->x_fixed = 0;
     x->x_check_pending = 0;
     x->x_layout_warned = 0;
@@ -770,12 +812,16 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
     }
     if(ac && av->a_type == A_FLOAT){
         x->x_fixed = 1;
-        x->x_num_in = x->x_num_out = csound_clip_chans(atom_getint(av));
+        int nin = csound_clip_chans(atom_getint(av));
+        int nout = nin;
         ac--, av++;
         if(ac && av->a_type == A_FLOAT){
-            x->x_num_out = csound_clip_chans(atom_getint(av));
+            nout = csound_clip_chans(atom_getint(av));
             ac--, av++;
         }
+        csound_ensure_cap(x, nin > nout ? nin : nout);
+        x->x_num_in = nin;
+        x->x_num_out = nout;
     }
     if(ac){
         csound_set_cmdl(x, ac, av);
@@ -783,8 +829,11 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
             if(x->x_fixed)
                 csound_check_layout(x, 0);
             else{
-                x->x_num_in = csound_clip_chans(csoundGetChannels(x->x_csound, 1));
-                x->x_num_out = csound_clip_chans(csoundGetChannels(x->x_csound, 0));
+                int nin = csoundGetChannels(x->x_csound, 1);
+                int nout = csoundGetChannels(x->x_csound, 0);
+                csound_ensure_cap(x, nin > nout ? nin : nout);
+                x->x_num_in = csound_clip_chans(nin);
+                x->x_num_out = csound_clip_chans(nout);
             }
         }
     }
