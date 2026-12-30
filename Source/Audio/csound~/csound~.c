@@ -62,6 +62,8 @@ typedef struct t_csound_{
     int     x_dsp_out;
     int     x_mc;           // multichannel mode
     int     x_fixed;        // channel counts given as arguments
+    int     x_check_pending;    // layout check scheduled
+    int     x_layout_warned;    // already warned about this mismatch
     t_clock *x_dspclock;
     t_clock *x_bangclock;
     int     x_result;
@@ -114,6 +116,20 @@ typedef struct t_csound_{
   int wp = mq->writep;                                                  \
   unsigned char *val = mq->values;                                      \
   int mm;
+
+static void free_midi_queue(t_csound *x){
+    if(x->x_mq != NULL){
+        free(x->x_mq);
+        x->x_mq = NULL;
+    }
+}
+
+static int is_csd_file(const char *in){
+    const char *ext = strrchr(in, '.');
+    if(ext == NULL)
+        return(0);
+    return(!strcmp(ext, ".csd") || !strcmp(ext, ".CSD"));
+}
 
 static void message_callback(CSOUND *csound, int attr, const char *format,va_list valist){
     int i;
@@ -175,11 +191,22 @@ static t_int *csound_perform(t_int *w){
     MYFLT *csin = NULL;
     if(!x->x_result){ // compiled
         scal = csoundGet0dBFS(x->x_csound);
-        pksmps = x->x_pksmps;
+        pksmps = csoundGetKsmps(x->x_csound);
+        x->x_pksmps = pksmps;
         cin = csoundGetChannels(x->x_csound, 1);
         cout = csoundGetChannels(x->x_csound, 0);
         csout = csoundGetSpout(x->x_csound);
         csin = csoundGetSpin(x->x_csound);
+        // Detect layout change from an async compile. Schedule the actual
+        // rebuild/warning on the message thread (pd_error is not RT-safe).
+        if(cin != nin || cout != nout){
+            if((x->x_mc && !x->x_fixed) || !x->x_layout_warned){
+                if(!x->x_check_pending){
+                    x->x_check_pending = 1;
+                    clock_delay(x->x_dspclock, 0);
+                }
+            }
+        }
     }
     if(csin == NULL || csout == NULL){
         for(n = 0; n < nout; n++)
@@ -351,6 +378,11 @@ static void csound_compile(t_csound *pp,  t_symbol *orc){
     char fullpath[MAXPDSTRING];
     char *orcfile;
     FILE *fp;
+    if(is_csd_file(orc->s_name)){
+        pd_error(pp, "[csound~]: compile expects an orchestra file, not a CSD; "
+            "use the open message for CSD files");
+        return;
+    }
     if(pp->x_orc != NULL)
         free(pp->x_orc);
     pp->x_orc = strdup(orc->s_name);
@@ -372,8 +404,12 @@ static void csound_compile(t_csound *pp,  t_symbol *orc){
         if(orctex != NULL){
             if(fread(orctex, 1, size, fp) > 0){
                 orctex[size] = '\0';
-                if(csoundCompileOrc(pp->x_csound, orctex, 1) == 0) // asynchronous
-                    csound_check_layout(pp, pp->x_mc && !pp->x_fixed);
+                if(csoundCompileOrc(pp->x_csound, orctex, 1) == 0){
+                    // asynchronous: the new orchestra is applied at the top of
+                    // the next csoundPerformKsmps. Layout change is detected
+                    // in csound_perform once it has actually taken effect.
+                    pp->x_layout_warned = 0;
+                }
             }
             free(orctex);
         }
@@ -498,9 +534,11 @@ static int open_midi_callback(CSOUND *cs, void **userData, const char *dev){
 
 static int close_midi_callback(CSOUND *cs, void *userData){
     t_csound *x = (t_csound *) csoundGetHostData(cs);
-    free(x->x_mq);
-    x->x_mq = NULL;
-    post("[csound~]: MIDI in closed");
+    if(x->x_mq != NULL){
+        free(x->x_mq);
+        x->x_mq = NULL;
+        post("[csound~]: MIDI in closed");
+    }
     return(0);
 }
 
@@ -593,7 +631,6 @@ static void csound_open(t_csound *x, t_symbol *s, int ac, t_atom *av){
     }
 }
 
-
 static void csound_midi(t_csound *x, t_symbol *s, int ac, t_atom *av){
     MIDI_COMMON;
     for(int i = 0; i < ac; i++){
@@ -662,7 +699,25 @@ static void csound_bend(t_csound *x, t_floatarg bend, t_floatarg ch){
 }
 
 static void csound_dsp_tick(t_csound *x){
-    (void)x;
+    x->x_check_pending = 0;
+    if(!x->x_result){
+        int nin = csoundGetChannels(x->x_csound, 1);
+        int nout = csoundGetChannels(x->x_csound, 0);
+        if(nin != x->x_num_in || nout != x->x_num_out){
+            if(x->x_mc && !x->x_fixed){
+                x->x_num_in = csound_clip_chans(nin);
+                x->x_num_out = csound_clip_chans(nout);
+                canvas_update_dsp();
+                return;
+            }
+            if(!x->x_layout_warned){
+                pd_error(x, "[csound~]: orchestra has %d in, %d out; object has "
+                    "%d in, %d out. Rebuild the object to update.",
+                    nin, nout, x->x_num_in, x->x_num_out);
+                x->x_layout_warned = 1;
+            }
+        }
+    }
     canvas_update_dsp();
 }
 
@@ -678,6 +733,7 @@ static void csound_free(t_csound *x){
         destroy_channels(x->x_iochannels);
     if(x->x_orc != NULL)
         free(x->x_orc);
+    free_midi_queue(x);
     if(x->x_csound != NULL)
         csoundDestroy(x->x_csound);
     free(x->x_csmess);
@@ -692,12 +748,15 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
     x->x_orc = NULL;
     x->x_num_in = x->x_num_out = 1;
     x->x_mc = x->x_fixed = 0;
+    x->x_check_pending = 0;
+    x->x_layout_warned = 0;
     x->x_result = 1;
     x->x_run = 1;
     x->x_cmdl = NULL;
     x->x_argnum = 0;
     x->x_iochannels = NULL;
     x->x_ctlout = NULL;
+    x->x_mq = NULL;
     x->x_csmess = malloc(MAXMESSTRING);
     x->x_messon = 1;
     x->x_canvas = canvas_getcurrent();
