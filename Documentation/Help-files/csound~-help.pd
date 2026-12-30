@@ -1,4 +1,4 @@
-#N canvas 105 49 1175 755 10;
+#N canvas 263 49 1175 755 10;
 #X msg 630 339 event e;
 #X obj 504 170 vsl 15 128 0.1 4 0 0 empty empty empty 0 -8 0 8 #f8d8fc #000000 #000000 0 1;
 #X obj 400 219 vsl 15 128 0 1 0 0 empty empty empty 0 -8 0 8 #f8d8fc #000000 #000000 0 1;
@@ -95,11 +95,11 @@
 #X restore 541 600 pd noise;
 #X obj 459 697 else/out~;
 #X obj 351 691 else/out~;
-#X obj 603 53 csound~;
 #X listbox 578 669 16 0 0 0 - - - 0;
 #X obj 577 713 s \$0-mod;
 #X obj 577 692 else/route2 mod;
 #X obj 451 106 r \$0-mod;
+#X obj 603 53 csound~;
 #X connect 0 0 65 0;
 #X connect 1 0 37 0;
 #X connect 2 0 40 0;
@@ -140,10 +140,10 @@
 #X connect 65 1 68 1;
 #X connect 65 2 67 0;
 #X connect 65 3 67 1;
-#X connect 65 4 70 0;
+#X connect 65 4 69 0;
 #X connect 65 5 18 0;
 #X connect 66 0 65 0;
-#X connect 70 0 72 0;
-#X connect 72 0 71 0;
-#X connect 73 0 15 0;
-#X connect 73 0 62 0;
+#X connect 69 0 71 0;
+#X connect 71 0 70 0;
+#X connect 72 0 15 0;
+#X connect 72 0 62 0;

@@ -218,7 +218,7 @@ static void csound_dsp(t_csound *x, t_signal **sp){
         x->x_outs[i] = (t_sample *) sp[x->x_num_in + i]->s_vec;
     if(!x->x_result)
         dsp_add((t_perfroutine)csound_perform, 1, x);
-    else
+    else if(x->x_cmdl != NULL)
         post("[csound~] warning: orchestra not compiled");
 }
 
