@@ -7,6 +7,7 @@
 typedef struct _mtx{
     t_object  x_obj;
     int       x_n;
+    int       x_mc;                             // multichannel mode
     int       x_n_ins, x_n_outs, x_n_cells;
     int       x_ramp;                           // ramp size in samples
     int      *x_nleft;                          // n samples left in ramp for each cell
@@ -30,19 +31,19 @@ static void mtx_list(t_mtx *x, t_symbol *s, int ac, t_atom *av){
     s = NULL;
     if(ac != 3){
         if(ac == 1)
-            pd_error(x, "[mtx.mc~]: no method for float");
+            pd_error(x, "[mtx~]: no method for float");
         else
-            pd_error(x, "[mtx.mc~]: list size must be '3'");
+            pd_error(x, "[mtx~]: list size must be '3'");
         return;
     }
     int inlet_idx = atom_getint(av++);
     if(inlet_idx < 0 || inlet_idx >= x->x_n_ins){  // bound check
-        pd_error(x, "[mtx.mc~]: %d is not a valid inlet index!", inlet_idx);
+        pd_error(x, "[mtx~]: %d is not a valid inlet index!", inlet_idx);
         return;
     };
     int outlet_idx = atom_getint(av++);
     if(outlet_idx < 0 || outlet_idx >= x->x_n_outs){
-        pd_error(x, "[mtx.mc~]: %d is not a valid outlet index!", outlet_idx);
+        pd_error(x, "[mtx~]: %d is not a valid outlet index!", outlet_idx);
         return;
     };
     int i = inlet_idx * x->x_n_outs + outlet_idx;
@@ -60,7 +61,7 @@ static void mtx_ramp(t_mtx *x, t_floatarg f){
 }
 
 static void mtx_print(t_mtx *x){
-    post("-- [mtx.mc~] --:");
+    post("-- [mtx~] --:");
     for(int i = 0; i < x->x_n_ins; i++)
         for(int o = 0; o < x->x_n_outs; o++)
             post("%d %d %g", i, o, x->x_tgain[i*x->x_n_outs + o]);
@@ -71,8 +72,8 @@ static t_int *mtx_perform(t_int *w){
     t_float *ins = x->x_inputs;
     int i;
     for(int j = 0; j < x->x_n_ins; j++){ // copy input
-        for(i = 0; i < x->x_n; i++)
-            ins[j*x->x_n+i] = x->x_ins[j][i];
+        for(i = 0; i < x->x_n; i++) // missing mc channels are silent
+            ins[j*x->x_n+i] = x->x_ins[j] ? x->x_ins[j][i] : 0;
     }
     for(int j = 0; j < x->x_n_outs; j++){ // zero outputs
         for(i = 0; i < x->x_n; i++)
@@ -98,12 +99,23 @@ static t_int *mtx_perform(t_int *w){
 }
 
 static void mtx_dsp(t_mtx *x, t_signal **sp){
-    t_signal **sigp = sp;
     int i, n = sp[0]->s_n;
-    for(i = 0; i < x->x_n_ins; i++)  // 'n' inlets
-        *(x->x_ins+i) = (*sigp++)->s_vec;
-    for(i = 0; i < x->x_n_outs; i++) // 'n' outlets
-        *(x->x_outs+i) = (*sigp++)->s_vec;
+    if(x->x_mc){ // one mc inlet and one mc outlet
+        signal_setmultiout(&sp[1], x->x_n_outs);
+        int nchans = sp[0]->s_nchans; // extra channels are ignored
+        for(i = 0; i < x->x_n_ins; i++)
+            x->x_ins[i] = i < nchans ? sp[0]->s_vec + i*n : NULL;
+        for(i = 0; i < x->x_n_outs; i++)
+            x->x_outs[i] = sp[1]->s_vec + i*n;
+    }
+    else{
+        for(i = 0; i < x->x_n_ins; i++)  // 'n' inlets
+            x->x_ins[i] = sp[i]->s_vec;
+        for(i = 0; i < x->x_n_outs; i++){ // 'n' outlets
+            signal_setmultiout(&sp[x->x_n_ins+i], 1);
+            x->x_outs[i] = sp[x->x_n_ins+i]->s_vec;
+        }
+    }
     float ksr = sp[0]->s_sr * .001;
     if(ksr != x->x_ksr){ // update
         x->x_ksr = ksr;
@@ -136,6 +148,11 @@ static void *mtx_new(t_symbol *s, int ac, t_atom *av){
     x->x_ksr = sys_getsr() * .001;
     x->x_n = sys_getblksize();
     int i;
+    x->x_mc = 0;
+    if(ac && av->a_type == A_SYMBOL && atom_getsymbol(av) == gensym("-mc")){
+        x->x_mc = 1;
+        ac--, av++;
+    }
     if(ac){
         int ins = atom_getint(av);
         x->x_n_ins = ins < 1 ? 1 : ins > mtx_MAX_INOUT ? mtx_MAX_INOUT : ins;
@@ -159,16 +176,18 @@ static void *mtx_new(t_symbol *s, int ac, t_atom *av){
     for(i = 0; i < x->x_n_cells; i++)
         x->x_tgain[i] = x->x_g[i] = x->x_nleft[i] = x->x_inc[i] = 0.;
     mtx_ramp(x, rampms);
-    for(i = 1; i < x->x_n_ins; i++)
-        inlet_new(&x->x_obj, &x->x_obj.ob_pd, &s_signal, &s_signal);
-    for(i = 0; i < x->x_n_outs; i++)
+    if(!x->x_mc){
+        for(i = 1; i < x->x_n_ins; i++)
+            inlet_new(&x->x_obj, &x->x_obj.ob_pd, &s_signal, &s_signal);
+    }
+    for(i = 0; i < (x->x_mc ? 1 : x->x_n_outs); i++)
         outlet_new(&x->x_obj, gensym("signal"));
     return(x);
 }
 
 void mtx_tilde_setup(void){
     mtx_class = class_new(gensym("mtx~"), (t_newmethod)mtx_new,
-        (t_method)mtx_free, sizeof(t_mtx), CLASS_DEFAULT, A_GIMME, 0);
+        (t_method)mtx_free, sizeof(t_mtx), CLASS_MULTICHANNEL, A_GIMME, 0);
     class_addmethod(mtx_class, nullfn, gensym("signal"), 0);
     class_addmethod(mtx_class, (t_method)mtx_dsp, gensym("dsp"), A_CANT, 0);
     class_addlist(mtx_class, mtx_list);
