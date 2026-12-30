@@ -22,6 +22,8 @@
 */
 
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <m_pd.h>
 #include <csound.h>
 
@@ -56,6 +58,12 @@ typedef struct t_csound_{
     int     x_end;
     int     x_num_in;
     int     x_num_out;
+    int     x_dsp_in;       // channel counts of the current DSP chain
+    int     x_dsp_out;
+    int     x_mc;           // multichannel mode
+    int     x_fixed;        // channel counts given as arguments
+    t_clock *x_dspclock;
+    t_clock *x_bangclock;
     int     x_result;
     int     x_run;
     int     x_ver;
@@ -123,18 +131,14 @@ static void message_callback(CSOUND *csound, int attr, const char *format,va_lis
     }
 }
 
-int isCsoundFile(char *in){
-    const char *extensions[6] = {".csd", ".orc", ".sco",".CSD",".ORC",".SCO"};
-    int len = strlen(in), i;
-    for(i = 0; i < len; i++, in++){
-        if(*in == '.')
-            break;
-    }
-    if(*in == '.'){
-        for(i = 0; i < 6; i++)
-            if(!strcmp(in, extensions[i]))
-                return(1);
-    }
+static int isCsoundFile(const char *in){
+    const char *extensions[6] = {".csd", ".orc", ".sco", ".CSD", ".ORC", ".SCO"};
+    const char *ext = strrchr(in, '.'); // last dot
+    if(ext == NULL)
+        return(0);
+    for(int i = 0; i < 6; i++)
+        if(!strcmp(ext, extensions[i]))
+            return(1);
     return(0);
 }
 
@@ -163,46 +167,43 @@ static void free_cmdl(char **cmdl, int argnum){
 
 static t_int *csound_perform(t_int *w){
     t_csound *x = (t_csound *) w[1];
-    int   size = x->x_vsize;
-    int   pos = x->x_pos;
-    t_float scal = csoundGet0dBFS(x->x_csound);
-    int   pksmps = x->x_pksmps;
-    int   nin = x->x_num_in, nout = x->x_num_out;
-    int   cin = csoundGetChannels(x->x_csound, 1);
-    int   cout = csoundGetChannels(x->x_csound, 0);
-    t_sample *out[CS_MAX_CHANS], *in[CS_MAX_CHANS];
-    int   i, n, end = x->x_end, run = x->x_run;
-    const MYFLT *csout;
-    MYFLT *csin;
-    csout = csoundGetSpout(x->x_csound);
-    csin = csoundGetSpin(x->x_csound);
+    int size = x->x_vsize, pos = x->x_pos, end = x->x_end, run = x->x_run;
+    int nin = x->x_dsp_in, nout = x->x_dsp_out;
+    int i, n, cin = 0, cout = 0, pksmps = 0;
+    t_float scal = 1;
+    const MYFLT *csout = NULL;
+    MYFLT *csin = NULL;
+    if(!x->x_result){ // compiled
+        scal = csoundGet0dBFS(x->x_csound);
+        pksmps = x->x_pksmps;
+        cin = csoundGetChannels(x->x_csound, 1);
+        cout = csoundGetChannels(x->x_csound, 0);
+        csout = csoundGetSpout(x->x_csound);
+        csin = csoundGetSpin(x->x_csound);
+    }
     if(csin == NULL || csout == NULL){
-        for(i = 0; i < nout; i++)
-            for(n = 0; n < size; n++)
-                x->x_outs[i][n] = 0.f;
+        for(n = 0; n < nout; n++)
+            for(i = 0; i < size; i++)
+                x->x_outs[n][i] = 0.f;
         return(t_int *)(w + 2);
     }
-    for(i = 0; i < nin; i++)
-        in[i] = x->x_ins[i];
-    for(i = 0; i < nout; i++)
-        out[i] = x->x_outs[i];
     for(i = 0; i < size; i++){
         if(run && end == 0){
             if(pos == pksmps){
                 if((end = csoundPerformKsmps(x->x_csound)) != 0)
-                    outlet_bang(x->x_bangout);
+                    clock_delay(x->x_bangclock, 0);
                 pos = 0;
             }
-            for(n = 0; n < nin; n++)
-                if(n < cin)
-                    csin[pos * cin + n] = (MYFLT) in[n][i] * scal;
+            for(n = 0; n < cin; n++) // missing inputs are silent
+                csin[pos * cin + n] = n < nin && x->x_ins[n] ?
+                    (MYFLT) x->x_ins[n][i] * scal : 0;
             for(n = 0; n < nout; n++)
-                out[n][i] = (t_sample) (n < cout ? csout[pos * cout + n] / scal : 0.0);
+                x->x_outs[n][i] = (t_sample) (n < cout ? csout[pos * cout + n] / scal : 0.0);
             pos++;
         }
         else
             for(n = 0; n < nout; n++)
-                out[n][i] = 0.f;
+                x->x_outs[n][i] = 0.f;
     }
     x->x_end = end;
     x->x_pos = pos;
@@ -210,15 +211,28 @@ static t_int *csound_perform(t_int *w){
 }
 
 static void csound_dsp(t_csound *x, t_signal **sp){
-    int i;
-    x->x_vsize = sp[0]->s_n;
-    for(i = 0; i < x->x_num_in; i++)
-        x->x_ins[i] = (t_sample *) sp[i]->s_vec;
-    for(i = 0; i < x->x_num_out; i++)
-        x->x_outs[i] = (t_sample *) sp[x->x_num_in + i]->s_vec;
-    if(!x->x_result)
-        dsp_add((t_perfroutine)csound_perform, 1, x);
-    else if(x->x_cmdl != NULL)
+    int i, n = sp[0]->s_n;
+    x->x_vsize = n;
+    x->x_dsp_in = x->x_num_in;
+    x->x_dsp_out = x->x_num_out;
+    if(x->x_mc){
+        signal_setmultiout(&sp[1], x->x_num_out);
+        int nchans = sp[0]->s_nchans; // extra channels are ignored
+        for(i = 0; i < x->x_num_in; i++)
+            x->x_ins[i] = i < nchans ? sp[0]->s_vec + i*n : NULL;
+        for(i = 0; i < x->x_num_out; i++)
+            x->x_outs[i] = sp[1]->s_vec + i*n;
+    }
+    else{
+        for(i = 0; i < x->x_num_in; i++)
+            x->x_ins[i] = sp[i]->s_vec;
+        for(i = 0; i < x->x_num_out; i++){
+            signal_setmultiout(&sp[x->x_num_in + i], 1);
+            x->x_outs[i] = sp[x->x_num_in + i]->s_vec;
+        }
+    }
+    dsp_add((t_perfroutine)csound_perform, 1, x);
+    if(x->x_result && x->x_cmdl != NULL)
         post("[csound~] warning: orchestra not compiled");
 }
 
@@ -308,15 +322,27 @@ static void csound_tabget(t_csound *x,  t_symbol *tab, t_float f){
         post("[csound~]: csound table %d not found \n", (int) f);
 }
 
-static void csound_check_layout(t_csound *x){
+static int csound_clip_chans(int n){
+    return(n < 1 ? 1 : n > CS_MAX_CHANS ? CS_MAX_CHANS : n);
+}
+
+// 'update' takes the channel counts from the orchestra, otherwise only warn
+static void csound_check_layout(t_csound *x, int update){
     int nin = csoundGetChannels(x->x_csound, 1);
     int nout = csoundGetChannels(x->x_csound, 0);
-    if(nin != x->x_num_in || nout != x->x_num_out){
-        pd_error(x, "[csound~]: channel layout changed; recreate the object");
-        post("[csound~] warning: number of orchestra channels (%d in, %d out)\n"
-             "does not match number of PD in/outlets (%d in, %d out)\n"
-             "some channels will be muted", nin, nout, x->x_num_in, x->x_num_out);
+    if(update){
+        int newin = csound_clip_chans(nin), newout = csound_clip_chans(nout);
+        if(newin != x->x_num_in || newout != x->x_num_out){
+            x->x_num_in = newin, x->x_num_out = newout;
+            clock_delay(x->x_dspclock, 0); // rebuild DSP chain
+        }
+        if(nin > CS_MAX_CHANS || nout > CS_MAX_CHANS)
+            pd_error(x, "[csound~]: maximum of %d channels", CS_MAX_CHANS);
     }
+    else if(nin != x->x_num_in || nout != x->x_num_out)
+        pd_error(x, "[csound~]: orchestra has %d in, %d out, object has %d in, "
+            "%d out: extra channels are ignored, missing ones are silent",
+            nin, nout, x->x_num_in, x->x_num_out);
 }
 
 static void csound_compile(t_csound *pp,  t_symbol *orc){
@@ -347,7 +373,7 @@ static void csound_compile(t_csound *pp,  t_symbol *orc){
             if(fread(orctex, 1, size, fp) > 0){
                 orctex[size] = '\0';
                 if(csoundCompileOrc(pp->x_csound, orctex, 1) == 0) // asynchronous
-                    csound_check_layout(pp);
+                    csound_check_layout(pp, pp->x_mc && !pp->x_fixed);
             }
             free(orctex);
         }
@@ -433,7 +459,8 @@ static void out_channel_value_callback(CSOUND *csound, const char *name, void *v
     MYFLT val = *((MYFLT *) valp);
     SETFLOAT(&at[1], (t_float) val);
     SETSYMBOL(&at[0], gensym((char *) name));
-    outlet_list(x->x_ctlout, gensym("list"), 2, at);
+    if(x->x_ctlout != NULL)
+        outlet_list(x->x_ctlout, gensym("list"), 2, at);
 }
 
 static void csound_set_channel(t_csound *x, t_symbol *s, int ac, t_atom *av){
@@ -495,36 +522,26 @@ static int read_midi_callback(CSOUND *cs, void *userData, unsigned char *mbuf, i
     return(nread);
 }
 
-static void csound_reset(t_csound *x){
-    if(x->x_cmdl != NULL){
-        csoundReset(x->x_csound);
-        csoundSetHostAudioIO(x->x_csound);
-        csoundSetMessageCallback(x->x_csound, message_callback);
-        csoundSetExternalMidiInOpenCallback(x->x_csound, open_midi_callback);
-        csoundSetExternalMidiReadCallback(x->x_csound, read_midi_callback);
-        csoundSetExternalMidiInCloseCallback(x->x_csound, close_midi_callback);
-        x->x_result = csoundCompile(x->x_csound, x->x_argnum, (const char **)x->x_cmdl);
-        if(!x->x_result)
-            x->x_result = csoundStart(x->x_csound);
-        if(!x->x_result){
-            x->x_end = 0;
-            x->x_pos = 0;
-            x->x_pksmps = csoundGetKsmps(x->x_csound);
-            csound_check_layout(x);
-        }
-    }
-}
-static void csound_open(t_csound *x, t_symbol *s, int ac, t_atom *av){
-    char  **cmdl;
-    int     i;
-    free_cmdl(x->x_cmdl, x->x_argnum);
-    csoundReset(x->x_csound);
+static void csound_set_callbacks(t_csound *x){
+    csoundSetHostAudioIO(x->x_csound);
+    csoundSetInputChannelCallback(x->x_csound, in_channel_value_callback);
+    csoundSetOutputChannelCallback(x->x_csound, out_channel_value_callback);
+    csoundSetHostMIDIIO(x->x_csound);
+    csoundSetExternalMidiInOpenCallback(x->x_csound, open_midi_callback);
+    csoundSetExternalMidiReadCallback(x->x_csound, read_midi_callback);
+    csoundSetExternalMidiInCloseCallback(x->x_csound, close_midi_callback);
     csoundSetMessageCallback(x->x_csound, message_callback);
-    x->x_result = 1;
-    cmdl = (char **) malloc(sizeof(char *) * (ac + 3));
+}
+
+static void csound_set_cmdl(t_csound *x, int ac, t_atom *av){
+    int i;
+    free_cmdl(x->x_cmdl, x->x_argnum);
+    char **cmdl = (char **) malloc(sizeof(char *) * (ac + 3));
     cmdl[0] = "csound";
     for(i = 1; i < ac + 1; i++){
-        cmdl[i] = strdup(atom_getsymbol(&av[i - 1])->s_name);
+        char tmp[MAXPDSTRING];
+        atom_string(&av[i - 1], tmp, MAXPDSTRING);
+        cmdl[i] = strdup(tmp);
         if(*cmdl[i] != '-' && isCsoundFile(cmdl[i])){
             char fullpath[MAXPDSTRING];
             if(csound_resolve_path(x, cmdl[i], fullpath, sizeof(fullpath))){
@@ -534,27 +551,46 @@ static void csound_open(t_csound *x, t_symbol *s, int ac, t_atom *av){
         }
         post("%s", cmdl[i]);
     }
-    cmdl[i] = "-d";
+    cmdl[i] = strdup("-d");
+    cmdl[i + 1] = NULL;
     x->x_argnum = ac + 2;
     x->x_cmdl = cmdl;
-    csoundSetHostAudioIO(x->x_csound);
-    csoundSetExternalMidiInOpenCallback(x->x_csound, open_midi_callback);
-    csoundSetExternalMidiReadCallback(x->x_csound, read_midi_callback);
-    csoundSetExternalMidiInCloseCallback(x->x_csound, close_midi_callback);
-    x->x_run = 0;
-    x->x_result = csoundCompile(x->x_csound, x->x_argnum, (const char **)cmdl);
+}
+
+static int csound_start(t_csound *x){
+    x->x_result = csoundCompile(x->x_csound, x->x_argnum, (const char **)x->x_cmdl);
     if(!x->x_result)
         x->x_result = csoundStart(x->x_csound);
     if(!x->x_result){
         x->x_end = 0;
-        x->x_pksmps = csoundGetKsmps(x->x_csound);
         x->x_pos = 0;
-        csoundSetHostData(x->x_csound, x);
-        csound_check_layout(x);
-        x->x_run = 1;
+        x->x_pksmps = csoundGetKsmps(x->x_csound);
     }
     else
         post("[csound~] warning: could not compile");
+    return(!x->x_result);
+}
+
+static void csound_reset(t_csound *x){
+    if(x->x_cmdl != NULL){
+        x->x_result = 1;
+        csoundReset(x->x_csound);
+        csound_set_callbacks(x);
+        if(csound_start(x))
+            csound_check_layout(x, x->x_mc && !x->x_fixed);
+    }
+}
+
+static void csound_open(t_csound *x, t_symbol *s, int ac, t_atom *av){
+    (void)s;
+    x->x_result = 1;
+    csoundReset(x->x_csound);
+    csound_set_callbacks(x);
+    csound_set_cmdl(x, ac, av);
+    if(csound_start(x)){
+        csound_check_layout(x, x->x_mc && !x->x_fixed);
+        x->x_run = 1;
+    }
 }
 
 
@@ -625,7 +661,18 @@ static void csound_bend(t_csound *x, t_floatarg bend, t_floatarg ch){
     MIDI_FINISH;
 }
 
+static void csound_dsp_tick(t_csound *x){
+    (void)x;
+    canvas_update_dsp();
+}
+
+static void csound_bang_tick(t_csound *x){
+    outlet_bang(x->x_bangout);
+}
+
 static void csound_free(t_csound *x){
+    clock_free(x->x_dspclock);
+    clock_free(x->x_bangclock);
     free_cmdl(x->x_cmdl, x->x_argnum);
     if(x->x_iochannels != NULL)
         destroy_channels(x->x_iochannels);
@@ -638,82 +685,56 @@ static void csound_free(t_csound *x){
 
 static void *csound_new(t_symbol *s, int ac, t_atom *av){
     (void)s;
-    char  **cmdl;
-    int     i;
+    int i;
     t_csound *x = (t_csound *) pd_new(csound_class);
     csoundInitialize(CSOUNDINIT_NO_SIGNAL_HANDLER | CSOUNDINIT_NO_ATEXIT);
     x->x_csound = (CSOUND *) csoundCreate(x, NULL);
-    outlet_new(&x->x_obj, gensym("signal"));
     x->x_orc = NULL;
-    x->x_num_in = 1;
-    x->x_num_out = 1;
+    x->x_num_in = x->x_num_out = 1;
+    x->x_mc = x->x_fixed = 0;
     x->x_result = 1;
     x->x_run = 1;
     x->x_cmdl = NULL;
     x->x_argnum = 0;
     x->x_iochannels = NULL;
+    x->x_ctlout = NULL;
     x->x_csmess = malloc(MAXMESSTRING);
     x->x_messon = 1;
     x->x_canvas = canvas_getcurrent();
-    if(ac == 1 && av[0].a_type == A_FLOAT){
-        x->x_num_in = x->x_num_out = atom_getint(&av[0]);
-        if(x->x_num_in > CS_MAX_CHANS)
-            x->x_num_in = CS_MAX_CHANS;
-        if(x->x_num_out > CS_MAX_CHANS)
-            x->x_num_out = CS_MAX_CHANS;
-        for(i = 1; i < x->x_num_in && i < CS_MAX_CHANS; i++)
-            inlet_new(&x->x_obj, &x->x_obj.ob_pd, gensym("signal"), gensym("signal"));
-        for(i = 1; i < x->x_num_out && i < CS_MAX_CHANS; i++)
-            outlet_new(&x->x_obj, gensym("signal"));
+    x->x_dspclock = clock_new(x, (t_method)csound_dsp_tick);
+    x->x_bangclock = clock_new(x, (t_method)csound_bang_tick);
+    csound_set_callbacks(x);
+    // [csound~ -mc <ins> <outs> csound arguments...], all optional
+    if(ac && av->a_type == A_SYMBOL && atom_getsymbol(av) == gensym("-mc")){
+        x->x_mc = 1;
+        ac--, av++;
     }
-    else if(ac > 0){
-        cmdl = (char **) malloc(sizeof(char *) * (ac + 3));
-        cmdl[0] = "csound";
-        for(i = 1; i < ac + 1; i++){
-            char tmp[MAXPDSTRING];
-            atom_string(&av[i - 1], tmp, MAXPDSTRING);
-            cmdl[i] = strdup(tmp);
-            if(*cmdl[i] != '-' && isCsoundFile(cmdl[i])){
-                char fullpath[MAXPDSTRING];
-                if(csound_resolve_path(x, cmdl[i], fullpath, sizeof(fullpath))){
-                    free(cmdl[i]);
-                    cmdl[i] = strdup(fullpath);
-                }
+    if(ac && av->a_type == A_FLOAT){
+        x->x_fixed = 1;
+        x->x_num_in = x->x_num_out = csound_clip_chans(atom_getint(av));
+        ac--, av++;
+        if(ac && av->a_type == A_FLOAT){
+            x->x_num_out = csound_clip_chans(atom_getint(av));
+            ac--, av++;
+        }
+    }
+    if(ac){
+        csound_set_cmdl(x, ac, av);
+        if(csound_start(x)){
+            if(x->x_fixed)
+                csound_check_layout(x, 0);
+            else{
+                x->x_num_in = csound_clip_chans(csoundGetChannels(x->x_csound, 1));
+                x->x_num_out = csound_clip_chans(csoundGetChannels(x->x_csound, 0));
             }
-            post("%s", cmdl[i]);
         }
-        cmdl[i] = strdup("-d");
-        x->x_argnum = ac + 2;
-        x->x_cmdl = cmdl;
-        csoundSetHostAudioIO(x->x_csound);
-        csoundSetInputChannelCallback(x->x_csound, in_channel_value_callback);
-        csoundSetOutputChannelCallback(x->x_csound, out_channel_value_callback);
-        csoundSetHostMIDIIO(x->x_csound);
-        csoundSetExternalMidiInOpenCallback(x->x_csound, open_midi_callback);
-        csoundSetExternalMidiReadCallback(x->x_csound, read_midi_callback);
-        csoundSetExternalMidiInCloseCallback(x->x_csound, close_midi_callback);
-        csoundSetMessageCallback(x->x_csound, message_callback);
-        x->x_result = csoundCompile(x->x_csound, x->x_argnum, (const char **)cmdl);
-        if(!x->x_result)
-            x->x_result = csoundStart(x->x_csound);
-        if(!x->x_result){
-            x->x_end = 0;
-            x->x_pksmps = csoundGetKsmps(x->x_csound);
-            x->x_num_out = csoundGetChannels(x->x_csound, 0);
-            x->x_num_in = csoundGetChannels(x->x_csound, 1);
-            if(x->x_num_in > CS_MAX_CHANS)
-                x->x_num_in = CS_MAX_CHANS;
-            if(x->x_num_out > CS_MAX_CHANS)
-                x->x_num_out = CS_MAX_CHANS;
-            for(i = 1; i < x->x_num_in && i < CS_MAX_CHANS; i++)
-                inlet_new(&x->x_obj, &x->x_obj.ob_pd, gensym("signal"), gensym("signal"));
-            for(i = 1; i < x->x_num_out && i < CS_MAX_CHANS; i++)
-                outlet_new(&x->x_obj, gensym("signal"));
-            x->x_pos = 0;
-        }
-        else
-            post("[csound~] warning: could not compile");
     }
+    if(!x->x_mc){
+        for(i = 1; i < x->x_num_in; i++)
+            inlet_new(&x->x_obj, &x->x_obj.ob_pd, gensym("signal"), gensym("signal"));
+    }
+    for(i = 0; i < (x->x_mc ? 1 : x->x_num_out); i++)
+        outlet_new(&x->x_obj, gensym("signal"));
     x->x_ctlout = outlet_new(&x->x_obj, gensym("list"));
     x->x_bangout = outlet_new(&x->x_obj, gensym("bang"));
     return(void *)x;
@@ -728,7 +749,7 @@ static void csound_version(t_csound *x){
 
 PUBLIC void csound_tilde_setup(void){
     csound_class = class_new(gensym("csound~"), (t_newmethod) csound_new,
-        (t_method) csound_free, sizeof(t_csound), CLASS_DEFAULT, A_GIMME, 0);
+        (t_method) csound_free, sizeof(t_csound), CLASS_MULTICHANNEL, A_GIMME, 0);
     CLASS_MAINSIGNALIN(csound_class, t_csound, x_f);
     class_addmethod(csound_class, (t_method) csound_dsp, gensym("dsp"), A_CANT, 0);
     class_addmethod(csound_class, (t_method) csound_event, gensym("event"), A_GIMME, 0);
