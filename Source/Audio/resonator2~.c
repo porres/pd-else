@@ -21,7 +21,7 @@ typedef struct _resonator2{
     t_float     x_freq_signal;
     t_float     x_nyq;
     int         x_bypass;
-    int         x_resmode;   // 0: t60(ms, default) / 1: bw(hz)
+    int         x_resmode;   // 0: t60 (ms, default) / 1: bw (hz)
     int         x_gainmode;  // 0: dc (unity DC gain, default) / 1: norm (impulse peak = 1)
     double     *x_ynm1;
     double     *x_ynm2;
@@ -144,7 +144,7 @@ static void resonator2_t60(t_resonator2 *x){
     update_coeffs(x, x->x_f, x->x_reson);
 }
 
-static void resonator2_bwhz(t_resonator2 *x){
+static void resonator2_bw(t_resonator2 *x){
     x->x_resmode = 1;
     update_coeffs(x, x->x_f, x->x_reson);
 }
@@ -192,7 +192,7 @@ static void *resonator2_new(t_symbol *s, int ac, t_atom *av){
             ac--, av++;
         }
         else if(av->a_type == A_SYMBOL && !argnum){
-            if(atom_getsymbol(av) == gensym("-bwhz")){
+            if(atom_getsymbol(av) == gensym("-bw")){
                 resmode = 1;
                 ac--, av++;
             }
@@ -234,6 +234,6 @@ void resonator2_tilde_setup(void){
     class_addmethod(resonator2_class, (t_method)resonator2_clear, gensym("clear"), 0);
     class_addmethod(resonator2_class, (t_method)resonator2_bypass, gensym("bypass"), A_DEFFLOAT, 0);
     class_addmethod(resonator2_class, (t_method)resonator2_t60, gensym("t60"), 0);
-    class_addmethod(resonator2_class, (t_method)resonator2_bwhz, gensym("bwhz"), 0);
+    class_addmethod(resonator2_class, (t_method)resonator2_bw, gensym("bw"), 0);
     class_addmethod(resonator2_class, (t_method)resonator2_norm, gensym("norm"), A_FLOAT, 0);
 }
