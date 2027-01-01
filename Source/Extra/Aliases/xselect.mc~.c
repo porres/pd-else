@@ -109,6 +109,7 @@ static void *xselectmc_new(t_symbol *s, int ac, t_atom *av){
     xselectmc_time(x, ms);
     xselectmc_float(x, ch);
     outlet_new(&x->x_obj, &s_signal);
+    pd_error(x, "[xselect.mc~]: has been deprecated, please use [xselect~] with the -mc flag");
     return(x);
 }
 
