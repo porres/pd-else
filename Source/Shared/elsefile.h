@@ -35,11 +35,13 @@ EXTERN_STRUCT _elsefile;
 #define t_elsefile  struct _elsefile
 
 typedef void (*t_elsefilefn)(t_pd *, t_symbol *, int, t_atom *);
+typedef void (*t_elsefiletextfn)(t_pd *, const char *);
 typedef void (*t_embedfn)(t_pd *, t_binbuf *, t_symbol *);
 
 void elsefile_editor_open(t_elsefile *f, char *title, char *owner);
 void else_editor_close(t_elsefile *f, int ask);
 void else_editor_append(t_elsefile *f, char *contents);
+void else_editor_settext(t_elsefile *f, char *contents);
 void else_editor_setdirty(t_elsefile *f, int flag);
 void elsefile_panel_click_open(t_elsefile *f);
 void else_panel_setopendir(t_elsefile *f, t_symbol *dir);
@@ -53,6 +55,7 @@ int elsefile_isloading(t_elsefile *f);
 int elsefile_ispasting(t_elsefile *f);
 void elsefile_free(t_elsefile *f);
 t_elsefile *elsefile_new(t_pd *master, t_embedfn embedfn, t_elsefilefn readfn, t_elsefilefn writefn, t_elsefilefn updatefn);
+t_elsefile *elsefile_new_raw(t_pd *master, t_embedfn embedfn, t_elsefilefn readfn, t_elsefilefn writefn, t_elsefilefn updatefn, t_elsefiletextfn textfn);
 void elsefile_setup(t_class *c, int embeddable);
 
 #endif
