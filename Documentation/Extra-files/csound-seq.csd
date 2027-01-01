@@ -7,7 +7,7 @@
 sr = 44100
 ksmps = 64
 nchnls = 2
-nchnls_i = 0
+nchnls_i = 1
 0dbfs = 1
 
 gaL init 0

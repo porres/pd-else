@@ -1107,34 +1107,30 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
             x->x_run = 1;
             ac--, av++;
         }
+        else if(sym == gensym("-chin")){
+            if(ac > 1 && av[1].a_type == A_FLOAT){
+                x->x_fixed = 1;
+                x->x_num_in = csound_clip_chans(atom_getint(&av[1]));
+                ac-=2, av+=2;
+            } else break;
+        }
+        else if(sym == gensym("-chout")){
+            if(ac > 1 && av[1].a_type == A_FLOAT){
+                x->x_fixed = 1;
+                x->x_num_out = csound_clip_chans(atom_getint(&av[1]));
+                ac-=2, av+=2;
+            } else break;
+        }
+        else if(sym == gensym("-ch")){
+            if(ac > 1 && av[1].a_type == A_FLOAT){
+                x->x_fixed = 1;
+                int ch = csound_clip_chans(atom_getint(&av[1]));
+                x->x_num_in = x->x_num_out = ch;
+                ac-=2, av+=2;
+            } else break;
+        }
         else
             break;
-    }
-    if(ac && av->a_type == A_FLOAT){
-        x->x_fixed = 1;
-        int nin = csound_clip_chans(atom_getint(av));
-        int nout = nin;
-        ac--, av++;
-        if(ac && av->a_type == A_FLOAT){
-            nout = csound_clip_chans(atom_getint(av));
-            ac--, av++;
-        }
-        csound_ensure_cap(x, nin > nout ? nin : nout);
-        x->x_num_in = nin;
-        x->x_num_out = nout;
-        while(ac && av->a_type == A_SYMBOL){
-            t_symbol *sym = atom_getsymbol(av);
-            if(sym == gensym("-v")){
-                x->x_verbose = 1;
-                ac--, av++;
-            }
-            else if(sym == gensym("-run")){
-                x->x_run = 1;
-                ac--, av++;
-            }
-            else
-                break;
-        }
     }
     if(ac){
         csound_set_cmdl(x, ac, av);

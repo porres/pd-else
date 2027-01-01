@@ -8,6 +8,7 @@
 sr = 44100
 ksmps = 64
 nchnls = 1
+nchnls_i = 1
 0dbfs = 1
 massign 0, 1
 maxalloc 1, 16        ; instr 1: max 16 voices
