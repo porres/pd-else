@@ -228,7 +228,7 @@ typedef struct t_csound_{
     int     x_run;
     int     x_ver;
     int     x_argnum;
-    int     x_messon;
+    int     x_verbose;
     char    **x_cmdl;
     channelname *x_iochannels;
     t_outlet *x_ctlout;
@@ -309,7 +309,7 @@ static void message_callback(CSOUND *csound, int attr, const char *format,va_lis
                     x->x_csmess[i-1] = ' ';
                 break;
             }
-        if(x->x_messon)
+        if(x->x_verbose)
             post("%s", x->x_csmess);
     }
 }
@@ -502,9 +502,14 @@ static void csound_rewind(t_csound *x){
         post("[csound~] warning: not compiled");
 }
 
-static void csound_run(t_csound *x, t_floatarg f){
-    x->x_run = (int)f;
-    post("[csound~] run: %d", x->x_run);
+static void csound_run(t_csound *x){
+    if(x->x_csound != NULL)
+        csound_rewind(x);
+    x->x_run = 1;
+}
+
+static void csound_stop(t_csound *x){
+    x->x_run = 0;
 }
 
 static void csound_tabset(t_csound *x, t_symbol *tab, t_float f){
@@ -605,7 +610,6 @@ static void csound_compile(t_csound *pp,  t_symbol *orc){
     orcfile = pp->x_orc;
     if(csound_resolve_path(pp, pp->x_orc, fullpath, sizeof(fullpath)))
         orcfile = fullpath;
-    post("%s", orcfile);
 
     fp = fopen(orcfile, "rb");
     if(fp != NULL){
@@ -633,7 +637,7 @@ static void csound_compile(t_csound *pp,  t_symbol *orc){
         fclose(fp);
     }
     else
-        post("[csound~]: could not open %s \n", pp->x_orc);
+        pd_error(pp, "[csound~]: could not open %s", pp->x_orc);
 }
 
 static void csound_editor_text(t_pd *master, const char *text){
@@ -775,8 +779,8 @@ static void csound_set_channel(t_csound *x, t_symbol *s, int ac, t_atom *av){
     }
 }
 
-static void csound_mess(t_csound *x, t_floatarg f){
-    x->x_messon = (int) f;
+static void csound_verbose(t_csound *x, t_floatarg f){
+    x->x_verbose = (int) f;
 }
 
 static int open_midi_callback(CSOUND *cs, void **userData, const char *dev){
@@ -848,8 +852,9 @@ static void csound_set_cmdl(t_csound *x, int ac, t_atom *av){
                 free(cmdl[i]);
                 cmdl[i] = strdup(fullpath);
             }
+            else
+                pd_error(x, "[csound~]: could not find %s", cmdl[i]);
         }
-        post("%s", cmdl[i]);
     }
     cmdl[i] = strdup("-d");
     cmdl[i + 1] = NULL;
@@ -887,7 +892,7 @@ static int csound_start(t_csound *x){
         x->x_pksmps = csoundGetKsmps(x->x_csound);
     }
     else
-        post("[csound~] warning: could not compile");
+        pd_error(x, "[csound~]: could not compile");
     return(!x->x_result);
 }
 
@@ -913,10 +918,8 @@ static void csound_open(t_csound *x, t_symbol *s, int ac, t_atom *av){
     csoundReset(x->x_csound);
     csound_set_callbacks(x);
     csound_set_cmdl(x, ac, av);
-    if(csound_start(x)){
+    if(csound_start(x))
         csound_check_layout(x, x->x_mc && !x->x_fixed);
-        x->x_run = 1;
-    }
 }
 
 static void csound_midi(t_csound *x, t_symbol *s, int ac, t_atom *av){
@@ -1057,23 +1060,35 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
     x->x_check_pending = 0;
     x->x_layout_warned = 0;
     x->x_result = 1;
-    x->x_run = 1;
+    x->x_run = 0;
     x->x_cmdl = NULL;
     x->x_argnum = 0;
     x->x_iochannels = NULL;
     x->x_ctlout = NULL;
     x->x_mq = NULL;
     x->x_csmess = malloc(MAXMESSTRING);
-    x->x_messon = 1;
+    x->x_verbose = 0;
     x->x_canvas = canvas_getcurrent();
     x->x_editor = elsefile_new_raw((t_pd *)x, NULL, NULL, NULL, NULL, csound_editor_text);
     x->x_dspclock = clock_new(x, (t_method)csound_dsp_tick);
     x->x_bangclock = clock_new(x, (t_method)csound_bang_tick);
     csound_set_callbacks(x);
-    // [csound~ -mc <ins> <outs> csound arguments...], all optional
-    if(ac && av->a_type == A_SYMBOL && atom_getsymbol(av) == gensym("-mc")){
-        x->x_mc = 1;
-        ac--, av++;
+    while(ac && av->a_type == A_SYMBOL){ // flags
+        t_symbol *sym = atom_getsymbol(av);
+        if(sym == gensym("-mc")){
+            x->x_mc = 1;
+            ac--, av++;
+        }
+        else if(sym == gensym("-v")){
+            x->x_verbose = 1;
+            ac--, av++;
+        }
+        else if(sym == gensym("-run")){
+            x->x_run = 1;
+            ac--, av++;
+        }
+        else
+            break;
     }
     if(ac && av->a_type == A_FLOAT){
         x->x_fixed = 1;
@@ -1087,6 +1102,19 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
         csound_ensure_cap(x, nin > nout ? nin : nout);
         x->x_num_in = nin;
         x->x_num_out = nout;
+        while(ac && av->a_type == A_SYMBOL){
+            t_symbol *sym = atom_getsymbol(av);
+            if(sym == gensym("-v")){
+                x->x_verbose = 1;
+                ac--, av++;
+            }
+            else if(sym == gensym("-run")){
+                x->x_run = 1;
+                ac--, av++;
+            }
+            else
+                break;
+        }
     }
     if(ac){
         csound_set_cmdl(x, ac, av);
@@ -1130,16 +1158,18 @@ PUBLIC void csound_tilde_setup(void){
         (t_method) csound_free, sizeof(t_csound), CLASS_MULTICHANNEL, A_GIMME, 0);
     CLASS_MAINSIGNALIN(csound_class, t_csound, x_f);
     class_addmethod(csound_class, (t_method) csound_dsp, gensym("dsp"), A_CANT, 0);
+    class_addbang(csound_class, csound_run);
+    class_addmethod(csound_class, (t_method) csound_run, gensym("run"), 0);
+    class_addmethod(csound_class, (t_method) csound_stop, gensym("stop"), 0);
     class_addmethod(csound_class, (t_method) csound_event, gensym("event"), A_GIMME, 0);
     class_addmethod(csound_class, (t_method) csound_reset, gensym("reset"), 0);
     class_addmethod(csound_class, (t_method) csound_rewind, gensym("rewind"), 0);
     class_addmethod(csound_class, (t_method) csound_open, gensym("open"), A_GIMME, 0);
-    class_addmethod(csound_class, (t_method) csound_run, gensym("run"), A_DEFFLOAT, 0);
     class_addmethod(csound_class, (t_method) csound_offset, gensym("offset"), A_DEFFLOAT, 0);
     class_addmethod(csound_class, (t_method) csound_channel, gensym("set"), A_GIMME, 0);
     class_addmethod(csound_class, (t_method) csound_control, gensym("control"), A_DEFSYMBOL, A_DEFFLOAT, 0);
     class_addmethod(csound_class, (t_method) csound_set_channel, gensym("chnset"), A_GIMME, 0);
-    class_addmethod(csound_class, (t_method) csound_mess, gensym("messages"), A_DEFFLOAT, 0);
+    class_addmethod(csound_class, (t_method) csound_verbose, gensym("verbose"), A_DEFFLOAT, 0);
     class_addmethod(csound_class, (t_method) csound_tabset, gensym("tabset"), A_DEFSYMBOL, A_DEFFLOAT, 0);
     class_addmethod(csound_class, (t_method) csound_tabget, gensym("tabget"),  A_DEFSYMBOL, A_DEFFLOAT, 0);
     class_addmethod(csound_class, (t_method) csound_midi, gensym("midi"), A_GIMME, 0);
