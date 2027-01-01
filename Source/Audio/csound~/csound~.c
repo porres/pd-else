@@ -26,6 +26,7 @@
 #include <string.h>
 #include <m_pd.h>
 #include <csound.h>
+#include "elsefile.h"
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -237,6 +238,8 @@ typedef struct t_csound_{
     t_canvas *x_canvas;
     midi_queue *x_mq;
     char *x_orc;
+    char *x_file;
+    t_elsefile *x_editor;
 }t_csound;
 
 #define MIDI_COMMAND(N, M)                              \
@@ -343,6 +346,15 @@ static void free_cmdl(char **cmdl, int argnum){
     for(int i = 1; i < argnum; i++)
         free(cmdl[i]);
     free(cmdl);
+}
+
+static void csound_set_source(t_csound *x, const char *path){
+    if(x->x_file != NULL){
+        free(x->x_file);
+        x->x_file = NULL;
+    }
+    if(path != NULL)
+        x->x_file = strdup(path);
 }
 
 // grow x_ins/x_outs capacity to at least 'need' (capped at CS_MAX_CHANS)
@@ -597,6 +609,7 @@ static void csound_compile(t_csound *pp,  t_symbol *orc){
 
     fp = fopen(orcfile, "rb");
     if(fp != NULL){
+        csound_set_source(pp, orcfile);
         while(!feof(fp))
             size += fread(&c,1,1,fp);
         if(size == 0){
@@ -621,6 +634,45 @@ static void csound_compile(t_csound *pp,  t_symbol *orc){
     }
     else
         post("[csound~]: could not open %s \n", pp->x_orc);
+}
+
+static void csound_editor_text(t_pd *master, const char *text){
+    (void)master;
+    (void)text;
+}
+
+static void csound_show_editor(t_csound *x){
+    if(x->x_file == NULL){
+        pd_error(x, "[csound~]: no source file loaded");
+        return;
+    }
+    FILE *fp = fopen(x->x_file, "rb");
+    if(fp == NULL){
+        pd_error(x, "[csound~]: could not open %s", x->x_file);
+        return;
+    }
+    fseek(fp, 0, SEEK_END);
+    long size = ftell(fp);
+    if(size < 0)
+        size = 0;
+    fseek(fp, 0, SEEK_SET);
+    size_t cap = (size_t)size + 1;
+    char *text = getbytes(cap);
+    size_t n = fread(text, 1, (size_t)size, fp);
+    text[n] = '\0';
+    fclose(fp);
+    const char *title = strrchr(x->x_file, '/');
+    title = title ? title + 1 : x->x_file;
+    elsefile_editor_open(x->x_editor, (char *)title, "csound~");
+    else_editor_settext(x->x_editor, text);
+    else_editor_setdirty(x->x_editor, 0);
+    freebytes(text, cap);
+}
+
+static void csound_click(t_csound *x, t_floatarg xpos, t_floatarg ypos,
+t_floatarg shift, t_floatarg ctrl, t_floatarg alt){
+    (void)xpos, (void)ypos, (void)shift, (void)ctrl, (void)alt;
+    csound_show_editor(x);
 }
 
 static void csound_offset(t_csound *x, t_floatarg f){
@@ -803,6 +855,26 @@ static void csound_set_cmdl(t_csound *x, int ac, t_atom *av){
     cmdl[i + 1] = NULL;
     x->x_argnum = ac + 2;
     x->x_cmdl = cmdl;
+    // source file shown in the editor: prefer CSD, then ORC, then any
+    char *src = NULL;
+    int rank = 0;
+    for(i = 1; i < ac + 1; i++){
+        if(*cmdl[i] == '-' || !isCsoundFile(cmdl[i]))
+            continue;
+        int r = 1;
+        if(is_csd_file(cmdl[i]))
+            r = 3;
+        else{
+            const char *ext = strrchr(cmdl[i], '.');
+            if(ext != NULL && (!strcmp(ext, ".orc") || !strcmp(ext, ".ORC")))
+                r = 2;
+        }
+        if(r > rank){
+            rank = r;
+            src = cmdl[i];
+        }
+    }
+    csound_set_source(x, src);
 }
 
 static int csound_start(t_csound *x){
@@ -952,6 +1024,10 @@ static void csound_free(t_csound *x){
         destroy_channels(x->x_iochannels);
     if(x->x_orc != NULL)
         free(x->x_orc);
+    if(x->x_file != NULL)
+        free(x->x_file);
+    if(x->x_editor != NULL)
+        elsefile_free(x->x_editor);
     free_midi_queue(x);
     if(x->x_ins != NULL)
         free(x->x_ins);
@@ -972,6 +1048,7 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
         x->x_csound = (CSOUND *) csoundCreate(x, NULL);
     }
     x->x_orc = NULL;
+    x->x_file = NULL;
     x->x_num_in = x->x_num_out = 1;
     x->x_cap = CS_INIT_CHANS;
     x->x_ins = calloc(x->x_cap, sizeof(*x->x_ins));
@@ -989,6 +1066,7 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
     x->x_csmess = malloc(MAXMESSTRING);
     x->x_messon = 1;
     x->x_canvas = canvas_getcurrent();
+    x->x_editor = elsefile_new_raw((t_pd *)x, NULL, NULL, NULL, NULL, csound_editor_text);
     x->x_dspclock = clock_new(x, (t_method)csound_dsp_tick);
     x->x_bangclock = clock_new(x, (t_method)csound_bang_tick);
     csound_set_callbacks(x);
@@ -1078,4 +1156,7 @@ PUBLIC void csound_tilde_setup(void){
     class_addmethod(csound_class, (t_method) csound_bend, gensym("bend"), A_DEFFLOAT, A_DEFFLOAT, 0);
     class_addmethod(csound_class, (t_method) csound_compile, gensym("compile"), A_DEFSYMBOL, 0);
     class_addmethod(csound_class, (t_method) csound_version, gensym("version"), 0);
+    class_addmethod(csound_class, (t_method) csound_click, gensym("click"),
+        A_FLOAT, A_FLOAT, A_FLOAT, A_FLOAT, A_FLOAT, 0);
+    elsefile_setup(csound_class, 0);
 }

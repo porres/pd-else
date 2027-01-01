@@ -15,7 +15,7 @@ kfreq chnget "freq"
 kamp  chnget "amp"
 a0    = 0
 asyn  oscili p4*kamp, p5*kfreq, 1
-outq  asyn*0.7, asyn*0.3, a0, a0
+out  asyn*0.7, asyn*0.3, a0, a0
 
 S1 chnget "blar"
 printf "blar: %s, amp: %f freq: %f \n", kamp, S1, kamp, kfreq*p5
@@ -35,7 +35,7 @@ adel  upsamp klt
 a0  = 0
 acmb flanger as1, adel, krvt
       outvalue "mod", kmod
-      outq a0, a0, as1*0.1, acmb*0.1
+      out a0, a0, as1*0.1, acmb*0.1
 endin
 
 </CsInstruments>

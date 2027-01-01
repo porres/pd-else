@@ -503,7 +503,7 @@ void else_editor_append(t_elsefile *f, char *contents){
         char *ptr = contents, *chunk = contents;
         char buf[512];
         while(*ptr){
-            if(*ptr == '{' || *ptr == '}' || ptr - chunk >= 400){
+            if(*ptr == '{' || *ptr == '}' || *ptr == '\\' || ptr - chunk >= 400){
                 if(ptr > chunk){
                     char c = *ptr;
                     *ptr = 0;
@@ -513,14 +513,24 @@ void else_editor_append(t_elsefile *f, char *contents){
                     pdgui_vmess(buf, NULL);
                     *ptr = c;
                 }
-                if(*ptr == '{' || *ptr == '}'){
+                if(*ptr == '\\'){
+                    snprintf(buf, sizeof(buf),
+                        "else_editor_append .%lx \"\\\\\"",
+                        (unsigned long)f);
+                    pdgui_vmess(buf, NULL);
+                    ptr++;
+                    chunk = ptr;
+                }
+                else if(*ptr == '{' || *ptr == '}'){
                     snprintf(buf, sizeof(buf),
                         "else_editor_append .%lx \"%c\"",
                         (unsigned long)f, *ptr);
                     pdgui_vmess(buf, NULL);
                     ptr++;
+                    chunk = ptr;
                 }
-                chunk = ptr;
+                else
+                    chunk = ptr;
             }
             else
                 ptr++;
