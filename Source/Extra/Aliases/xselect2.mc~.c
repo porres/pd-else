@@ -110,6 +110,7 @@ void *xsel2mc_new(t_symbol *s, int ac, t_atom *av){
     x->x_inlet_spread = inlet_new(&x->x_obj, &x->x_obj.ob_pd,  &s_signal, &s_signal);
         pd_float((t_pd *)x->x_inlet_spread, spread);
     outlet_new(&x->x_obj, gensym("signal"));
+    pd_error(x, "[xselect2.mc~]: has been deprecated, please use [xselect2~] with the -mc flag");
     return(x);
     errstate:
         pd_error(x, "[xselect2.mc~]: improper args");

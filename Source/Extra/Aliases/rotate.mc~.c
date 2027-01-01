@@ -63,6 +63,7 @@ static void *rotatemc_new(t_floatarg f){
     x->x_inlet_pos = inlet_new((t_object *)x, (t_pd *)x, &s_signal, &s_signal);
     pd_float((t_pd *)x->x_inlet_pos, f);
     outlet_new(&x->x_obj, gensym("signal"));
+    pd_error(x, "[rotate.mc~]: has been deprecated, please use [rotate~] with the -mc flag");
     return(x);
 }
 
