@@ -305,13 +305,21 @@ struct _elsefile{
     t_symbol            *f_inifile;
     t_elsefilefn       f_panelfn;
     t_elsefilefn       f_editorfn;
+    t_elsefiletextfn   f_textfn;
     t_embedfn           f_embedfn;
     t_binbuf           *f_binbuf;
     t_clock            *f_panelclock;
     t_clock            *f_editorclock;
+    char               *f_rawbuf;
+    size_t              f_rawlen;
+    size_t              f_rawcap;
     struct _elsefile  *f_savepanel;
     struct _elsefile  *f_next;
 };
+
+static int else_editor_active(t_elsefile *f){
+    return(f->f_editorfn != 0 || f->f_textfn != 0);
+}
 
 static t_class *elsefile_class = 0;
 static t_elsefile *elsefile_proxies;
@@ -327,7 +335,8 @@ static t_elsefile *elsefile_getproxy(t_pd *master){
 
 static void elsefile_text_window_editor_guidefs(void){
     static const char *script =
-    "proc else_editor_open {name geometry title sendable bg fg sel fontname fontsize} {\n"
+    "proc else_editor_open {name geometry title sendable bg fg sel fontname fontsize raw} {\n"
+    " set ::else_editor_raw($name) $raw\n"
     " if {[winfo exists $name]} {\n"
     "  $name.text delete 1.0 end\n"
     " } else {\n"
@@ -382,19 +391,32 @@ static void elsefile_text_window_editor_guidefs(void){
     "proc else_editor_append {name contents} {\n"
     " if {[winfo exists $name]} {$name.text insert end $contents}\n"
     "}\n"
+    "proc else_editor_delete {name} {\n"
+    " if {[winfo exists $name]} {$name.text delete 1.0 end}\n"
+    "}\n"
     "proc else_editor_send {name} {\n"
     " if {[winfo exists $name]} {\n"
-    "  pdsend \"ELSEFILE$name clear\"\n"
-    "  for {set i 1} {[$name.text compare $i.end < end]} {incr i 1} {\n"
-    "   set lin [$name.text get $i.0 $i.end]\n"
-    "   if {$lin != \"\"} {\n"
-    "    regsub -all \\t $lin \"  _tab_ \" tmplin\n"
-    "    regsub -all \\; $tmplin \"  _semi_ \" tmplin2\n"
-    "    regsub -all \\, $tmplin2 \"  _comma_ \" lin\n"
-    "    pdsend \"ELSEFILE$name addline $lin\"\n"
+    "  if {[info exists ::else_editor_raw($name)] && $::else_editor_raw($name)} {\n"
+    "   set data [binary encode base64 -maxlen 0 [$name.text get 1.0 end]]\n"
+    "   pdsend \"ELSEFILE$name rawbegin\"\n"
+    "   set len [string length $data]\n"
+    "   for {set i 0} {$i < $len} {incr i 400} {\n"
+    "    pdsend \"ELSEFILE$name rawline [string range $data $i [expr {$i + 399}]]\"\n"
     "   }\n"
+    "   pdsend \"ELSEFILE$name rawend\"\n"
+    "  } else {\n"
+    "   pdsend \"ELSEFILE$name clear\"\n"
+    "   for {set i 1} {[$name.text compare $i.end < end]} {incr i 1} {\n"
+    "    set lin [$name.text get $i.0 $i.end]\n"
+    "    if {$lin != \"\"} {\n"
+    "     regsub -all \\t $lin \"  _tab_ \" tmplin\n"
+    "     regsub -all \\; $tmplin \"  _semi_ \" tmplin2\n"
+    "     regsub -all \\, $tmplin2 \"  _comma_ \" lin\n"
+    "     pdsend \"ELSEFILE$name addline $lin\"\n"
+    "    }\n"
+    "   }\n"
+    "   pdsend \"ELSEFILE$name end\"\n"
     "  }\n"
-    "  pdsend \"ELSEFILE$name end\"\n"
     " }\n"
     "}\n"
     "proc else_editor_close {name ask} {\n"
@@ -432,25 +454,27 @@ void elsefile_editor_open(t_elsefile *f, char *title, char *owner){
     char buf[256];
     if(owner){
         snprintf(buf, sizeof(buf),
-            "else_editor_open .%lx %dx%d {%s: %s} %d #%06X #%06X #%06X {%s} %i",
+            "else_editor_open .%lx %dx%d {%s: %s} %d #%06X #%06X #%06X {%s} %i %d",
             (unsigned long)f,
             600, 340,
             owner, title,
-            (f->f_editorfn != 0),
+            (else_editor_active(f) != 0),
             THISGUI->i_backgroundcolor, THISGUI->i_foregroundcolor, THISGUI->i_selectcolor,
             sys_font,
-            sys_hostfontsize(glist_getfont(f->f_canvas), glist_getzoom(f->f_canvas)) * 6 / 5);
+            sys_hostfontsize(glist_getfont(f->f_canvas), glist_getzoom(f->f_canvas)) * 6 / 5,
+            (f->f_textfn != 0));
     }
     else{
         snprintf(buf, sizeof(buf),
-            "else_editor_open .%lx %dx%d {%s} %d #%06X #%06X #%06X {%s} %i",
+            "else_editor_open .%lx %dx%d {%s} %d #%06X #%06X #%06X {%s} %i %d",
             (unsigned long)f,
             600, 340,
             (title ? title : "Untitled"),
-            (f->f_editorfn != 0),
+            (else_editor_active(f) != 0),
             THISGUI->i_backgroundcolor, THISGUI->i_foregroundcolor, THISGUI->i_selectcolor,
             sys_font,
-            sys_hostfontsize(glist_getfont(f->f_canvas), glist_getzoom(f->f_canvas)) * 6 / 5);
+            sys_hostfontsize(glist_getfont(f->f_canvas), glist_getzoom(f->f_canvas)) * 6 / 5,
+            (f->f_textfn != 0));
     }
     pdgui_vmess(buf, NULL);
 }
@@ -463,7 +487,7 @@ static void else_editor_tick(t_elsefile *f){
 }
 
 void else_editor_close(t_elsefile *f, int ask){
-    if(ask && f->f_editorfn)
+    if(ask && else_editor_active(f))
     // hack: deferring modal dialog creation in order to allow for
     // a message box redraw to happen -- LATER investigate
         clock_delay(f->f_editorclock, 0);
@@ -476,35 +500,49 @@ void else_editor_close(t_elsefile *f, int ask){
 
 void else_editor_append(t_elsefile *f, char *contents){
     if(contents){
-        char *ptr;
+        char *ptr = contents, *chunk = contents;
         char buf[512];
-        for(ptr = contents; *ptr; ptr++){
-            if(*ptr == '{' || *ptr == '}'){
-                char c = *ptr;
-                *ptr = 0;
-                snprintf(buf, sizeof(buf),
-                    "else_editor_append .%lx {%s}",
-                    (unsigned long)f, contents);
-                pdgui_vmess(buf, NULL);
-                snprintf(buf, sizeof(buf),
-                    "else_editor_append .%lx \"%c\"",
-                    (unsigned long)f, c);
-                pdgui_vmess(buf, NULL);
-                *ptr = c;
-                contents = ptr + 1;
+        while(*ptr){
+            if(*ptr == '{' || *ptr == '}' || ptr - chunk >= 400){
+                if(ptr > chunk){
+                    char c = *ptr;
+                    *ptr = 0;
+                    snprintf(buf, sizeof(buf),
+                        "else_editor_append .%lx {%s}",
+                        (unsigned long)f, chunk);
+                    pdgui_vmess(buf, NULL);
+                    *ptr = c;
+                }
+                if(*ptr == '{' || *ptr == '}'){
+                    snprintf(buf, sizeof(buf),
+                        "else_editor_append .%lx \"%c\"",
+                        (unsigned long)f, *ptr);
+                    pdgui_vmess(buf, NULL);
+                    ptr++;
+                }
+                chunk = ptr;
             }
+            else
+                ptr++;
         }
-        if(*contents){
+        if(ptr > chunk){
             snprintf(buf, sizeof(buf),
                 "else_editor_append .%lx {%s}",
-                (unsigned long)f, contents);
+                (unsigned long)f, chunk);
             pdgui_vmess(buf, NULL);
         }
     }
 }
 
+void else_editor_settext(t_elsefile *f, char *contents){
+    char buf[64];
+    snprintf(buf, sizeof(buf), "else_editor_delete .%lx", (unsigned long)f);
+    pdgui_vmess(buf, NULL);
+    else_editor_append(f, contents);
+}
+
 void else_editor_setdirty(t_elsefile *f, int flag){
-    if(f->f_editorfn){
+    if(else_editor_active(f)){
         char buf[64];
         snprintf(buf, sizeof(buf), "else_editor_setdirty .%lx %d",
             (unsigned long)f, flag);
@@ -546,6 +584,81 @@ static void else_editor_end(t_elsefile *f){
         (*f->f_editorfn)(f->f_master, 0, binbuf_getnatom(f->f_binbuf), binbuf_getvec(f->f_binbuf));
     binbuf_clear(f->f_binbuf);
     }
+}
+
+static int else_b64_value(int c){
+    if(c >= 'A' && c <= 'Z')
+        return(c - 'A');
+    if(c >= 'a' && c <= 'z')
+        return(c - 'a' + 26);
+    if(c >= '0' && c <= '9')
+        return(c - '0' + 52);
+    if(c == '+')
+        return(62);
+    if(c == '/')
+        return(63);
+    return(-1);
+}
+
+static void else_editor_rawbegin(t_elsefile *f){
+    f->f_rawlen = 0;
+    if(f->f_rawbuf != NULL)
+        f->f_rawbuf[0] = 0;
+}
+
+static void else_editor_rawline(t_elsefile *f, t_symbol *s, int ac, t_atom *av){
+    (void)s;
+    if(ac < 1 || av->a_type != A_SYMBOL)
+        return;
+    const char *data = av->a_w.w_symbol->s_name;
+    size_t len = strlen(data);
+    size_t need = f->f_rawlen + len + 1;
+    if(need > f->f_rawcap){
+        size_t cap = f->f_rawcap > 0 ? f->f_rawcap : 256;
+        while(cap < need)
+            cap *= 2;
+        f->f_rawbuf = resizebytes(f->f_rawbuf, f->f_rawcap, cap);
+        f->f_rawcap = cap;
+    }
+    memcpy(f->f_rawbuf + f->f_rawlen, data, len);
+    f->f_rawlen += len;
+    f->f_rawbuf[f->f_rawlen] = 0;
+}
+
+static void else_editor_rawend(t_elsefile *f){
+    if(f->f_textfn == NULL)
+        return;
+    if(f->f_rawbuf == NULL){
+        (*f->f_textfn)(f->f_master, "");
+        return;
+    }
+    size_t cap = ((f->f_rawlen + 3) / 4) * 3 + 1;
+    char *out = getbytes(cap);
+    size_t outlen = 0;
+    int q[4], qi = 0;
+    for(size_t i = 0; i < f->f_rawlen; i++){
+        int c = (unsigned char)f->f_rawbuf[i];
+        if(c == '=')
+            break;
+        int v = else_b64_value(c);
+        if(v < 0)
+            continue;
+        q[qi++] = v;
+        if(qi == 4){
+            out[outlen++] = (char)((q[0] << 2) | (q[1] >> 4));
+            out[outlen++] = (char)(((q[1] & 15) << 4) | (q[2] >> 2));
+            out[outlen++] = (char)(((q[2] & 3) << 6) | q[3]);
+            qi = 0;
+        }
+    }
+    if(qi >= 2)
+        out[outlen++] = (char)((q[0] << 2) | (q[1] >> 4));
+    if(qi >= 3)
+        out[outlen++] = (char)(((q[1] & 15) << 4) | (q[2] >> 2));
+    out[outlen] = 0;
+    (*f->f_textfn)(f->f_master, out);
+    freebytes(out, cap);
+    f->f_rawlen = 0;
 }
 
 static void elsefile_panel_guidefs(void){
@@ -743,6 +856,8 @@ void elsefile_free(t_elsefile *f){
         clock_free(f->f_panelclock);
     if(f->f_editorclock)
         clock_free(f->f_editorclock);
+    if(f->f_rawbuf)
+        freebytes(f->f_rawbuf, f->f_rawcap);
     for(prev = 0, next = elsefile_proxies; next; prev = next, next = next->f_next)
         if(next == f)
             break;
@@ -753,12 +868,16 @@ void elsefile_free(t_elsefile *f){
     pd_free((t_pd *)f);
 }
 
-t_elsefile *elsefile_new(t_pd *master, t_embedfn embedfn, t_elsefilefn readfn,
-t_elsefilefn writefn, t_elsefilefn updatefn){
+static t_elsefile *elsefile_alloc(t_pd *master, t_embedfn embedfn, t_elsefilefn readfn,
+t_elsefilefn writefn, t_elsefilefn updatefn, t_elsefiletextfn textfn){
     t_elsefile *result = (t_elsefile *)pd_new(elsefile_class);
     result->f_master = master;
     result->f_next = elsefile_proxies;
     elsefile_proxies = result;
+    result->f_editorfn = updatefn;
+    result->f_textfn = textfn;
+    result->f_rawbuf = NULL;
+    result->f_rawlen = result->f_rawcap = 0;
     if(!(result->f_canvas = canvas_getcurrent())){
         bug("elsefile_new: out of context");
         return(result);
@@ -780,6 +899,8 @@ t_elsefilefn writefn, t_elsefilefn updatefn){
         f = (t_elsefile *)pd_new(elsefile_class);
         f->f_master = master;
         f->f_canvas = result->f_canvas;
+        f->f_rawbuf = NULL;
+        f->f_rawlen = f->f_rawcap = 0;
         sprintf(buf, "ELSEFILE.%lx", (unsigned long)f);
         f->f_bindname = gensym(buf);
         pd_bind((t_pd *)f, f->f_bindname);
@@ -790,7 +911,7 @@ t_elsefilefn writefn, t_elsefilefn updatefn){
     }
     else
         result->f_savepanel = 0;
-    if((result->f_editorfn = updatefn)){ // Text editor
+    if(else_editor_active(result)){ // Text editor
         result->f_editorclock = clock_new(result, (t_method)else_editor_tick);
         if(!result->f_bindname){
             char buf[64];
@@ -800,6 +921,16 @@ t_elsefilefn writefn, t_elsefilefn updatefn){
         }
     }
     return(result);
+}
+
+t_elsefile *elsefile_new(t_pd *master, t_embedfn embedfn, t_elsefilefn readfn,
+t_elsefilefn writefn, t_elsefilefn updatefn){
+    return(elsefile_alloc(master, embedfn, readfn, writefn, updatefn, NULL));
+}
+
+t_elsefile *elsefile_new_raw(t_pd *master, t_embedfn embedfn, t_elsefilefn readfn,
+t_elsefilefn writefn, t_elsefilefn updatefn, t_elsefiletextfn textfn){
+    return(elsefile_alloc(master, embedfn, readfn, writefn, updatefn, textfn));
 }
 
 void elsefile_setup(t_class *c, int embeddable){
@@ -813,6 +944,9 @@ void elsefile_setup(t_class *c, int embeddable){
         class_addmethod(elsefile_class, (t_method)else_editor_clear, gensym("clear"), 0);
         class_addmethod(elsefile_class, (t_method)else_editor_addline, gensym("addline"), A_GIMME, 0);
         class_addmethod(elsefile_class, (t_method)else_editor_end, gensym("end"), 0);
+        class_addmethod(elsefile_class, (t_method)else_editor_rawbegin, gensym("rawbegin"), 0);
+        class_addmethod(elsefile_class, (t_method)else_editor_rawline, gensym("rawline"), A_GIMME, 0);
+        class_addmethod(elsefile_class, (t_method)else_editor_rawend, gensym("rawend"), 0);
 // LATER find a way of ensuring these are not defined yet
         elsefile_text_window_editor_guidefs();
         elsefile_panel_guidefs();
