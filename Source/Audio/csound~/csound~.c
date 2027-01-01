@@ -277,7 +277,7 @@ typedef struct t_csound_{
 static int csound_require(t_csound *x){
     if(x->x_csound != NULL)
         return(1);
-    pd_error(x, "[csound~]: Csound library not found");
+    pd_error(x, "[csound~]: Csound library not found, please install it");
     return(0);
 }
 
