@@ -792,7 +792,8 @@ static int open_midi_callback(CSOUND *cs, void **userData, const char *dev){
     }
     mq->writep = mq->readp = 0;
     x->x_mq = mq;
-    post("[csound~]: MIDI in opened");
+    if(x->x_verbose)
+        post("[csound~]: MIDI in opened");
     return(0);
 }
 
@@ -801,7 +802,8 @@ static int close_midi_callback(CSOUND *cs, void *userData){
     if(x->x_mq != NULL){
         free(x->x_mq);
         x->x_mq = NULL;
-        post("[csound~]: MIDI in closed");
+        if(x->x_verbose)
+            post("[csound~]: MIDI in closed");
     }
     return(0);
 }
@@ -922,67 +924,85 @@ static void csound_open(t_csound *x, t_symbol *s, int ac, t_atom *av){
         csound_check_layout(x, x->x_mc && !x->x_fixed);
 }
 
-static void csound_midi(t_csound *x, t_symbol *s, int ac, t_atom *av){
+static void csound_float(t_csound *x, t_floatarg f){
     MIDI_COMMON;
-    for(int i = 0; i < ac; i++){
-        if(av[i].a_type != A_FLOAT){
-            pd_error(x, "[csound~]: MIDI parameter of wrong type");
-            return;
-        }
-        MIDI_DATA(atom_getfloat(&av[i]), 0xff, "value");
-    }
+    MIDI_DATA(f, 0xff, "value");
     MIDI_FINISH;
 }
 
-static void csound_noteon(t_csound *x, t_floatarg note, t_floatarg vel, t_floatarg ch){
+static void csound_noteon(t_csound *x, t_symbol *s, int ac, t_atom *av){
+    (void)s;
     MIDI_COMMON;
-    MIDI_COMMAND(ch, 0x90);
+    int note = atom_getintarg(0, ac, av);
+    int vel = atom_getintarg(1, ac, av);
+    int ch = ac > 2 ? atom_getintarg(2, ac, av) : 1;
+    MIDI_COMMAND(ch, vel == 0 ? 0x80 : 0x90);
     MIDI_DATA(note, 0x7f, "note");
     MIDI_DATA(vel, 0x7f, "velocity");
     MIDI_FINISH;
 }
 
-static void csound_noteoff(t_csound *x, t_floatarg note, t_floatarg vel, t_floatarg ch){
+static void csound_noteoff(t_csound *x, t_symbol *s, int ac, t_atom *av){
+    (void)s;
     MIDI_COMMON;
+    int note = atom_getintarg(0, ac, av);
+    int vel = atom_getintarg(1, ac, av);
+    int ch = ac > 2 ? atom_getintarg(2, ac, av) : 1;
     MIDI_COMMAND(ch, 0x80);
     MIDI_DATA(note, 0x7f, "note");
     MIDI_DATA(vel, 0x7f, "velocity");
     MIDI_FINISH;
 }
 
-static void csound_cc(t_csound *x, t_floatarg value, t_floatarg ctrl, t_floatarg ch){
+static void csound_ctl(t_csound *x, t_symbol *s, int ac, t_atom *av){
+    (void)s;
     MIDI_COMMON;
+    int value = atom_getintarg(0, ac, av);
+    int ctrl = atom_getintarg(1, ac, av);
+    int ch = ac > 2 ? atom_getintarg(2, ac, av) : 1;
     MIDI_COMMAND(ch, 0xb0);
     MIDI_DATA(ctrl, 0x7f, "controller");
     MIDI_DATA(value, 0x7f, "value");
     MIDI_FINISH;
 }
 
-static void csound_pgm(t_csound *x, t_floatarg pgm, t_floatarg ch){
+static void csound_pgm(t_csound *x, t_symbol *s, int ac, t_atom *av){
+    (void)s;
     MIDI_COMMON;
+    int pgm = atom_getintarg(0, ac, av);
+    int ch = ac > 1 ? atom_getintarg(1, ac, av) : 1;
     MIDI_COMMAND(ch, 0xc0);
     MIDI_DATA(pgm, 0x7f, "program");
     MIDI_FINISH;
 }
 
-static void csound_polytouch(t_csound *x, t_floatarg note, t_floatarg vel, t_floatarg ch){
+static void csound_polytouch(t_csound *x, t_symbol *s, int ac, t_atom *av){
+    (void)s;
     MIDI_COMMON;
+    int v = atom_getintarg(0, ac, av);
+    int key = atom_getintarg(1, ac, av);
+    int ch = ac > 2 ? atom_getintarg(2, ac, av) : 1;
     MIDI_COMMAND(ch, 0xa0);
-    MIDI_DATA(note, 0x7f, "note");
-    MIDI_DATA(vel, 0x7f, "velocity");
+    MIDI_DATA(key, 0x7f, "note");
+    MIDI_DATA(v, 0x7f, "value");
     MIDI_FINISH;
 }
 
-static void csound_touch(t_csound *x, t_floatarg vel, t_floatarg ch){
+static void csound_touch(t_csound *x, t_symbol *s, int ac, t_atom *av){
+    (void)s;
     MIDI_COMMON;
+    int v = atom_getintarg(0, ac, av);
+    int ch = ac > 1 ? atom_getintarg(1, ac, av) : 1;
     MIDI_COMMAND(ch, 0xd0);
-    MIDI_DATA(vel, 0x7f, "velocity");
+    MIDI_DATA(v, 0x7f, "value");
     MIDI_FINISH;
 }
 
-static void csound_bend(t_csound *x, t_floatarg bend, t_floatarg ch){
+static void csound_bend(t_csound *x, t_symbol *s, int ac, t_atom *av){
+    (void)s;
     MIDI_COMMON;
-    int b = (int) bend;
+    int b = atom_getintarg(0, ac, av);
+    int ch = ac > 1 ? atom_getintarg(1, ac, av) : 1;
     MIDI_COMMAND(ch, 0xe0);
     MIDI_DATA(b & 0x7f, 0x7f, "pitch bend lsb");
     MIDI_DATA(b >> 7, 0x7f, "pitch bend msb");
@@ -1172,18 +1192,18 @@ PUBLIC void csound_tilde_setup(void){
     class_addmethod(csound_class, (t_method) csound_verbose, gensym("verbose"), A_DEFFLOAT, 0);
     class_addmethod(csound_class, (t_method) csound_tabset, gensym("tabset"), A_DEFSYMBOL, A_DEFFLOAT, 0);
     class_addmethod(csound_class, (t_method) csound_tabget, gensym("tabget"),  A_DEFSYMBOL, A_DEFFLOAT, 0);
-    class_addmethod(csound_class, (t_method) csound_midi, gensym("midi"), A_GIMME, 0);
-    class_addmethod(csound_class, (t_method) csound_noteon, gensym("noteon"), A_DEFFLOAT,
-        A_DEFFLOAT, A_DEFFLOAT, 0);
-    class_addmethod(csound_class, (t_method) csound_noteoff, gensym("noteoff"), A_DEFFLOAT, A_DEFFLOAT,
-        A_DEFFLOAT, 0);
-    class_addmethod(csound_class, (t_method) csound_cc, gensym("cc"), A_DEFFLOAT, A_DEFFLOAT,
-        A_DEFFLOAT, 0);
-    class_addmethod(csound_class, (t_method) csound_pgm, gensym("pgm"), A_DEFFLOAT, A_DEFFLOAT, 0);
-    class_addmethod(csound_class, (t_method) csound_polytouch, gensym("polytouch"), A_DEFFLOAT, A_DEFFLOAT,
-        A_DEFFLOAT, 0);
-    class_addmethod(csound_class, (t_method) csound_touch, gensym("touch"), A_DEFFLOAT, A_DEFFLOAT, 0);
-    class_addmethod(csound_class, (t_method) csound_bend, gensym("bend"), A_DEFFLOAT, A_DEFFLOAT, 0);
+// MIDI
+    class_addfloat(csound_class, csound_float);
+    class_addlist(csound_class, csound_noteon);
+    class_addmethod(csound_class, (t_method) csound_noteon, gensym("note"), A_GIMME, 0);
+    class_addmethod(csound_class, (t_method) csound_noteon, gensym("noteon"), A_GIMME, 0);
+    class_addmethod(csound_class, (t_method) csound_noteoff, gensym("noteoff"), A_GIMME, 0);
+    class_addmethod(csound_class, (t_method) csound_ctl, gensym("ctl"), A_GIMME, 0);
+    class_addmethod(csound_class, (t_method) csound_pgm, gensym("pgm"), A_GIMME, 0);
+    class_addmethod(csound_class, (t_method) csound_polytouch, gensym("polytouch"), A_GIMME, 0);
+    class_addmethod(csound_class, (t_method) csound_touch, gensym("touch"), A_GIMME, 0);
+    class_addmethod(csound_class, (t_method) csound_bend, gensym("bend"), A_GIMME, 0);
+//
     class_addmethod(csound_class, (t_method) csound_compile, gensym("compile"), A_DEFSYMBOL, 0);
     class_addmethod(csound_class, (t_method) csound_version, gensym("version"), 0);
     class_addmethod(csound_class, (t_method) csound_click, gensym("click"),
