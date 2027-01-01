@@ -26,6 +26,161 @@
 #include <string.h>
 #include <m_pd.h>
 #include <csound.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
+
+typedef struct _csound_api{
+    __typeof__(&csoundInitialize) p_csoundInitialize;
+    __typeof__(&csoundCreate) p_csoundCreate;
+    __typeof__(&csoundDestroy) p_csoundDestroy;
+    __typeof__(&csoundCompile) p_csoundCompile;
+    __typeof__(&csoundStart) p_csoundStart;
+    __typeof__(&csoundReset) p_csoundReset;
+    __typeof__(&csoundCompileOrc) p_csoundCompileOrc;
+    __typeof__(&csoundPerformKsmps) p_csoundPerformKsmps;
+    __typeof__(&csoundGetChannels) p_csoundGetChannels;
+    __typeof__(&csoundGetKsmps) p_csoundGetKsmps;
+    __typeof__(&csoundGetSpout) p_csoundGetSpout;
+    __typeof__(&csoundGetSpin) p_csoundGetSpin;
+    __typeof__(&csoundGet0dBFS) p_csoundGet0dBFS;
+    __typeof__(&csoundEventString) p_csoundEventString;
+    __typeof__(&csoundSetScoreOffsetSeconds) p_csoundSetScoreOffsetSeconds;
+    __typeof__(&csoundRewindScore) p_csoundRewindScore;
+    __typeof__(&csoundSetScorePending) p_csoundSetScorePending;
+    __typeof__(&csoundGetTable) p_csoundGetTable;
+    __typeof__(&csoundSetStringChannel) p_csoundSetStringChannel;
+    __typeof__(&csoundSetControlChannel) p_csoundSetControlChannel;
+    __typeof__(&csoundSetHostAudioIO) p_csoundSetHostAudioIO;
+    __typeof__(&csoundSetInputChannelCallback) p_csoundSetInputChannelCallback;
+    __typeof__(&csoundSetOutputChannelCallback) p_csoundSetOutputChannelCallback;
+    __typeof__(&csoundSetHostMIDIIO) p_csoundSetHostMIDIIO;
+    __typeof__(&csoundSetExternalMidiInOpenCallback) p_csoundSetExternalMidiInOpenCallback;
+    __typeof__(&csoundSetExternalMidiReadCallback) p_csoundSetExternalMidiReadCallback;
+    __typeof__(&csoundSetExternalMidiInCloseCallback) p_csoundSetExternalMidiInCloseCallback;
+    __typeof__(&csoundSetMessageCallback) p_csoundSetMessageCallback;
+    __typeof__(&csoundGetHostData) p_csoundGetHostData;
+    __typeof__(&csoundGetVersion) p_csoundGetVersion;
+}t_csound_api;
+
+static t_csound_api csound_api;
+static int csound_api_loaded = 0;
+
+static void *csound_lib_open(const char *name){
+#ifdef _WIN32
+    return((void *) LoadLibraryA(name));
+#else
+    return(dlopen(name, RTLD_LAZY | RTLD_LOCAL));
+#endif
+}
+
+static void *csound_lib_sym(void *lib, const char *name){
+#ifdef _WIN32
+    return((void *) GetProcAddress((HMODULE) lib, name));
+#else
+    return(dlsym(lib, name));
+#endif
+}
+
+static int csound_load_library(void){
+    if(csound_api_loaded)
+        return(1);
+    const char *paths[] = {
+#ifdef __APPLE__
+        "/Applications/Csound/CsoundLib64.framework/CsoundLib64",
+        "/Library/Frameworks/CsoundLib64.framework/CsoundLib64",
+        "CsoundLib64.framework/CsoundLib64",
+        "libcsound64.dylib",
+        "libcsound.dylib",
+#elif defined(_WIN32)
+        "csound64.dll",
+        "CsoundLib64.dll",
+        "csound.dll",
+#else
+        "libcsound64.so",
+        "libcsound64.so.7",
+        "libcsound.so",
+#endif
+        NULL
+    };
+    void *lib = NULL;
+    for(int i = 0; paths[i] != NULL && lib == NULL; i++)
+        lib = csound_lib_open(paths[i]);
+    if(lib == NULL)
+        return(0);
+    int missing = 0;
+#define CS_LOAD_SYM(fn) \
+    csound_api.p_##fn = (__typeof__(csound_api.p_##fn)) csound_lib_sym(lib, #fn); \
+    if(csound_api.p_##fn == NULL) missing = 1;
+    CS_LOAD_SYM(csoundInitialize)
+    CS_LOAD_SYM(csoundCreate)
+    CS_LOAD_SYM(csoundDestroy)
+    CS_LOAD_SYM(csoundCompile)
+    CS_LOAD_SYM(csoundStart)
+    CS_LOAD_SYM(csoundReset)
+    CS_LOAD_SYM(csoundCompileOrc)
+    CS_LOAD_SYM(csoundPerformKsmps)
+    CS_LOAD_SYM(csoundGetChannels)
+    CS_LOAD_SYM(csoundGetKsmps)
+    CS_LOAD_SYM(csoundGetSpout)
+    CS_LOAD_SYM(csoundGetSpin)
+    CS_LOAD_SYM(csoundGet0dBFS)
+    CS_LOAD_SYM(csoundEventString)
+    CS_LOAD_SYM(csoundSetScoreOffsetSeconds)
+    CS_LOAD_SYM(csoundRewindScore)
+    CS_LOAD_SYM(csoundSetScorePending)
+    CS_LOAD_SYM(csoundGetTable)
+    CS_LOAD_SYM(csoundSetStringChannel)
+    CS_LOAD_SYM(csoundSetControlChannel)
+    CS_LOAD_SYM(csoundSetHostAudioIO)
+    CS_LOAD_SYM(csoundSetInputChannelCallback)
+    CS_LOAD_SYM(csoundSetOutputChannelCallback)
+    CS_LOAD_SYM(csoundSetHostMIDIIO)
+    CS_LOAD_SYM(csoundSetExternalMidiInOpenCallback)
+    CS_LOAD_SYM(csoundSetExternalMidiReadCallback)
+    CS_LOAD_SYM(csoundSetExternalMidiInCloseCallback)
+    CS_LOAD_SYM(csoundSetMessageCallback)
+    CS_LOAD_SYM(csoundGetHostData)
+    CS_LOAD_SYM(csoundGetVersion)
+#undef CS_LOAD_SYM
+    if(missing)
+        return(0);
+    csound_api_loaded = 1;
+    return(1);
+}
+
+#define csoundInitialize csound_api.p_csoundInitialize
+#define csoundCreate csound_api.p_csoundCreate
+#define csoundDestroy csound_api.p_csoundDestroy
+#define csoundCompile csound_api.p_csoundCompile
+#define csoundStart csound_api.p_csoundStart
+#define csoundReset csound_api.p_csoundReset
+#define csoundCompileOrc csound_api.p_csoundCompileOrc
+#define csoundPerformKsmps csound_api.p_csoundPerformKsmps
+#define csoundGetChannels csound_api.p_csoundGetChannels
+#define csoundGetKsmps csound_api.p_csoundGetKsmps
+#define csoundGetSpout csound_api.p_csoundGetSpout
+#define csoundGetSpin csound_api.p_csoundGetSpin
+#define csoundGet0dBFS csound_api.p_csoundGet0dBFS
+#define csoundEventString csound_api.p_csoundEventString
+#define csoundSetScoreOffsetSeconds csound_api.p_csoundSetScoreOffsetSeconds
+#define csoundRewindScore csound_api.p_csoundRewindScore
+#define csoundSetScorePending csound_api.p_csoundSetScorePending
+#define csoundGetTable csound_api.p_csoundGetTable
+#define csoundSetStringChannel csound_api.p_csoundSetStringChannel
+#define csoundSetControlChannel csound_api.p_csoundSetControlChannel
+#define csoundSetHostAudioIO csound_api.p_csoundSetHostAudioIO
+#define csoundSetInputChannelCallback csound_api.p_csoundSetInputChannelCallback
+#define csoundSetOutputChannelCallback csound_api.p_csoundSetOutputChannelCallback
+#define csoundSetHostMIDIIO csound_api.p_csoundSetHostMIDIIO
+#define csoundSetExternalMidiInOpenCallback csound_api.p_csoundSetExternalMidiInOpenCallback
+#define csoundSetExternalMidiReadCallback csound_api.p_csoundSetExternalMidiReadCallback
+#define csoundSetExternalMidiInCloseCallback csound_api.p_csoundSetExternalMidiInCloseCallback
+#define csoundSetMessageCallback csound_api.p_csoundSetMessageCallback
+#define csoundGetHostData csound_api.p_csoundGetHostData
+#define csoundGetVersion csound_api.p_csoundGetVersion
 
 #define CS_INIT_CHANS 64    // initial capacity of the in/out pointer arrays
 #define CS_MAX_CHANS 4096   // hard cap on channels
@@ -118,6 +273,13 @@ typedef struct t_csound_{
   int wp = mq->writep;                                                  \
   unsigned char *val = mq->values;                                      \
   int mm;
+
+static int csound_require(t_csound *x){
+    if(x->x_csound != NULL)
+        return(1);
+    pd_error(x, "[csound~]: Csound library not found");
+    return(0);
+}
 
 static void free_midi_queue(t_csound *x){
     if(x->x_mq != NULL){
@@ -220,7 +382,7 @@ static t_int *csound_perform(t_int *w){
     t_float scal = 1;
     const MYFLT *csout = NULL;
     MYFLT *csin = NULL;
-    if(!x->x_result){ // compiled
+    if(!x->x_result && x->x_csound != NULL){ // compiled
         scal = csoundGet0dBFS(x->x_csound);
         pksmps = csoundGetKsmps(x->x_csound);
         x->x_pksmps = pksmps;
@@ -290,14 +452,14 @@ static void csound_dsp(t_csound *x, t_signal **sp){
         }
     }
     dsp_add((t_perfroutine)csound_perform, 1, x);
-    if(x->x_result && x->x_cmdl != NULL)
+    if(x->x_result && x->x_cmdl != NULL && x->x_csound != NULL)
         post("[csound~] warning: orchestra not compiled");
 }
 
 static void csound_event(t_csound *x, t_symbol *s, int ac, t_atom *av){
     char *evt, tmp[MAXPDSTRING];
     int i, siz = 0, len = 0;
-    if(x->x_result)
+    if(x->x_result || x->x_csound == NULL)
         return;
     for(i = 0; i < ac; i++){
         atom_string(&av[i], tmp, sizeof(tmp));
@@ -315,6 +477,8 @@ static void csound_event(t_csound *x, t_symbol *s, int ac, t_atom *av){
 }
 
 static void csound_rewind(t_csound *x){
+    if(!csound_require(x))
+        return;
     if(!x->x_result){
         csoundSetScoreOffsetSeconds(x->x_csound, (MYFLT) 0);
         csoundRewindScore(x->x_csound);
@@ -337,6 +501,8 @@ static void csound_tabset(t_csound *x, t_symbol *tab, t_float f){
     t_word *pdarray_vec;
     int   cstabsize, i, size;
     int   pdarraysize;
+    if(!csound_require(x))
+        return;
     cstabsize = csoundGetTable(x->x_csound, &cstable, (int) f);
     if(cstabsize != -1){
         pdarray = (t_garray *) pd_findbyclass(tab, garray_class);
@@ -361,6 +527,8 @@ static void csound_tabget(t_csound *x,  t_symbol *tab, t_float f){
     t_word *pdarray_vec;
     int   cstabsize, i, size;
     int   pdarraysize;
+    if(!csound_require(x))
+        return;
     cstabsize = csoundGetTable(x->x_csound, &cstable, (int) f);
     if(cstabsize != -1){
         pdarray = (t_garray *) pd_findbyclass(tab, garray_class);
@@ -386,6 +554,8 @@ static int csound_clip_chans(int n){
 
 // 'update' takes the channel counts from the orchestra, otherwise only warn
 static void csound_check_layout(t_csound *x, int update){
+    if(x->x_csound == NULL)
+        return;
     int nin = csoundGetChannels(x->x_csound, 1);
     int nout = csoundGetChannels(x->x_csound, 0);
     if(update){
@@ -410,6 +580,8 @@ static void csound_compile(t_csound *pp,  t_symbol *orc){
     char fullpath[MAXPDSTRING];
     char *orcfile;
     FILE *fp;
+    if(!csound_require(pp))
+        return;
     if(is_csd_file(orc->s_name)){
         pd_error(pp, "[csound~]: compile expects an orchestra file, not a CSD; "
             "use the open message for CSD files");
@@ -452,6 +624,8 @@ static void csound_compile(t_csound *pp,  t_symbol *orc){
 }
 
 static void csound_offset(t_csound *x, t_floatarg f){
+    if(!csound_require(x))
+        return;
     csoundSetScoreOffsetSeconds(x->x_csound, (MYFLT) f);
 }
 
@@ -532,6 +706,8 @@ static void out_channel_value_callback(CSOUND *csound, const char *name, void *v
 }
 
 static void csound_set_channel(t_csound *x, t_symbol *s, int ac, t_atom *av){
+    if(!csound_require(x))
+        return;
     CSOUND *csound = x->x_csound;
     char chn[MAXPDSTRING];
     for(int i = 0; i < ac; i+=2){
@@ -593,6 +769,8 @@ static int read_midi_callback(CSOUND *cs, void *userData, unsigned char *mbuf, i
 }
 
 static void csound_set_callbacks(t_csound *x){
+    if(x->x_csound == NULL)
+        return;
     csoundSetHostAudioIO(x->x_csound);
     csoundSetInputChannelCallback(x->x_csound, in_channel_value_callback);
     csoundSetOutputChannelCallback(x->x_csound, out_channel_value_callback);
@@ -643,6 +821,8 @@ static int csound_start(t_csound *x){
 
 static void csound_reset(t_csound *x){
     if(x->x_cmdl != NULL){
+        if(!csound_require(x))
+            return;
         x->x_result = 1;
         csoundReset(x->x_csound);
         csound_set_callbacks(x);
@@ -653,6 +833,10 @@ static void csound_reset(t_csound *x){
 
 static void csound_open(t_csound *x, t_symbol *s, int ac, t_atom *av){
     (void)s;
+    if(!csound_require(x)){
+        x->x_result = 1;
+        return;
+    }
     x->x_result = 1;
     csoundReset(x->x_csound);
     csound_set_callbacks(x);
@@ -732,7 +916,7 @@ static void csound_bend(t_csound *x, t_floatarg bend, t_floatarg ch){
 
 static void csound_dsp_tick(t_csound *x){
     x->x_check_pending = 0;
-    if(!x->x_result){
+    if(!x->x_result && x->x_csound != NULL){
         int nin = csoundGetChannels(x->x_csound, 1);
         int nout = csoundGetChannels(x->x_csound, 0);
         if(nin != x->x_num_in || nout != x->x_num_out){
@@ -782,8 +966,11 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
     (void)s;
     int i;
     t_csound *x = (t_csound *) pd_new(csound_class);
-    csoundInitialize(CSOUNDINIT_NO_SIGNAL_HANDLER | CSOUNDINIT_NO_ATEXIT);
-    x->x_csound = (CSOUND *) csoundCreate(x, NULL);
+    x->x_csound = NULL;
+    if(csound_api_loaded){
+        csoundInitialize(CSOUNDINIT_NO_SIGNAL_HANDLER | CSOUNDINIT_NO_ATEXIT);
+        x->x_csound = (CSOUND *) csoundCreate(x, NULL);
+    }
     x->x_orc = NULL;
     x->x_num_in = x->x_num_out = 1;
     x->x_cap = CS_INIT_CHANS;
@@ -825,7 +1012,9 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
     }
     if(ac){
         csound_set_cmdl(x, ac, av);
-        if(csound_start(x)){
+        if(x->x_csound == NULL)
+            csound_require(x);
+        else if(csound_start(x)){
             if(x->x_fixed)
                 csound_check_layout(x, 0);
             else{
@@ -849,6 +1038,8 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
 }
 
 static void csound_version(t_csound *x){
+    if(!csound_require(x))
+        return;
     int v1 = csoundGetVersion();
     int v2 = (v1 / 10) % 100;
     int v3 = v1 % 10;
@@ -856,6 +1047,7 @@ static void csound_version(t_csound *x){
 }
 
 PUBLIC void csound_tilde_setup(void){
+    csound_load_library();
     csound_class = class_new(gensym("csound~"), (t_newmethod) csound_new,
         (t_method) csound_free, sizeof(t_csound), CLASS_MULTICHANNEL, A_GIMME, 0);
     CLASS_MAINSIGNALIN(csound_class, t_csound, x_f);
