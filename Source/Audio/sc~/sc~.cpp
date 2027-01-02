@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -327,6 +328,11 @@ class ScCore {
 /* ------------------------------------------------------------------ */
 /* Pd object                                                           */
 
+struct ScPdState {
+    std::string dir;
+    std::map<std::string, int> names; /* name -> node id */
+};
+
 typedef struct _sc {
     t_object x_obj;
     t_float x_f;
@@ -334,7 +340,7 @@ typedef struct _sc {
     t_outlet *x_evout;
     t_clock *x_clock;
     ScCore *x_core;
-    std::string x_dir;
+    ScPdState *x_state;
     int x_ins;
     int x_outs;
     int x_nextid;
@@ -376,6 +382,7 @@ static void *sc_new(t_symbol *s, int ac, t_atom *av) {
         outs = SC_MAX_CHANS;
 
     t_sc *x = (t_sc *)pd_new(sc_class);
+    x->x_state = new ScPdState();
     /* Capture the owning patch's directory at creation time. Avoid
        canvas_getcurrentdir()/canvas_getenv() here and in loadbang/timed
        contexts, which can fail or trigger Pd consistency checks in nogui. */
@@ -383,7 +390,7 @@ static void *sc_new(t_symbol *s, int ac, t_atom *av) {
     if (cnv) {
         t_symbol *dir = canvas_getdir(cnv);
         if (dir && dir->s_name && dir->s_name[0])
-            x->x_dir = dir->s_name;
+            x->x_state->dir = dir->s_name;
     }
     x->x_ins = ins;
     x->x_outs = outs;
@@ -529,6 +536,7 @@ static void sc_stop(t_sc *x) { x->x_core->run.store(false, std::memory_order_rel
 static void sc_reset(t_sc *x) {
     x->x_core->enqueue(SC_OP_RESET, nullptr, 0);
     sc_enqueue_notify(x);
+    x->x_state->names.clear();
     x->x_nextid = 1000;
 }
 
@@ -541,10 +549,10 @@ static void sc_load(t_sc *x, t_symbol *s) {
     }
     if (name[0] == '/' || name[0] == '~') {
         snprintf(path, sizeof(path), "%s", name);
-    } else if (!x->x_dir.empty()) {
+    } else if (!x->x_state->dir.empty()) {
         /* Use the canvas directory captured at creation; avoids
            canvas_getcurrentdir() being queried in timed/loadbang contexts. */
-        snprintf(path, sizeof(path), "%s/%s", x->x_dir.c_str(), name);
+        snprintf(path, sizeof(path), "%s/%s", x->x_state->dir.c_str(), name);
     } else {
         /* Fallback: pass through as-is (absolute/relative to Pd cwd). */
         snprintf(path, sizeof(path), "%s", name);
@@ -560,33 +568,32 @@ static void sc_load(t_sc *x, t_symbol *s) {
     sc_enqueue_osc(x, msg);
 }
 
-/* synth <defname> [key value ...] and its alias event */
+/* synth <name> <defname> [key value ...]  (alias: event) */
 static void sc_synth(t_sc *x, t_symbol *s, int ac, t_atom *av) {
     (void)s;
-    if (ac < 1 || av[0].a_type != A_SYMBOL) {
-        pd_error(x, "[sc~]: synth <defname> [key value ...]");
+    if (ac < 2 || av[0].a_type != A_SYMBOL || av[1].a_type != A_SYMBOL || ((ac - 2) % 2)) {
+        pd_error(x, "[sc~]: synth <name> <defname> [key value ...]");
         return;
     }
-    if ((ac - 1) % 2) {
-        pd_error(x, "[sc~]: synth arguments must be key/value pairs");
-        return;
-    }
-    int npairs = (ac - 1) / 2;
+    const char *name = atom_getsymbol(av)->s_name;
+    const char *def = atom_getsymbol(av + 1)->s_name;
+    int npairs = (ac - 2) / 2;
     std::string tags = "siii";
     for (int i = 0; i < npairs; i++)
         tags += "sf";
     std::vector<char> msg;
     osc_start(msg, "/s_new");
     osc_types(msg, tags);
-    osc_put_str(msg, atom_getsymbol(av)->s_name);
+    osc_put_str(msg, def);
     int id = x->x_nextid++;
     if (x->x_nextid >= 0x3fffffff)
         x->x_nextid = 1000;
+    x->x_state->names[name] = id;
     osc_put_i(msg, id);
     osc_put_i(msg, 0); /* addToHead */
     osc_put_i(msg, 0); /* group 0 */
     for (int i = 0; i < npairs; i++) {
-        t_atom *k = av + 1 + 2 * i;
+        t_atom *k = av + 2 + 2 * i;
         t_atom *v = k + 1;
         if (k->a_type != A_SYMBOL || v->a_type != A_FLOAT) {
             pd_error(x, "[sc~]: synth pairs must be <symbol> <float>");
@@ -598,12 +605,34 @@ static void sc_synth(t_sc *x, t_symbol *s, int ac, t_atom *av) {
     sc_enqueue_osc(x, msg);
 }
 
+static int sc_resolve_node(t_sc *x, t_atom *a, int *id) {
+    if (a->a_type == A_FLOAT) {
+        *id = (int)atom_getfloat(a);
+        return 1;
+    }
+    if (a->a_type == A_SYMBOL) {
+        const char *name = atom_getsymbol(a)->s_name;
+        auto it = x->x_state->names.find(name);
+        if (it == x->x_state->names.end()) {
+            pd_error(x, "[sc~]: unknown synth name '%s'", name);
+            return 0;
+        }
+        *id = it->second;
+        return 1;
+    }
+    pd_error(x, "[sc~]: expected node id or synth name");
+    return 0;
+}
+
 static void sc_set(t_sc *x, t_symbol *s, int ac, t_atom *av) {
     (void)s;
-    if (ac < 3 || av[0].a_type != A_FLOAT || ((ac - 1) % 2)) {
-        pd_error(x, "[sc~]: set <node-id> <key> <value> [<key> <value> ...]");
+    if (ac < 3 || ((ac - 1) % 2)) {
+        pd_error(x, "[sc~]: set <node-id|name> <key> <value> [<key> <value> ...]");
         return;
     }
+    int id = 0;
+    if (!sc_resolve_node(x, av, &id))
+        return;
     int npairs = (ac - 1) / 2;
     std::string tags = "i";
     for (int i = 0; i < npairs; i++)
@@ -611,7 +640,7 @@ static void sc_set(t_sc *x, t_symbol *s, int ac, t_atom *av) {
     std::vector<char> msg;
     osc_start(msg, "/n_set");
     osc_types(msg, tags);
-    osc_put_i(msg, (int32_t)atom_getfloat(av));
+    osc_put_i(msg, (int32_t)id);
     for (int i = 0; i < npairs; i++) {
         t_atom *k = av + 1 + 2 * i;
         t_atom *v = k + 1;
@@ -625,15 +654,26 @@ static void sc_set(t_sc *x, t_symbol *s, int ac, t_atom *av) {
     sc_enqueue_osc(x, msg);
 }
 
-static void sc_free_node(t_sc *x, t_floatarg f) {
+static void sc_free_node(t_sc *x, t_symbol *s, int ac, t_atom *av) {
+    (void)s;
+    if (ac < 1) {
+        pd_error(x, "[sc~]: free <node-id|name>");
+        return;
+    }
+    int id = 0;
+    if (!sc_resolve_node(x, av, &id))
+        return;
+    if (av->a_type == A_SYMBOL)
+        x->x_state->names.erase(atom_getsymbol(av)->s_name);
     std::vector<char> msg;
     osc_start(msg, "/n_free");
     osc_types(msg, "i");
-    osc_put_i(msg, (int32_t)f);
+    osc_put_i(msg, (int32_t)id);
     sc_enqueue_osc(x, msg);
 }
 
 static void sc_freeall(t_sc *x) {
+    x->x_state->names.clear();
     std::vector<char> msg;
     osc_start(msg, "/g_freeAll");
     osc_types(msg, "i");
@@ -731,7 +771,7 @@ extern "C" void sc_tilde_setup(void) {
     class_addmethod(sc_class, (t_method)sc_synth, gensym("synth"), A_GIMME, A_NULL);
     class_addmethod(sc_class, (t_method)sc_synth, gensym("event"), A_GIMME, A_NULL);
     class_addmethod(sc_class, (t_method)sc_set, gensym("set"), A_GIMME, A_NULL);
-    class_addmethod(sc_class, (t_method)sc_free_node, gensym("free"), A_DEFFLOAT, A_NULL);
+    class_addmethod(sc_class, (t_method)sc_free_node, gensym("free"), A_GIMME, A_NULL);
     class_addmethod(sc_class, (t_method)sc_freeall, gensym("freeall"), A_NULL);
     class_addmethod(sc_class, (t_method)sc_msg, gensym("msg"), A_GIMME, A_NULL);
 }
