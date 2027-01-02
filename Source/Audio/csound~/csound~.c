@@ -25,6 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <m_pd.h>
+#include <g_canvas.h>
 #include <csound.h>
 #include "elsefile.h"
 #ifdef _WIN32
@@ -359,6 +360,13 @@ static void free_cmdl(char **cmdl, int argnum){
     free(cmdl);
 }
 
+static void csound_dirty(t_csound *x){
+    // while the canvas is loading, messages are a restore from the saved patch
+    // ('#C sourcebegin', '#C sourceline', ...), not an edit: don't mark it dirty
+    if(x->x_keep && x->x_canvas && !x->x_canvas->gl_loading)
+        canvas_dirty(x->x_canvas, 1);
+}
+
 static void csound_set_source_text(t_csound *x, const char *text){
     if(x->x_source != NULL){
         free(x->x_source);
@@ -366,6 +374,7 @@ static void csound_set_source_text(t_csound *x, const char *text){
     }
     if(text != NULL)
         x->x_source = strdup(text);
+    csound_dirty(x);
 }
 
 static void csound_set_source(t_csound *x, const char *path){
