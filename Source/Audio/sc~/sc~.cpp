@@ -329,7 +329,6 @@ class ScCore {
 /* Pd object                                                           */
 
 struct ScPdState {
-    std::string dir;
     std::map<std::string, int> names; /* name -> node id */
 };
 
@@ -341,6 +340,7 @@ typedef struct _sc {
     t_clock *x_clock;
     ScCore *x_core;
     ScPdState *x_state;
+    t_canvas *x_canvas;
     int x_ins;
     int x_outs;
     int x_nextid;
@@ -383,15 +383,7 @@ static void *sc_new(t_symbol *s, int ac, t_atom *av) {
 
     t_sc *x = (t_sc *)pd_new(sc_class);
     x->x_state = new ScPdState();
-    /* Capture the owning patch's directory at creation time. Avoid
-       canvas_getcurrentdir()/canvas_getenv() here and in loadbang/timed
-       contexts, which can fail or trigger Pd consistency checks in nogui. */
-    t_canvas *cnv = canvas_getcurrent();
-    if (cnv) {
-        t_symbol *dir = canvas_getdir(cnv);
-        if (dir && dir->s_name && dir->s_name[0])
-            x->x_state->dir = dir->s_name;
-    }
+    x->x_canvas = canvas_getcurrent();
     x->x_ins = ins;
     x->x_outs = outs;
     x->x_nextid = 1000;
@@ -541,21 +533,30 @@ static void sc_reset(t_sc *x) {
 }
 
 static void sc_load(t_sc *x, t_symbol *s) {
-    char path[SC_CMD_MAX];
     const char *name = s ? s->s_name : "";
     if (!name || !*name) {
         pd_error(x, "[sc~]: load <path/to/synthdef.scsyndef>");
         return;
     }
+    char path[SC_CMD_MAX];
     if (name[0] == '/' || name[0] == '~') {
         snprintf(path, sizeof(path), "%s", name);
-    } else if (!x->x_state->dir.empty()) {
-        /* Use the canvas directory captured at creation; avoids
-           canvas_getcurrentdir() being queried in timed/loadbang contexts. */
-        snprintf(path, sizeof(path), "%s/%s", x->x_state->dir.c_str(), name);
     } else {
-        /* Fallback: pass through as-is (absolute/relative to Pd cwd). */
-        snprintf(path, sizeof(path), "%s", name);
+        const char *filename = name;
+        const char *ext = strrchr(filename, '.');
+        char realdir[MAXPDSTRING], *realname = NULL;
+        int fd = -1;
+        if (ext && !strchr(ext, '/')) { /* extension supplied */
+            fd = canvas_open(x->x_canvas, filename, "", realdir, &realname, MAXPDSTRING, 0);
+        } else {
+            fd = canvas_open(x->x_canvas, filename, ".scsyndef", realdir, &realname, MAXPDSTRING, 0);
+        }
+        if (fd < 0) {
+            pd_error(x, "[sc~]: can't find synthdef %s", name);
+            return;
+        }
+        sys_close(fd);
+        snprintf(path, sizeof(path), "%s/%s", realdir, realname);
     }
     if (strlen(path) > SC_CMD_MAX - 32) {
         pd_error(x, "[sc~]: path too long");
