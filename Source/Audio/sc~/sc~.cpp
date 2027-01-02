@@ -335,7 +335,9 @@ struct ScPdState {
 typedef struct _sc {
     t_object x_obj;
     t_float x_f;
-    t_outlet *x_sigout;
+    t_sample **x_insig;
+    t_sample **x_outsig;
+    t_outlet **x_outlets;
     t_outlet *x_evout;
     t_clock *x_clock;
     ScCore *x_core;
@@ -389,7 +391,13 @@ static void *sc_new(t_symbol *s, int ac, t_atom *av) {
     x->x_nextid = 1000;
     x->x_core = new ScCore(ins, outs);
 
-    x->x_sigout = outlet_new(&x->x_obj, &s_signal);
+    x->x_insig = (t_sample **)getbytes(x->x_ins * sizeof(t_sample *));
+    x->x_outsig = (t_sample **)getbytes(x->x_outs * sizeof(t_sample *));
+    for (int i = 1; i < x->x_ins; i++)
+        pd_float((t_pd *)inlet_new(&x->x_obj, &x->x_obj.ob_pd, &s_signal, &s_signal), 0);
+    x->x_outlets = (t_outlet **)getbytes(x->x_outs * sizeof(t_outlet *));
+    for (int i = 0; i < x->x_outs; i++)
+        x->x_outlets[i] = outlet_new(&x->x_obj, &s_signal);
     x->x_evout = outlet_new(&x->x_obj, &s_list);
 
     double sr = (double)sys_getsr();
@@ -410,6 +418,10 @@ static void sc_free(t_sc *x) {
         clock_free(x->x_clock);
     delete x->x_core;
     x->x_core = nullptr;
+    freebytes(x->x_insig, x->x_ins * sizeof(t_sample *));
+    freebytes(x->x_outsig, x->x_outs * sizeof(t_sample *));
+    freebytes(x->x_outlets, x->x_outs * sizeof(t_outlet *));
+    delete x->x_state;
 }
 
 /* ---------------- DSP ---------------- */
@@ -417,9 +429,6 @@ static void sc_free(t_sc *x) {
 static t_int *sc_perform(t_int *w) {
     t_sc *x = (t_sc *)w[1];
     int n = (int)(t_int)w[2];
-    t_sample *in = (t_sample *)w[3];
-    int inchans = (int)(t_int)w[4];
-    t_sample *out = (t_sample *)w[5];
     ScCore *c = x->x_core;
     const int ins = c->ins;
     const int outs = c->outs;
@@ -432,25 +441,17 @@ static t_int *sc_perform(t_int *w) {
         c->was_running = running;
     }
     if (!running) {
-        for (int i = 0; i < n * outs; i++)
-            out[i] = 0;
-        return w + 6;
+        for (int ch = 0; ch < outs; ch++) {
+            t_sample *out = x->x_outsig[ch];
+            for (int i = 0; i < n; i++)
+                out[i] = 0;
+        }
+        return w + 3;
     }
 
     for (int f = 0; f < n; f++) {
-        if (in && inchans > 0) {
-            if (inchans == 1) {
-                float v = (float)in[f];
-                for (int ch = 0; ch < ins; ch++)
-                    c->inbuf[ch * SC_BLOCK + c->inpos] = v;
-            } else {
-                for (int ch = 0; ch < ins; ch++)
-                    c->inbuf[ch * SC_BLOCK + c->inpos] = ch < inchans ? (float)in[ch * n + f] : 0.f;
-            }
-        } else {
-            for (int ch = 0; ch < ins; ch++)
-                c->inbuf[ch * SC_BLOCK + c->inpos] = 0.f;
-        }
+        for (int ch = 0; ch < ins; ch++)
+            c->inbuf[ch * SC_BLOCK + c->inpos] = (float)x->x_insig[ch][f];
         c->inpos++;
         if (c->inpos == SC_BLOCK) {
             sc_host_block(c->engine, c->in_ptr, c->out_ptr);
@@ -459,18 +460,19 @@ static t_int *sc_perform(t_int *w) {
         }
         if (c->outpos < SC_BLOCK) {
             for (int ch = 0; ch < outs; ch++)
-                out[ch * n + f] = (t_sample)c->outbuf[ch * SC_BLOCK + c->outpos];
+                x->x_outsig[ch][f] = (t_sample)c->outbuf[ch * SC_BLOCK + c->outpos];
             c->outpos++;
         } else {
             for (int ch = 0; ch < outs; ch++)
-                out[ch * n + f] = 0;
+                x->x_outsig[ch][f] = 0;
         }
     }
-    return w + 6;
+    return w + 3;
 }
 
 static void sc_dsp(t_sc *x, t_signal **sp) {
     ScCore *c = x->x_core;
+    int n = (int)sp[0]->s_n;
     double sr = (double)sp[0]->s_sr;
     if (!c->engine) {
         if (!c->create(sr))
@@ -481,8 +483,11 @@ static void sc_dsp(t_sc *x, t_signal **sp) {
         c->outpos = SC_BLOCK;
         c->was_running = c->run.load(std::memory_order_relaxed);
     }
-    signal_setmultiout(&sp[1], x->x_outs);
-    dsp_add(sc_perform, 5, x, (t_int)sp[0]->s_n, sp[0]->s_vec, (t_int)sp[0]->s_nchans, sp[1]->s_vec);
+    for (int i = 0; i < x->x_ins; i++)
+        x->x_insig[i] = sp[i]->s_vec;
+    for (int i = 0; i < x->x_outs; i++)
+        x->x_outsig[i] = sp[x->x_ins + i]->s_vec;
+    dsp_add(sc_perform, 2, x, (t_int)n);
 }
 
 /* ---------------- event / log pump (main thread) ---------------- */
@@ -762,8 +767,8 @@ static void sc_msg(t_sc *x, t_symbol *s, int ac, t_atom *av) {
 
 extern "C" void sc_tilde_setup(void) {
     sc_class = class_new(gensym("sc~"), (t_newmethod)sc_new, (t_method)sc_free, sizeof(t_sc),
-                         CLASS_MULTICHANNEL, A_DEFFLOAT, A_DEFFLOAT, 0);
-    CLASS_MAINSIGNALIN(sc_class, t_sc, x_f);
+        CLASS_DEFAULT, A_GIMME, 0);
+    class_addmethod(sc_class, (t_method)nullfn, gensym("signal"), A_NULL, 0);
     class_addmethod(sc_class, (t_method)sc_dsp, gensym("dsp"), A_CANT, A_NULL);
     class_addmethod(sc_class, (t_method)sc_run, gensym("run"), A_GIMME, A_NULL);
     class_addmethod(sc_class, (t_method)sc_stop, gensym("stop"), A_NULL);
