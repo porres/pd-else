@@ -38,6 +38,7 @@ typedef struct _csound_api{
     __typeof__(&csoundCreate) p_csoundCreate;
     __typeof__(&csoundDestroy) p_csoundDestroy;
     __typeof__(&csoundCompile) p_csoundCompile;
+    __typeof__(&csoundCompileCSD) p_csoundCompileCSD;
     __typeof__(&csoundStart) p_csoundStart;
     __typeof__(&csoundReset) p_csoundReset;
     __typeof__(&csoundCompileOrc) p_csoundCompileOrc;
@@ -119,6 +120,7 @@ static int csound_load_library(void){
     CS_LOAD_SYM(csoundCreate)
     CS_LOAD_SYM(csoundDestroy)
     CS_LOAD_SYM(csoundCompile)
+    CS_LOAD_SYM(csoundCompileCSD)
     CS_LOAD_SYM(csoundStart)
     CS_LOAD_SYM(csoundReset)
     CS_LOAD_SYM(csoundCompileOrc)
@@ -156,6 +158,7 @@ static int csound_load_library(void){
 #define csoundCreate csound_api.p_csoundCreate
 #define csoundDestroy csound_api.p_csoundDestroy
 #define csoundCompile csound_api.p_csoundCompile
+#define csoundCompileCSD csound_api.p_csoundCompileCSD
 #define csoundStart csound_api.p_csoundStart
 #define csoundReset csound_api.p_csoundReset
 #define csoundCompileOrc csound_api.p_csoundCompileOrc
@@ -239,6 +242,14 @@ typedef struct t_csound_{
     midi_queue *x_mq;
     char *x_orc;
     char *x_file;
+    char *x_source;
+    char *x_srcbuf;
+    size_t x_srclen;
+    size_t x_srccap;
+    int x_keep;
+    int x_filearg;
+    int x_bound;
+    t_clock *x_bindclock;
     t_elsefile *x_editor;
 }t_csound;
 
@@ -348,6 +359,15 @@ static void free_cmdl(char **cmdl, int argnum){
     free(cmdl);
 }
 
+static void csound_set_source_text(t_csound *x, const char *text){
+    if(x->x_source != NULL){
+        free(x->x_source);
+        x->x_source = NULL;
+    }
+    if(text != NULL)
+        x->x_source = strdup(text);
+}
+
 static void csound_set_source(t_csound *x, const char *path){
     if(x->x_file != NULL){
         free(x->x_file);
@@ -355,6 +375,25 @@ static void csound_set_source(t_csound *x, const char *path){
     }
     if(path != NULL)
         x->x_file = strdup(path);
+    csound_set_source_text(x, NULL);
+    if(path != NULL){
+        FILE *fp = fopen(path, "rb");
+        if(fp != NULL){
+            fseek(fp, 0, SEEK_END);
+            long size = ftell(fp);
+            if(size < 0)
+                size = 0;
+            fseek(fp, 0, SEEK_SET);
+            char *text = (char *) malloc((size_t) size + 1);
+            if(text != NULL){
+                size_t n = fread(text, 1, (size_t) size, fp);
+                text[n] = '\0';
+                csound_set_source_text(x, text);
+                free(text);
+            }
+            fclose(fp);
+        }
+    }
 }
 
 // grow x_ins/x_outs capacity to at least 'need' (capped at CS_MAX_CHANS)
@@ -640,45 +679,6 @@ static void csound_compile(t_csound *pp,  t_symbol *orc){
         pd_error(pp, "[csound~]: could not open %s", pp->x_orc);
 }
 
-static void csound_editor_text(t_pd *master, const char *text){
-    (void)master;
-    (void)text;
-}
-
-static void csound_show_editor(t_csound *x){
-    if(x->x_file == NULL){
-        pd_error(x, "[csound~]: no source file loaded");
-        return;
-    }
-    FILE *fp = fopen(x->x_file, "rb");
-    if(fp == NULL){
-        pd_error(x, "[csound~]: could not open %s", x->x_file);
-        return;
-    }
-    fseek(fp, 0, SEEK_END);
-    long size = ftell(fp);
-    if(size < 0)
-        size = 0;
-    fseek(fp, 0, SEEK_SET);
-    size_t cap = (size_t)size + 1;
-    char *text = getbytes(cap);
-    size_t n = fread(text, 1, (size_t)size, fp);
-    text[n] = '\0';
-    fclose(fp);
-    const char *title = strrchr(x->x_file, '/');
-    title = title ? title + 1 : x->x_file;
-    elsefile_editor_open(x->x_editor, (char *)title, "csound~");
-    else_editor_settext(x->x_editor, text);
-    else_editor_setdirty(x->x_editor, 0);
-    freebytes(text, cap);
-}
-
-static void csound_click(t_csound *x, t_floatarg xpos, t_floatarg ypos,
-t_floatarg shift, t_floatarg ctrl, t_floatarg alt){
-    (void)xpos, (void)ypos, (void)shift, (void)ctrl, (void)alt;
-    csound_show_editor(x);
-}
-
 static void csound_offset(t_csound *x, t_floatarg f){
     if(!csound_require(x))
         return;
@@ -924,6 +924,273 @@ static void csound_open(t_csound *x, t_symbol *s, int ac, t_atom *av){
         csound_check_layout(x, x->x_mc && !x->x_fixed);
 }
 
+static const char csound_b64_chars[] =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+static char *csound_b64_encode(const char *in, size_t len){
+    size_t outlen = ((len + 2) / 3) * 4;
+    char *out = (char *) malloc(outlen + 1);
+    if(out == NULL)
+        return(NULL);
+    size_t j = 0;
+    for(size_t i = 0; i < len; i += 3){
+        unsigned int v = (unsigned char) in[i] << 16;
+        if(i + 1 < len)
+            v |= (unsigned char) in[i + 1] << 8;
+        if(i + 2 < len)
+            v |= (unsigned char) in[i + 2];
+        out[j++] = csound_b64_chars[(v >> 18) & 63];
+        out[j++] = csound_b64_chars[(v >> 12) & 63];
+        out[j++] = i + 1 < len ? csound_b64_chars[(v >> 6) & 63] : '=';
+        out[j++] = i + 2 < len ? csound_b64_chars[v & 63] : '=';
+    }
+    out[j] = '\0';
+    return(out);
+}
+
+static int csound_b64_value(int c){
+    if(c >= 'A' && c <= 'Z')
+        return(c - 'A');
+    if(c >= 'a' && c <= 'z')
+        return(c - 'a' + 26);
+    if(c >= '0' && c <= '9')
+        return(c - '0' + 52);
+    if(c == '+')
+        return(62);
+    if(c == '/')
+        return(63);
+    return(-1);
+}
+
+static char *csound_b64_decode(const char *in){
+    if(in == NULL)
+        return(strdup(""));
+    size_t len = strlen(in);
+    size_t cap = ((len + 3) / 4) * 3 + 1;
+    char *out = (char *) malloc(cap);
+    if(out == NULL)
+        return(NULL);
+    size_t outlen = 0;
+    int q[4], qi = 0;
+    for(size_t i = 0; i < len; i++){
+        int c = (unsigned char) in[i];
+        if(c == '=')
+            break;
+        int v = csound_b64_value(c);
+        if(v < 0)
+            continue;
+        q[qi++] = v;
+        if(qi == 4){
+            out[outlen++] = (char)((q[0] << 2) | (q[1] >> 4));
+            out[outlen++] = (char)(((q[1] & 15) << 4) | (q[2] >> 2));
+            out[outlen++] = (char)(((q[2] & 3) << 6) | q[3]);
+            qi = 0;
+        }
+    }
+    if(qi >= 2)
+        out[outlen++] = (char)((q[0] << 2) | (q[1] >> 4));
+    if(qi >= 3)
+        out[outlen++] = (char)(((q[1] & 15) << 4) | (q[2] >> 2));
+    out[outlen] = '\0';
+    return(out);
+}
+
+// Compile the in-memory source text: CSD text via csoundCompileCSD(),
+// orchestra text via csoundCompileOrc(), then start Csound.
+static void csound_compile_source(t_csound *x, int stop){
+    if(stop)
+        x->x_run = 0;
+    if(!csound_require(x)){
+        x->x_result = 1;
+        return;
+    }
+    if(x->x_source == NULL){
+        x->x_result = 1;
+        return;
+    }
+    int iscsd = (strstr(x->x_source, "<CsoundSynthesizer") != NULL);
+    x->x_result = 1;
+    csoundReset(x->x_csound);
+    csound_set_callbacks(x);
+    if(iscsd)
+        x->x_result = csoundCompileCSD(x->x_csound, x->x_source, 1, 0);
+    else
+        x->x_result = csoundCompileOrc(x->x_csound, x->x_source, 0);
+    if(!x->x_result)
+        x->x_result = csoundStart(x->x_csound);
+    if(!x->x_result){
+        x->x_end = 0;
+        x->x_pos = 0;
+        x->x_pksmps = csoundGetKsmps(x->x_csound);
+        csound_check_layout(x, x->x_mc && !x->x_fixed);
+    }
+    else
+        pd_error(x, "[csound~]: could not compile");
+}
+
+static void csound_editor_text(t_pd *master, const char *text){
+    t_csound *x = (t_csound *)master;
+    csound_set_source_text(x, text);
+    csound_compile_source(x, 0);
+}
+
+static void csound_show_editor(t_csound *x){
+    const char *title = NULL;
+    if(x->x_file != NULL){
+        title = strrchr(x->x_file, '/');
+        title = title ? title + 1 : x->x_file;
+    }
+    elsefile_editor_open(x->x_editor, (char *)title, "csound~");
+    else_editor_settext(x->x_editor, x->x_source ? x->x_source : "");
+    else_editor_setdirty(x->x_editor, 0);
+}
+
+static void csound_click(t_csound *x, t_floatarg xpos, t_floatarg ypos,
+t_floatarg shift, t_floatarg ctrl, t_floatarg alt){
+    (void)xpos, (void)ypos, (void)shift, (void)ctrl, (void)alt;
+    csound_show_editor(x);
+}
+
+static void csound_keep(t_csound *x, t_floatarg f){
+    if(x->x_filearg){
+        post("[csound~]: file arg is given, so keep message is ignored");
+        return;
+    }
+    x->x_keep = (f != 0);
+}
+
+static void csound_source_clear(t_csound *x){
+    x->x_srclen = 0;
+    if(x->x_srcbuf != NULL)
+        x->x_srcbuf[0] = '\0';
+}
+
+static void csound_source_append(t_csound *x, const char *data, size_t len){
+    size_t need = x->x_srclen + len + 1;
+    if(need > x->x_srccap){
+        size_t cap = x->x_srccap > 0 ? x->x_srccap : 256;
+        while(cap < need)
+            cap *= 2;
+        char *nb = (char *) realloc(x->x_srcbuf, cap);
+        if(nb == NULL)
+            return;
+        x->x_srcbuf = nb;
+        x->x_srccap = cap;
+    }
+    memcpy(x->x_srcbuf + x->x_srclen, data, len);
+    x->x_srclen += len;
+    x->x_srcbuf[x->x_srclen] = '\0';
+}
+
+static void csound_sourcebegin(t_csound *x){
+    csound_source_clear(x);
+}
+
+static void csound_sourceline(t_csound *x, t_symbol *s, int ac, t_atom *av){
+    (void)s;
+    for(int i = 0; i < ac; i++){
+        if(av[i].a_type == A_SYMBOL){
+            const char *data = av[i].a_w.w_symbol->s_name;
+            csound_source_append(x, data, strlen(data));
+        }
+    }
+}
+
+static void csound_sourceend(t_csound *x){
+    char *text = csound_b64_decode(x->x_srcbuf);
+    if(text != NULL){
+        csound_set_source_text(x, text);
+        free(text);
+    }
+    csound_source_clear(x);
+    csound_compile_source(x, 0);
+}
+
+static t_symbol *csound_embed_sym(void){
+    return(gensym("#C"));
+}
+
+static void csound_embed_unbind(t_csound *x){
+    if(x->x_bound){
+        pd_unbind((t_pd *)x, csound_embed_sym());
+        x->x_bound = 0;
+    }
+}
+
+static void csound_bind_tick(t_csound *x){
+    csound_embed_unbind(x);
+}
+
+static void csound_embed_bind(t_csound *x){
+    t_symbol *s = csound_embed_sym();
+    t_pd *other;
+    while((other = pd_findbyclass(s, csound_class))){
+        t_csound *y = (t_csound *)other;
+        pd_unbind(other, s);
+        y->x_bound = 0;
+    }
+    pd_bind((t_pd *)x, s);
+    x->x_bound = 1;
+    clock_delay(x->x_bindclock, 0);
+}
+
+static void csound_restore(t_csound *x){
+    csound_embed_unbind(x);
+}
+
+static void csound_write_embedded(t_csound *x, t_binbuf *bb){
+    t_symbol *s = csound_embed_sym();
+    char *enc = csound_b64_encode(x->x_source, strlen(x->x_source));
+    binbuf_addv(bb, "ss;", s, gensym("sourcebegin"));
+    if(enc != NULL){
+        size_t len = strlen(enc);
+        for(size_t i = 0; i < len; i += 400){
+            char chunk[401];
+            size_t n = len - i;
+            if(n > 400)
+                n = 400;
+            memcpy(chunk, enc + i, n);
+            chunk[n] = '\0';
+            binbuf_addv(bb, "sss;", s, gensym("sourceline"), gensym(chunk));
+        }
+        free(enc);
+    }
+    binbuf_addv(bb, "ss;", s, gensym("sourceend"));
+    binbuf_addv(bb, "ssi;", s, gensym("keep"), 1);
+}
+
+static int csound_has_keep_arg(t_csound *x){
+    t_binbuf *bb = ((t_text *)x)->te_binbuf;
+    int n = binbuf_getnatom(bb);
+    t_atom *av = binbuf_getvec(bb);
+    for(int i = 0; i < n; i++)
+        if(av[i].a_type == A_SYMBOL &&
+            av[i].a_w.w_symbol == gensym("-k"))
+            return(1);
+    return(0);
+}
+
+static void csound_save(t_gobj *master, t_binbuf *bb){
+    t_csound *x = (t_csound *)master;
+    t_text *t = (t_text *)master;
+    binbuf_addv(bb, "ssii", &s__X, gensym("obj"),
+        (int)t->te_xpix, (int)t->te_ypix);
+    if(x->x_keep && !csound_has_keep_arg(x)){
+        t_atom a;
+        SETSYMBOL(&a, gensym("-k"));
+        binbuf_add(bb, 1, &a);
+    }
+    binbuf_addbinbuf(bb, t->te_binbuf);
+    binbuf_addsemi(bb);
+    if(x->x_keep && x->x_source != NULL){
+        csound_write_embedded(x, bb);
+        obj_saveformat((t_object *)x, bb);
+        binbuf_addv(bb, "ss;", csound_embed_sym(), gensym("restore"));
+    }
+    else
+        obj_saveformat((t_object *)x, bb);
+}
+
 static void csound_float(t_csound *x, t_floatarg f){
     MIDI_COMMON;
     MIDI_DATA(f, 0xff, "value");
@@ -1049,6 +1316,13 @@ static void csound_free(t_csound *x){
         free(x->x_orc);
     if(x->x_file != NULL)
         free(x->x_file);
+    if(x->x_source != NULL)
+        free(x->x_source);
+    if(x->x_srcbuf != NULL)
+        free(x->x_srcbuf);
+    csound_embed_unbind(x);
+    if(x->x_bindclock != NULL)
+        clock_free(x->x_bindclock);
     if(x->x_editor != NULL)
         elsefile_free(x->x_editor);
     free_midi_queue(x);
@@ -1072,6 +1346,13 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
     }
     x->x_orc = NULL;
     x->x_file = NULL;
+    x->x_source = NULL;
+    x->x_srcbuf = NULL;
+    x->x_srclen = x->x_srccap = 0;
+    x->x_keep = 0;
+    x->x_filearg = 0;
+    x->x_bound = 0;
+    x->x_bindclock = clock_new(x, (t_method)csound_bind_tick);
     x->x_num_in = x->x_num_out = 1;
     x->x_cap = CS_INIT_CHANS;
     x->x_ins = calloc(x->x_cap, sizeof(*x->x_ins));
@@ -1089,7 +1370,6 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
     x->x_csmess = malloc(MAXMESSTRING);
     x->x_verbose = 0;
     x->x_canvas = canvas_getcurrent();
-    x->x_editor = elsefile_new_raw((t_pd *)x, NULL, NULL, NULL, NULL, csound_editor_text);
     x->x_dspclock = clock_new(x, (t_method)csound_dsp_tick);
     x->x_bangclock = clock_new(x, (t_method)csound_bang_tick);
     csound_set_callbacks(x);
@@ -1105,6 +1385,10 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
         }
         else if(sym == gensym("-run")){
             x->x_run = 1;
+            ac--, av++;
+        }
+        else if(sym == gensym("-k")){
+            x->x_keep = 1;
             ac--, av++;
         }
         else if(sym == gensym("-chin")){
@@ -1134,6 +1418,16 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
     }
     if(ac){
         csound_set_cmdl(x, ac, av);
+        for(i = 1; i < x->x_argnum; i++){
+            if(*x->x_cmdl[i] != '-' && isCsoundFile(x->x_cmdl[i])){
+                x->x_filearg = 1;
+                if(x->x_keep){
+                    x->x_keep = 0;
+                    post("[csound~]: file arg is given, so keep flag is ignored");
+                }
+                break;
+            }
+        }
         if(x->x_csound == NULL)
             csound_require(x);
         else if(csound_start(x)){
@@ -1148,6 +1442,11 @@ static void *csound_new(t_symbol *s, int ac, t_atom *av){
             }
         }
     }
+    x->x_editor = elsefile_new_raw((t_pd *)x, NULL,
+        NULL, NULL, NULL, csound_editor_text);
+    if(x->x_editor != NULL &&
+        (elsefile_isloading(x->x_editor) || elsefile_ispasting(x->x_editor)))
+        csound_embed_bind(x);
     if(!x->x_mc){
         for(i = 1; i < x->x_num_in; i++)
             inlet_new(&x->x_obj, &x->x_obj.ob_pd, gensym("signal"), gensym("signal"));
@@ -1204,5 +1503,15 @@ PUBLIC void csound_tilde_setup(void){
     class_addmethod(csound_class, (t_method) csound_version, gensym("version"), 0);
     class_addmethod(csound_class, (t_method) csound_click, gensym("click"),
         A_FLOAT, A_FLOAT, A_FLOAT, A_FLOAT, A_FLOAT, 0);
+    class_addmethod(csound_class, (t_method) csound_keep, gensym("keep"), A_FLOAT, 0);
+    class_addmethod(csound_class, (t_method) csound_sourcebegin,
+        gensym("sourcebegin"), 0);
+    class_addmethod(csound_class, (t_method) csound_sourceline,
+        gensym("sourceline"), A_GIMME, 0);
+    class_addmethod(csound_class, (t_method) csound_sourceend,
+        gensym("sourceend"), 0);
+    class_addmethod(csound_class, (t_method) csound_restore,
+        gensym("restore"), 0);
+    class_setsavefn(csound_class, csound_save);
     elsefile_setup(csound_class, 0);
 }
